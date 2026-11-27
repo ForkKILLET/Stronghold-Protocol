@@ -62,6 +62,7 @@ import { ThemeSection } from './themeSettings.js';
 import { applyUiTheme, bindThemeSettings, bootUiThemes, composeLocalManifest, importedThemeGroups, onImportedThemeGroups, syncThemeVoiceVolume } from '../uiTheme.js';
 import { themeNeedsRegulationShop } from '../../../shared/uiTheme.js';
 import { applyCursor } from './cursor.js';
+import { performanceProbe } from '../performanceProbe.js';
 
 const cx = (...parts) => parts.filter(Boolean).join(' ');
 
@@ -89,6 +90,7 @@ settingsStore.subscribe((s) => {
   audio.setOtherSkins(s.otherSkins);
   applyTextSize(s.textSize);
   applyCursor(s.arknightsCursor);
+  performanceProbe.setEnabled(s.performanceProbe);
   applyUiTheme(s.uiTheme);
   syncThemeVoiceVolume();
 });
@@ -100,6 +102,7 @@ audio.setOtherSkins(settingsStore.get().otherSkins);
 // before the first render (main.js boot renders after its imports ran): the stored step is on screen without a flash
 applyTextSize(settingsStore.get().textSize);
 applyCursor(settingsStore.get().arknightsCursor);
+performanceProbe.setEnabled(settingsStore.get().performanceProbe);
 
 /** @param {Partial<ReturnType<typeof sanitizeSettings>>} patch */
 export function updateSettings(patch) {
@@ -216,6 +219,28 @@ function DiagSection() {
     ${note ? html`<p class=${cx('set-keys__note', note === 'refused' && 'is-warn')} role="status" aria-live="polite">${t(DIAG_NOTES[note])}</p>` : null}
     ${manual ? html`<textarea ref=${boxRef} class="set-diag__text" data-testid="diag-text" spellcheck=${false} readOnly
       aria-label=${t('诊断信息')} value=${manual}></textarea>` : null}
+  </section>`;
+}
+
+function PerformanceProbeSection({ enabled }) {
+  const download = () => {
+    const blob = new Blob([JSON.stringify(performanceProbe.report(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url;
+    link.download = `stronghold-performance-${Date.now()}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return html`<section class="set-diag">
+    <${Toggle} label=${t('性能探针')} micro="PERFORMANCE PROBE" value=${enabled}
+      onChange=${value => updateSettings({ performanceProbe: value })} />
+    <p class="set-hint">${t('开启后持续记录卡顿前后的帧间隔、主线程延迟和渲染摘要，记录仅保存在本页内存中，不会自动上传。')}</p>
+    <p class="set-hint">${t('开启状态保存在本机；刷新后开始新的记录，关闭探针会清空记录。后台标签页的停顿不计为卡顿。')}</p>
+    <div class="set-keys__head">
+      <${Button} variant="secondary" size="sm" data-testid="performance-export" disabled=${!enabled} onClick=${download}>${t('导出性能记录')}<//>
+      <${Button} variant="secondary" size="sm" data-testid="performance-clear" disabled=${!enabled}
+        onClick=${() => { performanceProbe.clear(); toast(t('性能记录已清空')); }}>${t('清空性能记录')}<//>
+    </div>
   </section>`;
 }
 
@@ -525,6 +550,9 @@ export function SettingsModal({ open, onClose }) {
     ` },
     { id: 'diagnostics', category: 'resources', render: () => html`
       <${DiagSection} />
+    ` },
+    { id: 'performanceProbe', category: 'resources', render: () => html`
+      <${PerformanceProbeSection} enabled=${s.performanceProbe} />
     ` },
   ];
   return html`<${Modal} open=${open} onClose=${onClose} title=${t('设置')} micro="SETTINGS" width="min(max(10.4rem, 32px, calc(760px * var(--sp-ui, 1))), calc(100vw - 32px))" utility=${true} class="settings-modal"

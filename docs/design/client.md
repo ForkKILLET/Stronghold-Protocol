@@ -5,6 +5,15 @@ Part of [DESIGN.md](../DESIGN.md) (the index; section numbers are global).
 本分支外观扩展见 [SKINS.md](../SKINS.md)：默认关闭的观看者皮肤开关与独立皮肤预载，
 所属玩家元数据用于 Pixi/简化 DOM/队友观战；不以本机选择覆盖他人，不修改模拟或默认画面几何。
 
+本服设置 → 资源与反馈新增 `performanceProbe`（默认关闭，仅布尔 true 启用），开关随设置保存在本机。
+`public/js/performanceProbe.js` 在开启期间每秒采集实际加载的 `__SP_VIEW__.raw.stats()` 与 `__SP_RUNNER__.stats()` 摘要，
+最多保留 300 条摘要和 200 条事件；帧间隔 >50ms、1 秒心跳迟到 >100ms 和浏览器支持时的 Long Tasks 分开标记。
+每个事件关联最近的前置摘要，后续摘要可用于比对恢复状态；时间为本次记录起点后的单调毫秒。
+隐藏标签页停止回调及观察器，恢复时重新建立基线，跨后台时段不计卡顿。关闭探针释放回调并清空记录，刷新后按开关重新开始。
+导出只在玩家点击时生成 JSON，包含浏览器、视口及已加载入口分包名；上下文仅选取阶段、回合、版本、地图、暂停、连接延迟、画质及渲染／模拟计数等明确字段，
+不序列化账户、聊天、房间、整场状态或战斗 spec，也不自动上传或周期写存储。渲染 CPU 统计不代表 GPU 执行时间，
+本探针用于定位卡顿时间和运行上下文，具体 JS 调用栈仍需浏览器 Profiler 采样。
+
 ## 9. Client rendering contract (public/js/render)
 
 干员搜索统一使用 `ui/operatorSearch.js`：调配两视图、DIY 候选、记牌器、房间干员／头像／立绘、

@@ -3627,5 +3627,11 @@
   "申请已过期": "Request expired",
   "申请已结束": "Request ended",
   "过半同意后接替 AI": "A majority must approve the AI handover",
-  "剩余 {seconds} 秒": "{seconds} seconds remaining"
+  "剩余 {seconds} 秒": "{seconds} seconds remaining",
+  "性能探针": "Performance probe",
+  "开启后持续记录卡顿前后的帧间隔、主线程延迟和渲染摘要，记录仅保存在本页内存中，不会自动上传。": "Continuously records frame gaps, main-thread delays and rendering summaries around stalls. Records stay in this page’s memory and are not uploaded automatically.",
+  "开启状态保存在本机；刷新后开始新的记录，关闭探针会清空记录。后台标签页的停顿不计为卡顿。": "The switch is saved on this device. Reloading starts a new recording; turning the probe off clears it. Time spent in background tabs is excluded.",
+  "导出性能记录": "Export performance recording",
+  "清空性能记录": "Clear performance recording",
+  "性能记录已清空": "Performance recording cleared"
 }
