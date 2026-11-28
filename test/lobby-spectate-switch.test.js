@@ -67,3 +67,26 @@ test('a spectator role change keeps the verified content report',t=>{
  assert.equal(room.spectatorOf(guest.playerId).content,'ready');
  assert.equal(room.spectatorOf(guest.playerId).contentGen,7);
 });
+
+test('a departed seat cannot shadow the current spectator membership, delivery or reconnect',t=>{
+ const {lobby,room,players:[host,guest]}=setup(t);lobby.join(guest,{code:room.code});
+ lobby.ready(guest,{ready:true});assert.equal(lobby.start(host).ok,true);
+ const departed=room.seatOf(guest.playerId);
+ lobby.leave(guest);assert.equal(departed.left,true);
+ assert.equal(lobby.spectate(guest,{code:room.code}).ok,true);
+ assert.equal(lobby.roomOf(guest),room,'the historical seat does not invalidate the spectator membership');
+ const spectator=room.spectatorOf(guest.playerId);
+ assert.equal(lobby.seatGen(room,guest.playerId).seat,spectator);
+ const frames=[];guest.ws={readyState:1,bufferedAmount:0,send(data){frames.push(JSON.parse(data));}};
+ assert.equal(lobby.sendToPlayer(room,guest.playerId,{t:'m.public',phase:'PREP'}),true);
+ assert.equal(frames.at(-1).t,'m.public');
+ guest.connected=false;lobby.onDisconnect(guest);
+ assert.equal(spectator.connected,false);
+ guest.connected=true;lobby.onHello(guest,{resumed:true});
+ assert.equal(spectator.connected,true);assert.equal(departed.connected,false);
+ assert.equal(departed.left,true);
+ assert.equal(lobby.roomOf(guest),room);
+ assert.equal(lobby.ready(guest,{ready:true}).error,'SPECTATOR');
+ assert.equal(lobby.leave(guest).ok,true);assert.equal(room.spectatorOf(guest.playerId),null);
+ assert.equal(departed.left,true);
+});

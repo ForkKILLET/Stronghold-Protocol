@@ -11,7 +11,7 @@ import { PreparationReady } from '../ui/preparationReady.js';
 import { actions } from '../ui/gameActions.js';
 import { factionTypes, sortedPlayers, phaseTotalSeconds, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
 import { enemyIconUrl, factionIconUrl } from '../ui/assetUrls.js';
-import { useStore } from '../store.js';
+import { useStore, isSpectating } from '../store.js';
 import { data } from '../data.js';
 import { t, tParts } from '../../../shared/i18n.js';
 
@@ -21,6 +21,7 @@ export function BriefingScreen() {
   const pub = useStore((s) => s.match.public);
   const priv = useStore((s) => s.match.private);
   const myId = useStore((s) => s.me.playerId);
+  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const solo = useStore((s) => s.room?.mode === 'solo') || String(pub?.modeId || '').includes('single');
   const gd = useGameData();
   const [exit, setExit] = useState(false);
@@ -29,7 +30,7 @@ export function BriefingScreen() {
   if (!pub) return null;
 
   const players = sortedPlayers(pub);
-  const me = players.find((p) => p.playerId === myId);
+  const me = spectator ? null : players.find((p) => p.playerId === myId);
   const mode = gd.config?.modes?.[pub.modeId];
   // (+ the own 自选 pieces this match leaves out of the shop: m.private.diyBanned)
   const info = matchInfoModel(pub, { bonds: gd.list('bonds'), chess: gd.chess, mode, priv, diyData: { chess: data.get('chess'), backups: data.get('backups') } });

@@ -12,7 +12,7 @@ import { useGameData, OperatorImage, BondGlyph } from '../ui/gameComponents.js';
 import { StepHeader, ExitModal } from '../ui/matchChrome.js';
 import { actions } from '../ui/gameActions.js';
 import { sortedPlayers, phaseTotalSeconds, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
-import { useStore } from '../store.js';
+import { useStore, isSpectating } from '../store.js';
 import { data } from '../data.js';
 import { slotRecord } from '../ui/diyModel.js';
 import { defaultDiyBring, diyBringCap } from '../../../shared/diyBring.js';
@@ -38,6 +38,7 @@ export function DiyCheckScreen() {
   const pub = useStore((s) => s.match.public);
   const priv = useStore((s) => s.match.private);
   const myId = useStore((s) => s.me.playerId);
+  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const solo = useStore((s) => s.room?.mode === 'solo') || String(pub?.modeId || '').includes('single');
   const gd = useGameData();
   const [exit, setExit] = useState(false);
@@ -54,7 +55,7 @@ export function DiyCheckScreen() {
   const tierOf = (id) => diySlot(id, pack)?.tier ?? null;
   const defaults = defaultDiyBring(order, { roster, banned: [...banned], limits, tierOf });
   const picks = pub.diyCheck?.picks;
-  const inMap = !!(picks && Object.hasOwn(picks, myId));
+  const inMap = !!(!spectator && picks && Object.hasOwn(picks, myId));
   const mine = inMap ? picks[myId] : undefined;
   const confirmed = Array.isArray(mine) ? mine : null;
   const shown = confirmed ?? (picked ?? defaults);

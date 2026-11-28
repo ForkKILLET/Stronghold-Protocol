@@ -205,6 +205,35 @@ test('co-op spectator over websockets: watches the real match like an eliminated
 // GitHub #120 (PR #120 by @salt-fishes — the in-match 观战席 list, ui/hud.js SpectatorPill): the host frees a spectator seat WHILE
 // the match runs. The server took room.removeSpectator at any time (server/lobby.js removeSpectator; its header says "any
 // time") but the lobby tests only removed one in the lobby: this is the running match.
+test('departed player returns to the running room as a spectator and reconnects with public state only', async () => {
+  const a = await player('Remaining');
+  const b = await player('Returning');
+  await ok(a, { t: 'room.create', mode: 'coop', difficulty: 'NORMAL' });
+  const room = await a.waitFor('room.state');
+  await ok(b, { t: 'room.join', code: room.code });
+  await ok(b, { t: 'room.ready', ready: true });
+  await ok(a, { t: 'room.start' });
+  await b.waitFor('m.public', p => p.phase === 'INFO_CHECK');
+  await ok(b, { t: 'g.leave' });
+  const mark = b.log.length;
+  await ok(b, { t: 'room.spectate', code: room.code });
+  await b.waitFor('room.state', r => r.spectators.some(s => s.playerId === b.id));
+  await b.waitFor('m.public', p => p.phase === 'INFO_CHECK');
+  assert.equal((await b.request({ t: 'g.infoReady' })).code, 'SPECTATOR');
+  assert.equal(b.log.slice(mark).some(m => m.t === 'm.private'), false);
+  await b.terminate();
+  await a.waitFor('room.state', r => r.spectators.some(s => s.playerId === b.id && !s.connected));
+  const back = await player('Returning', b.token);
+  assert.equal(back.id, b.id);
+  await back.waitFor('room.state', r => r.spectators.some(s => s.playerId === back.id && s.connected));
+  await back.waitFor('m.public');
+  assert.equal(back.log.some(m => m.t === 'm.private'), false);
+  assert.equal((await back.request({ t: 'g.infoReady' })).code, 'SPECTATOR');
+  await ok(back, { t: 'room.leave' });
+  await ok(a, { t: 'g.leave' });
+  assert.deepEqual(errors, []);
+});
+
 test('co-op spectator removed by the host while the match runs: room.closed {kicked}, the seat freed and refilled, no frame after it, the other spectator watches on', async () => {
   FakeBattle.reset();
   FakeBattle.script = () => ({ duration: 1 });

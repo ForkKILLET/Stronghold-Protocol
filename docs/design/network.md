@@ -33,6 +33,11 @@ Platform additions (implemented): `welcome.{resumed, version}`, `welcome.testMod
 
 **Spectator seats** (a remake feature — the official room has none; community report #26, owner's decision 2026-10-04; the spectator-seat subsection of §23): `room.spectate {code, testAck?:true}` takes one of a co-op room's `MAX_SPECTATORS` (2) spectator seats, in its lobby or during its match; `room.removeSpectator {playerId}` (host, at any time — the room screen's strip and, once the match runs, the game screen's 观战席 capsule in the top bar, GitHub #120) frees one (`room.closed {reason:'kicked'}` to it, no match frame after it); `room.state.spectators: [{playerId, name, connected}]` (still pushed while the match runs). A spectator is never a player (not in `seats`, not counted for the start, never host, keeps no room alive — `room.closed {empty}` when the last human leaves), receives the room's broadcasts and watches like an eliminated player (`Match.addSpectator`: `b.start` watch / `m.field`, never `m.private`); it may only `g.watch`, leave, and store a `room.loadout` — anything else answers `error SPECTATOR`. Its seat is kept and given back on reconnect like a player's.
 
+Returning after departure (Fork, 2026-11-29): the same session may spectate its former running match.
+Its current spectator membership takes precedence over the historical departed player record in room lookup,
+delivery, content reports and reconnect. The departed record stays departed; the returning viewer receives public
+state and watched fields, with no private player state or battle authority, including when viewing its former field.
+
 Local recovery arbitration (0.2.3, §28.27): `hello` also accepts optional `noReplace:boolean` and
 `claimAt:number` (finite, nonnegative ms). A shared-token candidate sends `noReplace:true`; a tab with a saved
 welcome stamp sends `claimAt`. When that session is already connected to a different socket, `noReplace` or a later

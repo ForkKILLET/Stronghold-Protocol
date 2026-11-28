@@ -533,14 +533,14 @@ export function roomModeOf(modeId, roomMode) {
  * without players (the error-path settlement) or matches the local player did not take part in (spectator
  * seats get every result pushed too — eliminated players, who ARE in players[], keep recording).
  * @param {any} res raw m.result payload
- * @param {{ myId?: string|null, roomMode?: string|null, vs?: string|null, content?: any, version?: string|null, now?: number }} ctx
+ * @param {{ myId?: string|null, spectator?: boolean, roomMode?: string|null, vs?: string|null, content?: any, version?: string|null, now?: number }} ctx
  *   vs: the room's visual set (room.state.content.vs); content: room.state.content (its content set when it played
  *   gameplay plugins); version: the official version it played (null / 第二期下半: left out) — see the header
  * @returns {any|null}
  */
 export function buildRecord(res, ctx = {}) {
   const r = isObj(res) ? res : {};
-  if (r.test === true || !Array.isArray(r.players) || !r.players.length) return null;
+  if (ctx.spectator === true || r.test === true || !Array.isArray(r.players) || !r.players.length) return null;
   const myId = str(ctx.myId);
   const selfRow = r.players.find((p) => isObj(p) && p.playerId === myId);
   if (!selfRow) return null; // spectator / observer: not my match
@@ -644,7 +644,8 @@ export function buildQuitRecord(state, ctx = {}) {
   const now = int(ctx.now, Date.now());
   const pub = state?.match?.public;
   const myId = str(state?.me?.playerId);
-  if (pub?.test === true || state.room?.test === true || live.test === true || !pub || !myId || state.match.result || !live.active) return null;
+  if (pub?.test === true || state.room?.test === true || live.test === true || !pub || !myId || state.match.result || !live.active
+    || state.room?.spectators?.some(p => p.playerId === myId)) return null;
   const row = Array.isArray(pub.players) ? pub.players.find((p) => isObj(p) && p.playerId === myId) : null;
   if (!row) return null; // a spectator seat is no player of the match
   const alive = row.alive !== false;
@@ -747,7 +748,7 @@ function storeRecord(rec) {
  * Record a finished match end-to-end (load → append → save). Returns the built record, or null when
  * nothing was stored (no players / not my match / replay).
  * @param {any} res raw m.result payload
- * @param {{ myId?: string|null, roomMode?: string|null, vs?: string|null, now?: number }} [ctx]
+ * @param {Parameters<typeof buildRecord>[1]} [ctx]
  * @returns {any|null}
  */
 export function recordResult(res, ctx = {}) {

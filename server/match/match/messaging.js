@@ -14,7 +14,7 @@ export class MatchMessaging {
   sendTo(playerId, msg, encoded = null) {
     if (this.disposed) return false;
     recordFrame(this,playerId,msg);
-    const ps = this.players.get(playerId) || this.spectators.get(playerId);
+    const ps = this.spectators.get(playerId) || this.players.get(playerId);
     if (!ps || ps.isBot || ps.left) return false;
     try { return !!this.sendFn(playerId, msg, encoded); } catch (e) { this.reportError('send', e); return false; }
   }

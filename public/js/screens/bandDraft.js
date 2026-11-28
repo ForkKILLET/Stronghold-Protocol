@@ -17,7 +17,7 @@ import { MatchInfoDialog, matchInfoModel, MatchBondDialog, regulationCoreAbsent 
 import { MatchEnemies } from '../ui/matchEnemies.js';
 import { actions, act } from '../ui/gameActions.js';
 import { normalizeDraft, sortedPlayers, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
-import { useStore } from '../store.js';
+import { useStore, isSpectating } from '../store.js';
 import { data, useData } from '../data.js';
 import { audio } from '../audio.js';
 import { TurnBanner, TURN_BANNER_LATE_MS } from '../ui/turnBanner.js';
@@ -187,6 +187,7 @@ export function BandDraftScreen({ held = null } = {}) {
   const pub = held || livePub;
   const priv = useStore((s) => s.match.private);
   const myId = useStore((s) => s.me.playerId);
+  const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const roomSolo = useStore((s) => s.room?.mode === 'solo');
   const gd = useGameData();
   const [sel, setSel] = useState(null);
@@ -205,8 +206,8 @@ export function BandDraftScreen({ held = null } = {}) {
   const players = sortedPlayers(pub);
   const draft = normalizeDraft(pub?.draft, players);
   const myPick = draft.picks.get(myId) || priv?.bandId || null;
-  const inOrder = solo || draft.order.includes(myId);
-  const myTurn = !myPick && (solo || draft.turnPid === myId);
+  const inOrder = !spectator && (solo || draft.order.includes(myId));
+  const myTurn = inOrder && !myPick && (solo || draft.turnPid === myId);
   const skipsLeft = draft.skipsLeft.has(myId) ? draft.skipsLeft.get(myId) : (skipped ? 0 : 1);
   // the last doctor still to pick cannot skip (no one to pass the turn to)
   const canSkip = !solo && myTurn && skipsLeft > 0 && draft.order.filter((pid) => !draft.picks.has(pid)).length > 1;
@@ -254,10 +255,10 @@ export function BandDraftScreen({ held = null } = {}) {
   const focusSent = useRef(null);
   useEffect(() => {
     // (a spectator seat — community report #26 — is in no draft order: it never reports)
-    if (solo || myPick || !sel || focusSent.current === sel || !draft.order.includes(myId)) return;
+    if (!inOrder || solo || myPick || !sel || focusSent.current === sel || !draft.order.includes(myId)) return;
     focusSent.current = sel;
     act('g.bandFocus', { bandId: sel }, { sfx: false, quiet: true });
-  }, [sel, solo, myPick]);
+  }, [sel, solo, myPick, inOrder]);
 
   const band = sel ? gd.band(sel) : null;
   const selTaken = !!band && taken.has(band.bandId);
@@ -308,7 +309,7 @@ export function BandDraftScreen({ held = null } = {}) {
               preview=${draft.focus.get(p.playerId)} solo=${solo} gd=${gd} onPeek=${peekBand} />`;
           })}
         </div>
-        <div class="draft-communication"><${PreparationTools} players=${players} disabled=${!draft.order.includes(myId)} /></div>
+        <div class="draft-communication"><${PreparationTools} players=${players} disabled=${!inOrder} /></div>
       </aside>
 
         <section class="draft-grid" role="listbox" aria-label=${t('策略')}>

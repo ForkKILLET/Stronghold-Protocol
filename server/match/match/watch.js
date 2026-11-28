@@ -29,9 +29,10 @@ export class MatchWatch {
     if (this.spectators.delete(playerId)) this.watchers.delete(playerId);
   }
 
-  /** The stand-in of a spectator seat, created once (null for a player's id or a bad id). */
+  /** The stand-in of a spectator seat; a departed human may return without reviving its player state. */
   _spectator(playerId) {
-    if (typeof playerId !== 'string' || !playerId || this.players.has(playerId)) return null;
+    const player = this.players.get(playerId);
+    if (typeof playerId !== 'string' || !playerId || (player && (!player.left || player.isBot))) return null;
     let s = this.spectators.get(playerId);
     if (!s) {
       s = Object.freeze({ playerId, isBot: false, left: false, alive: false, connected: true, spectator: true });
@@ -136,7 +137,7 @@ export class MatchWatch {
     if (!f) return fail(ERR.BAD_TARGET, 'no such field');
     this.watchers.set(ps.playerId, f.fieldId);
     this._watchPrefSet(ps, f, playerId);
-    this.sendTo(ps.playerId, this._startMsg(f, ps.playerId, { watch: !f.players.includes(ps.playerId) }));
+    this.sendTo(ps.playerId, this._startMsg(f, ps.playerId, { watch: !!ps.spectator || !f.players.includes(ps.playerId) }));
     return OK;
   }
 
@@ -149,17 +150,17 @@ export class MatchWatch {
     if (!this.fields.some((f) => f.cc)) { this._followScout(ps, { keep: true }); return; }
     const fid = this.watchers.get(ps.playerId);
     let f = fid ? this._viewableFields().find((x) => x.fieldId === fid) : null;
-    if (!f) f = this.fields.find((x) => x.players.includes(ps.playerId)) || (this.phase === PHASE.UNITE ? this.fields[0] : null);
+    if (!f) f = (!ps.spectator && this.fields.find((x) => x.players.includes(ps.playerId))) || (this.phase === PHASE.UNITE ? this.fields[0] : null);
     if (!f && !ps.alive) f = this._watchTargetField(ps, this.fields) || this.fields[0] || null;
     if (!f) return;
     this.watchers.set(ps.playerId, f.fieldId);
-    this.sendTo(ps.playerId, this._startMsg(f, ps.playerId, { watch: !f.players.includes(ps.playerId) }));
+    this.sendTo(ps.playerId, this._startMsg(f, ps.playerId, { watch: !!ps.spectator || !f.players.includes(ps.playerId) }));
   }
 
   _defaultWatch() {
     this.watchers.clear();
     for (const ps of this._viewers()) {
-      const own = this.fields.find((f) => f.players.includes(ps.playerId));
+      const own = !ps.spectator && this.fields.find((f) => f.players.includes(ps.playerId));
       // an eliminated human / spectator seat: the field of the player it follows (item 56), else the first
       const f = own || this._watchTargetField(ps, this.fields) || this.fields[0];
       if (!f) continue;
@@ -174,7 +175,7 @@ export class MatchWatch {
    */
   _watchBossFields(fields) {
     for (const ps of this._viewers()) {
-      const own = fields.find((f) => f.players.includes(ps.playerId)) || null;
+      const own = (!ps.spectator && fields.find((f) => f.players.includes(ps.playerId))) || null;
       const f = own || this._watchTargetField(ps, fields) || fields[0];
       if (!f) continue;
       this.watchers.set(ps.playerId, f.fieldId);
@@ -204,9 +205,9 @@ export class MatchWatch {
   /** Humans currently shown a field (its players and its watchers, spectator seats included). */
   _humansShowing(f) {
     const out = new Set();
-    for (const pid of f.players) out.add(pid);
+    for (const pid of f.players) if (!this.spectators.has(pid)) out.add(pid);
     for (const [pid, fid] of this.watchers) if (fid === f.fieldId) out.add(pid);
-    return [...out].filter((pid) => { const ps = this.players.get(pid) || this.spectators.get(pid); return ps && !ps.isBot && !ps.left; });
+    return [...out].filter((pid) => { const ps = this.spectators.get(pid) || this.players.get(pid); return ps && !ps.isBot && !ps.left; });
   }
 
   watchersOf(fieldId) {

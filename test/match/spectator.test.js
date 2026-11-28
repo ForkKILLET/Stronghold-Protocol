@@ -32,6 +32,67 @@ const REFUSED = [
   { t: 'g.band', bandId: 'band_bldsk' }, { t: 'b.progress', battleId: 'x', gt: 1, killed: 0, total: 1 },
 ];
 
+for (const clientCombat of [false, true]) test(`a departed player returns as a read-only spectator (clientCombat=${clientCombat})`, (t) => {
+  const h = makeMatch({ mode: 'coop', humans: 2, seed: 9304, fake: true, clientCombat,
+    instant: false, pace: 'paced', script: () => ({ duration: 30 }) }).start();
+  const m = h.m;
+  t.after(() => m.dispose());
+  h.toPrep(1);
+  m.onLeave('p_0');
+  assert.equal(h.ps('p_0').left, true);
+  const mark = h.sent.length;
+  m.addSpectator('p_0');
+  const returned = () => h.sent.slice(mark).filter(([pid]) => pid === 'p_0').map(([, msg]) => msg);
+  assert.ok(returned().some(msg => msg.t === 'm.public'), 'returning spectator receives the state needed to enter');
+  assert.equal(h.lastTo('p_0', 'm.field').fieldId, 'n:p_1');
+  assert.deepEqual(m.handle('p_0', { t: 'g.watch', fieldId: 'n:p_1' }), { ok: true });
+  for (const msg of REFUSED) assert.equal(m.handle('p_0', msg).error, ERR.SPECTATOR, msg.t);
+  m.handle('p_1', { t: 'g.ready', ready: true });
+  h.run(() => m.phase === PHASE.COMBAT);
+  const field = m.fields.find(f => f.players.includes('p_1'));
+  assert.ok(m._humansShowing(field).includes('p_0'));
+  if (clientCombat) {
+    const start = h.lastTo('p_0', 'b.start');
+    assert.equal(start.watch, true);
+    assert.equal(start.authoritative, false);
+    assert.deepEqual(privateKeys(start), []);
+  } else {
+    h.sched.advance(500);
+    assert.ok(returned().some(msg => msg.t === 'b.snap'));
+  }
+  m.addSpectator('p_0');
+  assert.equal(h.ps('p_0').left, true, 'watching never revives the departed player');
+  assert.equal(returned().some(msg => msg.t === 'm.private'), false);
+  m.removeSpectator('p_0');
+  assert.equal(m.handle('p_0', { t: 'g.watch', fieldId: field.fieldId }).error, ERR.NOT_IN_ROOM);
+});
+
+test('returning during combat watches even the former own field without regaining authority or funds', t => {
+  const h = makeMatch({ mode: 'coop', humans: 2, seed: 9305, fake: true, clientCombat: true,
+    instant: false, pace: 'paced', script: () => ({ duration: 30 }) }).start();
+  const m = h.m;
+  t.after(() => m.dispose());
+  h.toPrep(1);
+  for (const id of ['p_0', 'p_1']) m.handle(id, { t: 'g.ready', ready: true });
+  h.run(() => m.phase === PHASE.COMBAT);
+  m.onLeave('p_0');
+  const mark = h.sent.length;
+  m.addSpectator('p_0');
+  assert.equal(h.lastTo('p_0', 'b.start').fieldId, 'n:p_1', 'follows a remaining player');
+  assert.equal(m._humansShowing(m.fields.find(f => f.fieldId === 'n:p_0')).includes('p_0'), false,
+    'the historical player does not subscribe its new spectator to an unwatched field');
+  assert.deepEqual(m.handle('p_0', { t: 'g.watch', fieldId: 'n:p_0' }), { ok: true });
+  m.addSpectator('p_0');
+  const starts = h.sent.slice(mark).filter(([id, msg]) => id === 'p_0' && msg.t === 'b.start').map(([, msg]) => msg);
+  assert.ok(starts.length >= 3);
+  for (const msg of starts) {
+    assert.equal(msg.watch, true);
+    assert.equal(msg.authoritative, false);
+    assert.deepEqual(privateKeys(msg), []);
+  }
+  assert.equal(h.ps('p_0').left, true);
+});
+
 test('a spectator seat watches a whole match (各自行动, 联防, 最终攻势, settlement) like an eliminated player — never a private view', () => {
   const h = makeMatch({
     mode: 'coop', difficulty: 'FUNNY', humans: 3, seed: 9301, fake: true, clientCombat: true, spectators: [S],

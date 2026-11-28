@@ -837,7 +837,7 @@ export class Lobby {
     session.notice = null;
     session.pendingResult = null;
     // a player seat, or a spectator seat (header): both carry `connected` / `name`
-    const seat = room.seatOf(session.playerId) || room.spectatorOf(session.playerId);
+    const seat = room.spectatorOf(session.playerId) || room.seatOf(session.playerId);
     this.clearGrace(session.playerId);
     // Only a visible change (reconnect, rename, new host) is broadcast; a plain resync (repeated hello on a
     // live socket) answers the requester alone, so hello spam cannot amplify into room-wide traffic.
@@ -876,7 +876,7 @@ export class Lobby {
 
   /** A seat (or spectator seat) of `room` and its content generation (header "Gameplay plugins"), or null. */
   seatGen(room, playerId) {
-    const seat = room.seatOf(playerId) || room.spectatorOf(playerId);
+    const seat = room.spectatorOf(playerId) || room.seatOf(playerId);
     return seat ? { seat, gen: seat.contentGen || 0 } : null;
   }
 
@@ -992,8 +992,9 @@ export class Lobby {
       this.callMatchContext(active, 'onDisconnect', session.playerId);
       return;
     }
-    const player = room.seatOf(session.playerId);
-    const seat = player || room.spectatorOf(session.playerId);
+    const spectator = room.spectatorOf(session.playerId);
+    const player = spectator ? null : room.seatOf(session.playerId);
+    const seat = spectator || player;
     if (!seat) return;
     seat.connected = false;
     // the page may come back as a new one (a reload): it loads and checks the room's content again (header "Gameplay
@@ -2235,10 +2236,10 @@ export class Lobby {
     if (!room) return fail(ERR.NOT_IN_ROOM);
     if (!room.needsContent || room.content?.cs !== cs) return OK;
     if (!session.connected) return OK;
-    const seat = room.seatOf(session.playerId) || room.spectatorOf(session.playerId);
+    const seat = room.spectatorOf(session.playerId) || room.seatOf(session.playerId);
     if (!seat) return OK;
     if (ctx && ctx.from && (ctx.from.seat !== seat || ctx.from.gen !== (seat.contentGen || 0))) return OK;
-    if (ok !== false && room.content?.trusted && room.seatOf(session.playerId) && seat.consentCs !== cs) return fail(ERR.PLUGIN_CONSENT);
+    if (ok !== false && room.content?.trusted && !room.spectatorOf(session.playerId) && seat.consentCs !== cs) return fail(ERR.PLUGIN_CONSENT);
     const state = ok === false ? 'failed' : 'ready';
     if (seat.content === state) return OK;
     seat.content = state;
@@ -2816,7 +2817,7 @@ export class Lobby {
    */
   settingsCs(room, playerId) {
     if (!room || !room.needsContent) return this.csOf(room);
-    const seat = room.seatOf(playerId) || room.spectatorOf(playerId);
+    const seat = room.spectatorOf(playerId) || room.seatOf(playerId);
     return seat && /** @type {any} */ (seat).content === 'ready' ? this.csOf(room) : UNVERIFIED_CS;
   }
 
@@ -3766,7 +3767,8 @@ export class Lobby {
     if (!session.roomCode) return null;
     const room = this.rooms.get(session.roomCode);
     const seat = room ? room.seatOf(session.playerId) : null;
-    if (room && !seat && room.spectatorOf(session.playerId)) return room; // a spectator seat
+    // A departed player's historical seat remains until settlement; its new spectator seat is current membership.
+    if (room?.spectatorOf(session.playerId)) return room;
     if (!room || !seat || seat.left || seat.isBot) { session.roomCode = null; return null; }
     return room;
   }
@@ -3885,7 +3887,7 @@ export class Lobby {
     const t = setTimeout(() => {
       this.graceTimers.delete(playerId);
       if (room.disposed || room.match) return;
-      const s = room.seatOf(playerId) || room.spectatorOf(playerId);
+      const s = room.spectatorOf(playerId) || room.seatOf(playerId);
       if (!s || s.connected) return;
       const session = this.registry.byId(playerId);
       if (session && session.roomCode === room.code) {
@@ -4020,7 +4022,7 @@ export class Lobby {
   /** Match unicast. @returns {boolean} */
   sendToPlayer(room, playerId, msg, encoded = null) {
     if (room.disposed) return false;
-    const seat = room.seatOf(playerId) || room.spectatorOf(playerId);
+    const seat = room.spectatorOf(playerId) || room.seatOf(playerId);
     if (!seat || seat.isBot || seat.left) return false;
     const session = this.registry.byId(playerId);
     if (!session || session.roomCode !== room.code) return false;

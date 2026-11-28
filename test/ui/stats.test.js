@@ -133,6 +133,7 @@ describe('local stats: record building', () => {
 
   test('a spectator seat copy (my id not among players) records nothing; so do player-less error results', () => {
     assert.equal(buildRecord(baseResult(), { myId: 'spec9', now: 1 }), null);
+    assert.equal(buildRecord(baseResult(), { myId: 'p1', spectator: true, now: 1 }), null, 'a returning spectator still has a historical player row');
     assert.equal(buildRecord(baseResult({ players: [] }), { myId: 'p1', now: 1 }), null);
     assert.equal(buildRecord(null, { myId: 'p1' }), null);
   });
@@ -307,6 +308,8 @@ describe('local stats: the match left early (放弃模拟)', () => {
     assert.equal(buildQuitRecord(liveState({ round: 2, result: { victory: true, players: [] } }), { live }), null);
     assert.equal(buildQuitRecord(liveState({ round: 2, spectator: true }), { live: watched([liveState({ round: 2, spectator: true })]) }), null);
     assert.equal(buildQuitRecord(s, { live: createLiveMatch() }), null);
+    const returning = { ...s, room: { ...s.room, spectators: [{ playerId: 'p1' }] } };
+    assert.equal(buildQuitRecord(returning, { live }), null, 'leaving the spectator seat does not record another quit');
   });
 
   test('a match first seen mid-way (a reload) keeps no duration; the tracker restarts for the next match', () => {
