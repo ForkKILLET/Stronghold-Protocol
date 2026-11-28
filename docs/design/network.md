@@ -37,6 +37,9 @@ Returning after departure (Fork, 2026-11-29): the same session may spectate its 
 Its current spectator membership takes precedence over the historical departed player record in room lookup,
 delivery, content reports and reconnect. The departed record stays departed; the returning viewer receives public
 state and watched fields, with no private player state or battle authority, including when viewing its former field.
+Leaving or host removal releases every spectator entry for that identity, including duplicates left by the earlier
+membership bug. Retrying the current room's spectate request retains one membership. A spectator can take a free
+player seat through the waiting room's 入座 button (`room.join`); a running match rejects this transition.
 
 Local recovery arbitration (0.2.3, §28.27): `hello` also accepts optional `noReplace:boolean` and
 `claimAt:number` (finite, nonnegative ms). A shared-token candidate sends `noReplace:true`; a tab with a saved

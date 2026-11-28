@@ -74,6 +74,8 @@ test('a departed seat cannot shadow the current spectator membership, delivery o
  const departed=room.seatOf(guest.playerId);
  lobby.leave(guest);assert.equal(departed.left,true);
  assert.equal(lobby.spectate(guest,{code:room.code}).ok,true);
+ for(let i=0;i<3;i++)assert.equal(lobby.spectate(guest,{code:room.code}).ok,true);
+ assert.equal(room.spectators.filter(p=>p.playerId===guest.playerId).length,1,'retries keep one spectator seat');
  assert.equal(lobby.roomOf(guest),room,'the historical seat does not invalidate the spectator membership');
  const spectator=room.spectatorOf(guest.playerId);
  assert.equal(lobby.seatGen(room,guest.playerId).seat,spectator);
@@ -89,4 +91,31 @@ test('a departed seat cannot shadow the current spectator membership, delivery o
  assert.equal(lobby.ready(guest,{ready:true}).error,'SPECTATOR');
  assert.equal(lobby.leave(guest).ok,true);assert.equal(room.spectatorOf(guest.playerId),null);
  assert.equal(departed.left,true);
+});
+
+for(const action of ['leave','remove'])test(`duplicate spectator entries are all removed on ${action}`,t=>{
+ const {lobby,room,players:[host,guest,other]}=setup(t);
+ lobby.spectate(guest,{code:room.code});lobby.spectate(other,{code:room.code});
+ // The previous departed-seat bug could lose roomCode and append the same ID again on retry.
+ room.spectators.push({...room.spectatorOf(guest.playerId)});
+ const result=action==='leave'?lobby.leave(guest):lobby.removeSpectator(host,{playerId:guest.playerId});
+ assert.equal(result.ok,true);
+ assert.deepEqual(room.spectators.map(s=>s.playerId),[other.playerId]);
+ assert.equal(guest.roomCode,null);
+ assert.equal(lobby.roomOf(other),room);
+ assert.equal(lobby.spectate(guest,{code:room.code}).ok,true,'the duplicate does not keep a spectator slot occupied');
+ assert.equal(room.spectators.filter(p=>p.playerId===guest.playerId).length,1);
+});
+
+test('spectators can take a free player seat after the running match finishes',t=>{
+ const {lobby,room,players:[host,guest,watcher]}=setup(t);
+ lobby.join(guest,{code:room.code});lobby.spectate(watcher,{code:room.code});lobby.ready(guest,{ready:true});lobby.start(host);
+ assert.equal(lobby.join(watcher,{code:room.code}).error,'ROOM_STARTED');
+ assert.ok(room.spectatorOf(watcher.playerId));
+ room.match.maybeFinish(true);
+ assert.equal(room.match,null);
+ assert.equal(lobby.join(watcher,{code:room.code}).ok,true);
+ assert.equal(room.spectatorOf(watcher.playerId),null);
+ assert.ok(room.seatOf(watcher.playerId));
+ assert.equal(room.hostId,host.playerId);
 });

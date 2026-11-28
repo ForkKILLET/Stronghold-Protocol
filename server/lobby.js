@@ -3859,7 +3859,10 @@ export class Lobby {
   freeSpectatorSeat(room, playerId) {
     const i = room.spectators.findIndex((s) => s.playerId === playerId);
     if (i < 0) return false;
-    room.spectators.splice(i, 1);
+    // A legacy repeated join could leave this ID in more than one slot; leaving releases the entire membership.
+    for (let j = room.spectators.length - 1; j >= i; j--) {
+      if (room.spectators[j].playerId === playerId) room.spectators.splice(j, 1);
+    }
     if (room.disposed) return true;
     this.callMatch(room, 'removeSpectator', playerId);
     this.broadcastState(room);
