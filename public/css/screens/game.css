@@ -1167,7 +1167,12 @@
 .ldmg__auto { display: flex; align-items: center; gap: .03rem; color: var(--text-md); font-size: max(10px, calc(.11 * var(--t))); white-space: nowrap; }
 .ldmg__auto input { width: max(12px, .14rem); height: max(12px, .14rem); margin: 0; accent-color: var(--mint-500); }
 .ldmg__close .icon { width: max(14px, .18rem); height: max(14px, .18rem); }
-.ldmg__viewport { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.ldmg__viewport {
+  min-height: 0; overflow: auto; scrollbar-width: thin;
+  /* Themed tier chips extend past the avatar's top-left corner. Keep them inside the scrollport. */
+  padding-block: max(2px, .06rem) 2px;
+  padding-inline-start: max(3px, .1rem);
+}
 .ldmg__list { position: relative; list-style: none; margin: 0; padding: 0; }
 .ldmg__row {
   position: absolute; top: 0; left: 0; right: 0; height: var(--ldmg-step);

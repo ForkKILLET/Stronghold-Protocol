@@ -67,10 +67,22 @@ for(const[engine,executablePath]of[
    assert.ok(box.left>=0&&box.right<=box.width+1&&box.top>=0&&box.bottom<=box.height+1,JSON.stringify(box));assert.ok(box.overflow<=1,JSON.stringify(box));assert.ok(box.viewportHeight>=box.rowHeight,JSON.stringify(box));
    observations.push({label,...box});await page.screenshot({path:path.join(out,`${engine}-${label}.png`)});
   };
+  const checkBadges=async()=>{
+   const insets=await page.$eval('.ldmg__viewport',viewport=>{
+    const clip=viewport.getBoundingClientRect();
+    return [...viewport.querySelectorAll('.uthumb__tier')].map(el=>{
+     const r=el.getBoundingClientRect();
+     return {left:r.left-clip.left,top:r.top-clip.top,right:clip.left+viewport.clientWidth-r.right};
+    });
+   });
+   assert.ok(insets.length>0);
+   assert.ok(insets.every(({left,top,right})=>Math.min(left,top,right)>=-.5),JSON.stringify(insets));
+  };
   await page.click('.result__leader-toggle');await page.waitForSelector('.ldmg--result');
   assert.equal(await page.$('.ldmg__auto'),null);
   assert.deepEqual(await page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent)),['23%','14%','13%']);
   await geometry('boss-1440');
+  await checkBadges();
   await page.click('.ldmg__rounds button:nth-child(2)');await page.click('.ldmg__modes button:nth-child(2)');
   assert.deepEqual(await page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent)),['40%','30%','12%','10%']);
   for(const[width,height]of[[844,390],[390,844],[640,360]]){await page.setViewport({width,height});await geometry(`hidden-players-${width}`);}
@@ -86,6 +98,7 @@ for(const[engine,executablePath]of[
   await page.waitForSelector('.lobby-hub');await page.click('.lobby-hub .stats-entry');await page.waitForSelector('.st-tab[data-tab="history"]');await page.click('.st-tab[data-tab="history"]');
   await page.waitForSelector('.st-table--history tr.is-clickable');await page.click('.st-table--history tr.is-clickable');
   await page.waitForSelector('.st--replay .result__leader-toggle');await page.click('.st--replay .result__leader-toggle');await geometry('history-640');
+  await checkBadges();
   await page.click('.ldmg__rounds button:nth-child(2)');assert.equal(await page.$eval('.ldmg__rounds button:nth-child(2)',e=>e.getAttribute('aria-pressed')),'true');
   await page.evaluate(async()=>{await(await import('/js/ui/lang.js')).switchLang('en');document.documentElement.dataset.text='xl';});
   await page.setViewport({width:640,height:360});await geometry('history-english-xl-640');

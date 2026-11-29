@@ -389,7 +389,7 @@
 
 /* Archived Boss charts share the result tools' anchor and viewport placement. */
 .result__actions > .ldmg--result {
-  --ldmg-step:44px;
+  --ldmg-step:max(44px,.48rem);
   left:0; right:auto; top:auto; bottom:calc(100% + 8px); z-index:55;
   width:min(420px,calc(100vw - var(--sa-l,0px) - var(--sa-r,0px) - 32px));
   max-height:var(--combat-available-height,calc(100dvh - 120px));
