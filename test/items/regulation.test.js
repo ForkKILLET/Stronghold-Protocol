@@ -12,6 +12,7 @@ import { install as installItems, installItem, lendItemEffects } from '../../ser
 import { createBotPrepSteps } from '../../server/match/bot.js';
 import { beginCommandPrep } from '../../server/match/bandCommands.js';
 import { install as installCoreBonds } from '../../server/sim/content/bonds/core.js';
+import { DataSource } from '../../server/sim/simdata.js';
 import { KITTED_CHARS } from '../../server/sim/content/kits/index.js';
 
 const QUIET = { warn() {}, error() {}, info() {} };
@@ -452,6 +453,35 @@ test('汲取者之喙 heals a fraction; 汲取者之心 drains and buffs; the fu
   assert.equal(u3.s.aspd, 100 + heart.attack_speed * 2);
   close(u3.hp, 2000 - 2000 * heart.hp_ratio_base * 2, 'scythe drain');
   assert.equal(u3.s.flags.noHeal, true);
+});
+
+test('遥 S2 damages once for a heal while 汲取者之喙 still restores her HP', () => {
+  const h = makeBattle({
+    data: new DataSource({
+      ...V3,
+      chess: { ...V3.chess, patient: op('patient', { skill: null }) },
+      enemies: { ...V3.enemies, e_d: enemyRec({ key: 'e_d', hp: 1e6, res: 0, speed: 0 }) },
+    }),
+    units: [
+      { uid: 1, chessId: 'chess_char_6_11_a', row: 10, col: 4, items: [A('4_14')] },
+      { uid: 2, chessId: 'patient', row: 10, col: 5 },
+    ],
+    enemies: [{ key: 'e_d', pos: [11, 4] }],
+    captureNoisy: true,
+  });
+  h.step(1);
+  const haruka = h.unit(1), patient = h.unit(2), foe = h.enemies()[0];
+  assert.equal(haruka.skill.id, 'skchr_haruka_2');
+  assert.equal(haruka.skill.activate('test', { free: true }), true);
+  haruka.hp = haruka.s.maxHp / 2;
+  patient.hp = patient.s.maxHp / 2;
+  const beforeHp = haruka.hp;
+  h.b.heal(haruka, patient, 100);
+  const hits = h.hooksOf('damaged').filter(c => c.target === foe && c.dmg?.tags?.includes('haruka:s2'));
+  assert.equal(h.b.errorCount, 0, 'damage and life steal cannot re-enter the skill heal');
+  assert.equal(hits.length, 1);
+  assert.ok(haruka.hp > beforeHp, 'the hit still restores HP through the item');
+  assert.ok(patient.hp > patient.s.maxHp / 2, 'the original heal still completes');
 });
 
 test('天马之枪 is only the ATK bonus; 天马之耀 adds true damage and regen', () => {

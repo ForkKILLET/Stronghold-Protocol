@@ -595,6 +595,16 @@ export class DataSource {
     const fx = generatedCache && generatedCache.effects;
     return fx && Object.prototype.hasOwnProperty.call(fx, id) ? fx[id] : null;
   }
+  /** Use this content set's version family, including inherited DataSource overlays. */
+  get regulationLayers() {
+    return this.raw.config ? this.raw.config.version?.family === 'regulation'
+      : (this.fallback?.regulationLayers ?? (generatedCache?.config?.version?.family === 'regulation'));
+  }
+  /** Content-set bond order for highest-layer targeting, including fallback ids. */
+  get bondIds() {
+    return [...new Set([...Object.keys(this.raw.bonds || {}),
+      ...(this.fallback?.bondIds ?? Object.keys(generatedCache?.bonds || {}))])];
+  }
   /** Bond metadata of this content set, including plugin overlays and noStack. */
   rawBond(id) {
     return this.raw.bonds?.[id] ?? this.fallback?.rawBond?.(id) ?? generatedCache?.bonds?.[id] ?? null;

@@ -66,7 +66,8 @@ function summonKit({ ranged, radius, doubleAfter = 0 }) {
         // PRTS / enemy_9026_acltm Sk1 (sp.type INCREASE_WHEN_ATTACK, spCost 3): after 3 attacks, the next attack
         // strikes twice (two 100% ATK arts hits sharing attackId), then resets. [ASSUMED] both hits resolve
         // back-to-back on projectile impact like other hitsFn units, and silence does not block the cadence
-        // (no silenceable flag on the enemy record). Storing attackIds in a Set prevents overlapping flights
+        // (the handbook ability's textFormat is NORMAL, not SILENCE: enemy_handbook_table enemy_9026_acltm
+        // abilityList[1]). Storing attackIds in a Set prevents overlapping flights
         // at high ASPD from overwriting a pending double-hit id.
         unit.mem.chorusAtkSp = 0;
         unit.mem.chorusDoubleIds = new Set();

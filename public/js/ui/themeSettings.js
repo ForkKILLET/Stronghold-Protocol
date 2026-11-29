@@ -119,7 +119,7 @@ export function ThemeSection({ activeId = '' }) {
         return;
       }
       selectTheme(id);
-      setNotice(null);
+      setNotice((n) => (n === 'session' ? n : null));
       refresh();
     } catch {
       setNotice('download-failed');

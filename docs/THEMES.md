@@ -82,9 +82,10 @@ including the lobby. They do not recolor anyone else's screen.
 
 ## Colours
 
-Official names from `skinColorDataDict`. A key with no element is accepted and reported unused
-(`garrisonIconColor2`, `garrisonIconColor3`). A colour is painted only while that key is present, and only inside
-the match (`.gm`).
+Official names from `skinColorDataDict`. Every accepted key is kept in the pack. `garrisonIconColor2` /
+`garrisonIconColor3` paint no CSS variable but are not reported as unused: the canvas shop tints a 5- / 6-tier
+garrison icon with them (`ui/shop/adapter/model.js` `garrisonTintFor`). A colour is painted only while that key is
+present, and only inside the match (`.gm`).
 
 | Key | Custom property | Where |
 |---|---|---|
@@ -184,9 +185,41 @@ No `character` leaves the 盟约 funds box as it is today. On a 规程 match wit
 
 ### 官方主题包导入（0.4.0）
 
+The shop-documents job is opt-in (§37.240): a plain extraction writes no theme group at all — the theme pack comes from `--only theme`, which writes it alone (`theme.json`, `layout.json`, sprites, voice, spine, `prefabs.json`), and the shop documents from `--only shopdocs`, which adds `card.json` / `shop.json` with its warn-only enrichment (`tools/local-extract/SHOPDOCS.md` is the producer's provenance). Each run registers its own output, so `--only theme` leaves `card.json` / `shop.json` out of the group even when the files are on disk; a group without them gets the DOM shop. A maintainer building the 可露希尔 pack — or a server that extracted the group itself — runs `tools/local-extract/extract.py --only shopdocs` (with `--themes` pointing at the client's AssetBundle roots and `--game` at the install, which the enrichment reads for `Arknights_Data`; without it the enrichment only warns and the base documents stay) into the local extraction (`--out public/assets/local --manifest data/local-assets.json`) **before** `node tools/package.mjs --theme-packs`, because the pack copies the files the manifest lists under that group. A pack whose group lacks the two documents keeps the DOM shop: run the job, rebuild the zip and import it again — the same `id` replaces the stored pack — or delete it and import the new zip. `--theme-packs` checks this before it writes anything: a held group without `prefabs.json` / `card.json` / `shop.json` is a plan problem and no zip is built (§37.367).
+
+
 未内置某个官方主题的服务器支持在本机导入该主题 ZIP／文件夹。官方 ID 使用独立上限：最多 1000 文件、64 MiB，每个 JSON／atlas／skel 最多 8 MiB；保留 prefab 所引用的全部素材。导入结果只存于 IndexedDB，可删除且不占 8 个自定义主题的额度。官方组以 blob URL 合入展示清单，prefab 直接读取已解析 JSON，Spine 使用内存骨架／atlas／图片，删除或替换两秒后回收旧 URL。服务器同名资源组优先；已由服务器提供的主题不能重复导入。
 
 本服继续提供乌萨斯／可露希尔「下载并使用」，Docker 与资源站不撤下现有资源。主线便携发布工具的完整／更新 ZIP 将可露希尔拆为独立主题包；`node tools/package.mjs --theme-packs` 可导出它，便携分包不改变本服资源服务。自定义主题资金角色限制在现有卡片高度内，避免撑高盟约商店。
+
+## The canvas shop (official packs, §37.240)
+
+The regulation shop has two renderers: the DOM shop bar (every pack that is not canvas-capable) and a canvas painted
+from the theme's own prefabs. The canvas mounts only for an **official** theme whose installed group (`themes/<id>` in
+`data/local-assets.json`) carries all three documents — `prefabs.json`, `card.json` and `shop.json`. There is no flag:
+the group either has them or it does not, and a theme without them keeps the DOM bar. 可露希尔 is the pack that carries
+them; 卫戍协议终端（官方贴图）and 乌萨斯齐心团 have `prefabs.json` / `card.json` only. An imported official pack works
+the same way: the importer keeps every png / jpg / webp / ogg / mp3 / json / atlas / skel file of the zip (above), so
+one built after `--only shopdocs` carries all three documents, and they are read from the bytes the import already
+stored, because the page cannot fetch a `blob:` (the CSP's `connect-src` is `'self'`). The pack's colours
+(`theme.json`'s `colors`) feed the card model, as the DOM cards' do.
+
+`theme.json` has no field for these documents, so a third-party pack keeps the
+DOM bar, and dropping a `shop.json` into a custom pack mounts nothing (the importer keeps only the files `theme.json`
+names, and the gate resolves only the three official ids).
+A pack that wants to approach the official shop look writes the same slots and colours as the sections above.
+A seat that may not buy still draws the canvas: its cards take the prefab's `disable_matte` and `aria-disabled`, and
+a tap opens the detail (the panel is not folded into `state_disable`).
+
+Fonts are not part of a theme pack at all. The canvas declares `@font-face` from the host's `data/local-assets.json`
+`fonts` group, which comes from the local-client extraction (`tools/local-extract/fonts.py`) into
+`public/assets/local/fonts/`. That group is optional like `ui/cursor` (§37.240): a full extraction attempts the font job, a
+missing install or a face whose bytes fail the pinned SHA-256 only warns, and an absent group is not a stale extraction;
+`--only font` runs that job alone, and [ASSETS.md](ASSETS.md) has the job's rules. Those faces are not distributed: the
+directory is git-ignored and in no package (`tools/package.mjs` `FONT_ART_PREFIX` / `withoutHeldFonts`), so a host built
+from a package serves no local face but is not reported as an incomplete extraction, and the canvas falls back to the
+system stack. A face that is missing or fails to load falls back to the existing font stack; it never blocks the theme,
+the shop or the match. `tools/local-extract/FONT-PROVENANCE.md` is the provenance and records why.
 
 ## 规程 HUD from the official prefabs
 
@@ -207,7 +240,9 @@ theme or an older local pack without that prefab keeps the CSS card fallback.
 `frame_lv1_obj`, `frame_lv2_obj`, `frame_lv3_obj` and `chess_level_5/6_obj`. RectTransform values go through
 `ui/prefab/layout.js`; the card size, price anchor, tier box, name, profession mark, bonds, item watermark and item icon
 follow the prefab coordinates for that theme. The operator card shows the profession mark and name, then vertical bonds;
-it does not show the sub-profession. An item card shows its watermark, icon and name; its effect stays in the detail panel.
+it does not show the sub-profession. Its portrait is the shop owner's outfit picture when one is chosen, else the
+operator's own (§37.240: the canvas card reads the same `ownerSkin` selection as the DOM card's `OperatorImage`). An item
+card shows its watermark, icon and name; its effect stays in the detail panel.
 可露希尔's card has a `bkg` Image under the frame (155×187 centred on the 157×207 card) whose sprite the game sets at run time; [ASSUMED] it is drawn as its colour, white (`--scard-under*`, `cardBacking`, §37.235), so the frame's cut corner and side margins are light as in the official preview, not our dark green card fill. ac_n_initial's `bkg` is the sprite `bg_black` (155×187, the official dark card with fine lines), drawn as it is under its
 hollow frame (§37.237; §37.235 took only its white colour and painted the 卫戍协议终端 cards white). 乌萨斯齐心团 has no `bkg`
 and keeps the dark face. The backing belongs to the official theme's own look: it is drawn only while that theme is the

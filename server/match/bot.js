@@ -302,6 +302,11 @@ function bountyScore(m, ps, card) {
   return battles * (gain - (1 - p) * n * lpCost);
 }
 
+// Layer credit follows the match version. Covenant retains hidden counts.
+function layerCredit(gd, id) {
+  return !gd.regulationLayers || !gd.bond(id)?.noStack;
+}
+
 /** 机变 tactic card value by its effect (data/effects.json buffs), team cards a little more (teammates get it too). */
 function tacticScore(m, ps, card) {
   const eff = m.gd.effect(card.id);
@@ -316,8 +321,11 @@ function tacticScore(m, ps, card) {
     const count = Number.isFinite(bb.count) ? bb.count : 1;
     switch (b.key) {
       case 'global_special_choice_bond_addlayer': {
+        const ids = String(bs.bond_list || '').split(',').map((x) => x.trim()).filter(Boolean);
+        // an empty list is worth the flat 4 in every version. 规程 gives nothing when every named bond is noStack.
+        if (m.gd.regulationLayers && ids.length && ids.every((id) => !layerCredit(m.gd, id))) { s = 0; break; }
         let r = 0;
-        for (const id of String(bs.bond_list || '').split(',').map((x) => x.trim()).filter(Boolean)) r = Math.max(r, rel(id));
+        for (const id of ids) if (layerCredit(m.gd, id)) r = Math.max(r, rel(id));
         s = 4 + r * count * 1.2;
         break;
       }
@@ -487,7 +495,7 @@ function tradeOnce(m, ps, ctxOf) {
     const price = ps.priceOf(sl);
     const c = price <= ps.funds ? gd.chess(sl.id) : null;
     const layers = c ? gainLayers(gd, c) : 0;
-    const n = layers ? (c.bonds || []).filter((b) => active.has(b)).length : 0;
+    const n = layers ? (c.bonds || []).filter((b) => active.has(b) && layerCredit(gd, b)).length : 0;
     const v = (layers * n) / Math.max(1, price - 1);
     if (n && v > bestV) { bestV = v; best = i; }
   });

@@ -4,14 +4,26 @@ import {Lobby} from '../server/lobby.js';
 import {SessionRegistry} from '../server/net.js';
 import {StubMatch} from '../server/match/StubMatch.js';
 import {DATA} from './match/harness.js';
+import { ERR, MAX_SPECTATORS } from '../shared/constants.js';
+import { spectateSwitchReason } from '../public/js/screens/room.js';
 
-function setup(t,mode='coop'){
- const registry=new SessionRegistry(),lobby=new Lobby({registry,getData:()=>DATA,MatchClass:StubMatch,log:{info(){},error(){},warn(){},debug(){}}});
- t.after(()=>lobby.shutdown());
- const players=Array.from({length:5},(_,i)=>{const p=registry.create(`Doctor ${i}`);p.connected=true;return p;});
- assert.equal(lobby.create(players[0],{mode,difficulty:'NORMAL'}).ok,true);
- const room=lobby.roomOf(players[0]);return{lobby,room,players};
+const quiet = { info() {}, warn() {}, error() {}, debug() {} };
+const ok = (r) => assert.deepEqual(r, { ok: true });
+
+function setup(t, mode = 'coop', options = {}) {
+  const registry = new SessionRegistry();
+  const lobby = new Lobby({ registry, getData: () => DATA, MatchClass: StubMatch, log: quiet, options });
+  t.after(() => lobby.shutdown());
+  const player = (name) => {
+    const session = registry.create(name);
+    session.connected = true;
+    return session;
+  };
+  const players = Array.from({ length: 5 }, (_, i) => player(`Doctor ${i}`));
+  ok(lobby.create(players[0], { mode, difficulty: 'NORMAL' }));
+  return { lobby, room: lobby.roomOf(players[0]), players, player };
 }
+
 test('player ↔ spectator preserves loadout, migrates host, clears readiness and never duplicates a seat',async t=>{
  const {lobby,room,players:[host,guest]}=setup(t);lobby.join(guest,{code:room.code});
  guest.loadout={test:'kept'};room.seatOf(guest.playerId).loadout=guest.loadout;
@@ -118,4 +130,46 @@ test('spectators can take a free player seat after the running match finishes',t
  assert.equal(room.spectatorOf(watcher.playerId),null);
  assert.ok(room.seatOf(watcher.playerId));
  assert.equal(room.hostId,host.playerId);
+});
+
+test('becomeSpectator respects a configured cap of 4', (t) => {
+  const { lobby, room, players: [, guest, extra], player } = setup(t, 'coop', { maxSpectators: 4 });
+  assert.equal(room.maxSpectators, 4);
+  assert.equal(room.toState().maxSpectators, 4);
+  assert.equal(lobby.welcomeInfo().maxSpectators, 4);
+  assert.equal(lobby.opts.maxSpectators, 4);
+  ok(lobby.join(guest, { code: room.code }));
+  for (let i = 0; i < 3; i++) ok(lobby.spectate(player(`Watcher${i}`), { code: room.code }));
+  ok(lobby.spectate(guest, { code: room.code }));
+  assert.equal(room.seatOf(guest.playerId), null);
+  assert.equal(room.spectators.length, 4);
+  ok(lobby.join(extra, { code: room.code }));
+  const refused = lobby.spectate(extra, { code: room.code });
+  assert.equal(refused.error, ERR.ROOM_FULL);
+  assert.equal(refused.detail, 'no free spectator seat');
+  assert.ok(room.seatOf(extra.playerId), 'a full strip does not free the player seat');
+  const outside = lobby.spectate(player('Outsider'), { code: room.code });
+  assert.equal(outside.error, ERR.ROOM_FULL);
+  assert.equal(outside.detail, 'no free spectator seat');
+  assert.equal(room.spectators.length, 4);
+
+  const seat = (id, connected) => ({ playerId: id, isBot: false, connected, ready: false });
+  const facts = (humans, spectators = []) => ({ humans, spectators });
+  const wide = { mode: 'coop', inMatch: false, hostId: 'h', maxSpectators: 4 };
+  const humans = [seat('h', true), seat('g', true)];
+  assert.equal(spectateSwitchReason(wide, facts(humans, [{ playerId: 's1' }, { playerId: 's2' }]), 'h'), '');
+  assert.equal(spectateSwitchReason(wide, facts(humans, [1, 2, 3, 4].map((n) => ({ playerId: `s${n}` }))), 'h'), '观战席已满');
+});
+
+test('a spectator cap of 0 keeps the default two seats', (t) => {
+  const { lobby, room, player } = setup(t, 'coop', { maxSpectators: 0 });
+  assert.equal(room.maxSpectators, MAX_SPECTATORS);
+  assert.equal(room.toState().maxSpectators, undefined, 'the default is left out of room.state');
+  assert.equal(lobby.welcomeInfo().maxSpectators, undefined, 'and out of the welcome');
+  assert.equal(lobby.opts.maxSpectators, undefined);
+  for (let i = 0; i < MAX_SPECTATORS; i++) ok(lobby.spectate(player(`Watcher${i}`), { code: room.code }));
+  const refused = lobby.spectate(player('Extra'), { code: room.code });
+  assert.equal(refused.error, ERR.ROOM_FULL);
+  assert.equal(refused.detail, 'no free spectator seat');
+  assert.equal(room.spectators.length, MAX_SPECTATORS);
 });

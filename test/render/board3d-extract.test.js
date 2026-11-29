@@ -259,10 +259,14 @@ describe('extracted board files (when a local client was extracted)', { skip: !m
 
   test('the WebP copies the manifest lists are on disk with their PNGs beside them', { skip: !hasFiles && 'files not extracted' }, () => {
     for (const [g, entries] of Object.entries(manifest.groups)) {
+      // the official theme packs (extract.py --only theme, docs/ASSETS.md) and 规程's opening (season_entry.py:
+      // ui/season/<season>/entry, §37.147) are WebP-only, not WebP copies of PNGs
+      if (g.startsWith('themes/') || /^ui\/season\/[^/]+\/entry$/.test(g)) continue;
       for (const [n, e] of Object.entries(entries)) {
         if (!/\.webp$/.test(e?.path || '')) continue;
         assert.ok(existsSync(onDisk(e.path)), `${g}/${n}`);
-        assert.ok(existsSync(onDisk(pngOf(e.path))), `${g}/${n}: PNG`);
+        // Regulation lightmaps and textures are exported directly as WebP.
+        if (g !== 'scene/tex' && !g.startsWith('scene/act3autochess_')) assert.ok(existsSync(onDisk(pngOf(e.path))), `${g}/${n}: PNG`);
         assert.ok(e.webp === 'lossy' || e.webp === 'lossless', `${g}/${n}: mode ${e.webp}`);
       }
     }

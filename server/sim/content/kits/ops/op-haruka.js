@@ -217,7 +217,8 @@ export default {
           const scale = num(b2.atk_scale_extra), n = Math.max(0, Math.floor(num(b2.max_target_extra)));
           const r = num(b2.ability_range_radius, S2_RADIUS);
           battle.on('heal', (c) => {
-            if (c.source !== unit || c.opts?.regen || !skillOn(unit, S2) || !(c.amount > 0) || !(scale > 0) || !n) return;
+            // Equipment life steal is self recovery. Counting it as a skill heal feeds this hit back into the item.
+            if (c.source !== unit || c.opts?.regen || c.opts?.self || !skillOn(unit, S2) || !(c.amount > 0) || !(scale > 0) || !n) return;
             const t = c.target;
             const foes = battle.foesInRadius(t.x, t.y, r);
             foes.sort((x, y) => hypot(x.x - t.x, x.y - t.y) - hypot(y.x - t.x, y.y - t.y) || x.spawnSeq - y.spawnSeq);

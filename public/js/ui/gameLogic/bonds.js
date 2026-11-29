@@ -35,8 +35,7 @@ export function sortBonds(bonds, getBond = () => null) {
  * The top strip's discs in strip order (BondStrip): every bond with a member, layers or an active effect; a mode-off
  * bond (`off`, grey 本局禁用 disc) only with members. A zero-count mapped row — a strategy that replaces a bond's
  * effect adds that bond with count 0 so the popup can resolve it, also for a player with no member of it — is not a
- * disc. Layers on a noStack bond are retained by the server but have no visible effect or count; alone they do not
- * keep its disc. The strip popup's ‹ › walk this same list (teamPanel.js bondPopupNav), so › never opens a bond with no disc.
+ * disc. A noStack bond hides its layer count; layers alone do not keep its disc. The strip popup's ‹ › walk this same list (teamPanel.js bondPopupNav), so › never opens a bond with no disc.
  * @template {{bondId:string, active?:boolean, layers?:number, tempLayers?:number, count?:number, tier?:number, off?:boolean}} B
  * @param {B[]} bonds
  * @param {(id:string)=>any} [getBond]

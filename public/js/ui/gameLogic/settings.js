@@ -29,7 +29,7 @@ export const TEXT_SIZES = Object.freeze(['sm', 'md', 'lg', 'xl']);
 
 /** Shortcuts persist separately in ui/shortcuts.js; voiceLang: VOICE_LANGS.
  *  textSize: TEXT_SIZES (css/theme.css `--t`, applied by ui/settings.js applyTextSize). */
-export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceSubtitles: false, voiceSubtitleMode: 'ui', officialFx: 'auto', voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, otherSkins: true, watchDuringBattle: true, deploymentZoom: false, quality: 'high', textSize: 'sm', fpsLimit: 0, uiTheme: '', themeMotion: true, officialRegulationHud: false, skinsEnabled: false, arknightsCursor: false, performanceProbe: false, preload: false, preloadOptional: false, preloadVoiceLang: Object.freeze(['cn']), preloadSkins: false });
+export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceSubtitles: false, voiceSubtitleMode: 'ui', officialFx: 'auto', voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, otherSkins: true, watchDuringBattle: true, deploymentZoom: false, quality: 'high', textSize: 'sm', fpsLimit: 0, uiTheme: '', themeMotion: true, shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: true, shopFoldRewardHint: false, officialRegulationHud: false, skinsEnabled: false, arknightsCursor: false, performanceProbe: false, preload: false, preloadOptional: false, preloadVoiceLang: Object.freeze(['cn']), preloadSkins: false });
 const QUALITIES = ['high', 'medium', 'low'];
 /** The values of 设置「官方特效」 (render/vfx/tier.js OFFICIAL_FX). Display order in the dialog is low / medium / high. */
 export const OFFICIAL_FX_MODES = Object.freeze(['auto', 'off', 'lite', 'full']);
@@ -96,5 +96,11 @@ export function sanitizeSettings(raw) {
     uiTheme: uiThemeOf(r.uiTheme),
     officialRegulationHud: r.officialRegulationHud === true,
     themeMotion: r.themeMotion !== false,
+    // 卡面标记 (the canvas shop's DOM overlay): on unless the player switches a group off
+    shopMarkSkill: r.shopMarkSkill !== false,
+    shopMarkStandIn: r.shopMarkStandIn !== false,
+    shopMarkProgress: r.shopMarkProgress !== false,
+    // 折叠商店时保留奖励按钮: off unless explicitly asked for (folding hides the whole shop by default)
+    shopFoldRewardHint: r.shopFoldRewardHint === true,
   };
 }

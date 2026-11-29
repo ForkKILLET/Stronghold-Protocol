@@ -398,3 +398,32 @@ The six corpora live under `<versionSlug>/`; root JSON files remain the default.
 - #962：bonds = bond-miraShip-high, bond-preciShip-low, bond-ursusShip-high, bond-ursusShip-low；fields = boss-boss_13-pair, boss-boss_2-pair, hidden-boss_15-pair；matches = coop2-NORMAL-14-standins, coop4-ABYSS-7；roster = roster-012, roster-036。
 
 本轮完成的定向检查及证据见 [集成记录](../../docs/MERGE_DEV_2026-11-15.md#2026-11-16开放-pr-筛选与集成)。
+
+## Regulation noStack layers (2026-11-26)
+
+Based on dev `3f75ad535` (whose full Node 22 golden CI passed). The correction applies to the regulation
+family: noStack bonds receive no permanent or temporary layers, do not absorb highest-layer grants or affect
+helper layer ranking, and bot acquisition estimates use the same eligible targets. Covenant keeps hidden
+counts and its existing Yu exception.
+
+Every moved match was rerun on untouched dev `3f75ad535`; the original stored digest was reproduced in all ten cases.
+
+All 256 regulation scenarios were computed: 246 unchanged and the following 10 matches updated. The roster,
+bonds, fields and DIY sections remain unchanged; stand-ins change only in `coop2-NORMAL-1-unowned-roster` (see the table). Engine/scheduler errors are zero.
+
+| Match (`act3autochess-v3_1/matches.json`) | Changed digest sections | Cause |
+| --- | --- | --- |
+| `coop2-NORMAL-3` | end, rng, rounds, players | NoStack exclusion changes highest-layer targets, acquisition estimates and downstream bot/play outcomes. |
+| `coop2-HARD-4` | rounds, players | Removal of noStack balances from prep/player records. |
+| `coop3-ABYSS-5` | end, rng, rounds, players | NoStack exclusion changes highest-layer targets, acquisition estimates and downstream bot/play outcomes. |
+| `coop4-FUNNY-6` | rounds, players | Removal of noStack balances from prep/player records. |
+| `coop4-ABYSS-7` | rounds, players | Removal of noStack balances from prep/player records. |
+| `coop2-NORMAL-8-serverrun` | players | Removal of noStack balances from prep/player records. |
+| `coop2-ABYSS-10-boosted` | end, rng, rounds, players | NoStack exclusion changes highest-layer targets, acquisition estimates and downstream bot/play outcomes. |
+| `coop2-NORMAL-1-coverage-standins` | rng, rounds, players | NoStack exclusion changes highest-layer targets, acquisition estimates and downstream bot/play outcomes. |
+| `coop2-NORMAL-5-coverage-diy` | rounds, players | Removal of noStack balances from prep/player records. |
+| `coop2-NORMAL-1-unowned-roster` | end, rng, rounds, players, standIns | NoStack exclusion changes highest-layer targets, acquisition estimates and downstream bot/play outcomes. |
+
+The full default covenant corpus (`act2autochess`, 291 scenarios) also matches unchanged. Actual-data
+regressions for all four covenant versions retain prep gains, permanent/temporary battle gains, settlement,
+pending views, helper totals and bot acquisition estimates.

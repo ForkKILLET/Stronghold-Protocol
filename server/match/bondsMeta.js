@@ -18,8 +18,8 @@
 //   独行 (soloShip, count_threshold_downward): active iff 1 ≤ count ≤ maxCount (distinct 独行 operators).
 //   Mode inactive lists only filter the chess pool; every bond can activate with enough members.
 // `tier` = number of thresholds reached (downward: 1 when active); `active = tier ≥ 1`.
-// Layers (`ps.layers[bondId]`) persist for stacking bonds; noStack bonds have zero layers. Effects require activation.
-// Apply noStack to every version. [ASSUMED] outside 规程, which the 2026-11-25 recordings cover.
+// Layers (`ps.layers[bondId]`) persist between rounds. Effects require activation.
+// 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
 
 import { layerGainRoom } from '../../shared/constants.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
@@ -110,7 +110,7 @@ function rawCount(gd, id, mem, ps) {
 }
 
 const layersIn = (ps, id, gd) => {
-  if (gd.bond(id)?.noStack) return 0;
+  if (gd.regulationLayers && gd.bond(id)?.noStack) return 0;
   const v = ps.layers && ps.layers[id];
   return Number.isFinite(v) && v > 0 ? v : 0;
 };
@@ -222,7 +222,7 @@ export function bondList(gd, bonds, { full = false, off = null, tempLayers = {},
     return typeof target === 'string' && target && gd.raw.effects?.[target] ? target : null;
   };
   const extras = (e) => {
-    if (!gd.bond(e.bondId)?.noStack && tempLayers[e.bondId] > 0) e.tempLayers = tempLayers[e.bondId];
+    if (!(gd.regulationLayers && gd.bond(e.bondId)?.noStack) && tempLayers[e.bondId] > 0) e.tempLayers = tempLayers[e.bondId];
     if (!e.off) {
       const target = mappedTarget(e.bondId);
       if (target) e.effectId = target;
@@ -234,7 +234,7 @@ export function bondList(gd, bonds, { full = false, off = null, tempLayers = {},
     return e;
   };
   for (const [bondId, b] of Object.entries(bonds || {})) {
-    const noStack = gd.bond(bondId)?.noStack;
+    const noStack = gd.regulationLayers && gd.bond(bondId)?.noStack;
     const layers = noStack ? 0 : b.layers;
     if (!(b.count > 0 || b.active || (!noStack && (layers > 0 || tempLayers[bondId] > 0)))) continue;
     const e = { bondId, count: b.count, active: b.active, tier: b.tier, layers };
@@ -275,7 +275,7 @@ export function bondsWithGains(bonds, gains, gd = null) {
   let out = null;
   for (const [id, n] of Object.entries(gains)) {
     const b = bonds && bonds[id];
-    if (!b || gd?.bond(id)?.noStack) continue;
+    if (!b || (gd?.regulationLayers && gd.bond(id)?.noStack)) continue;
     const add = layerGainRoom(b.layers, Math.floor(Number(n) || 0));
     if (!(add > 0)) continue;
     if (!out) out = { ...bonds };
