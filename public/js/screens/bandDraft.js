@@ -317,18 +317,21 @@ export function BandDraftScreen({ held = null } = {}) {
             const isTaken = taken.has(b.bandId);
             const offNames = bandOffBonds(b, offBonds).map((id) => gd.bond(id)?.name || id); // 本局禁用 (still selectable)
             const on = (peek || sel) === b.bandId;
+            const mine = myPick === b.bandId;
             const previewed = [...draft.focus].some(([pid, bid]) => pid !== myId && bid === b.bandId && !draft.picks.has(pid));
+            const preselected = previewed || (inOrder && !myPick && sel === b.bandId);
+            const status = mine ? 'mine' : isTaken ? 'taken' : preselected ? 'preview' : null;
             const badged = progress.badges.has(b.bandId); // (the count is the detail pane's 已通过模拟 N 次)
             return html`<button key=${b.bandId} type="button" role="option" aria-selected=${on ? 'true' : 'false'} data-band=${b.bandId}
                 title=${isTaken ? t('已被选择') : offNames.length ? bandOffLine(offNames) : b.name}
-                class=${cx('dband', previewed && 'is-preview', on && 'is-sel', myPick === b.bandId && 'is-mine', isTaken && 'is-taken', offNames.length && 'is-off')} style=${`--n:${Math.min(i, 15)}`}
+                class=${cx('dband', status === 'preview' && previewed && 'is-preview', on && 'is-sel', mine && 'is-mine', isTaken && 'is-taken', offNames.length && 'is-off')} style=${`--n:${Math.min(i, 15)}`}
                 onClick=${() => pickTile(b.bandId)}>
               <span class="dband__frame"><${BandIcon} bandId=${b.bandId} size="lg" /></span>
               <span class="dband__name">${b.name}</span>
               ${badged ? html`<span class="dband__badge" data-testid="band-badge" aria-hidden="true">
                 <${Sprite} k="statistics/strategyBadge" class="dband__badge-art" fallback=${html`<span class="dband__medal"><${Icon} name="rook" /></span>`} /></span>` : null}
+              ${status ? html`<span class=${`dband__state dband__state--${status}`}>${mine ? t('已选择') : isTaken ? t('已被选择') : t('预选')}</span>` : null}
               <${BandOffTag} names=${offNames} />
-              ${isTaken ? html`<span class="dband__taken">${t('已被选择')}</span>` : null}
             </button>`;
           })}
         </section>
