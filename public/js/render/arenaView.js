@@ -97,12 +97,16 @@ export function arenaField(stage, view, { seat = null } = {}) {
   }
   const rows = grid.map((line) => line.join(''));
   const tiles = { ...(stage.tiles || {}), ...(arena.tiles || {}) };
-  const own = new Map();
-  for (const d of Array.isArray(stage.devices) ? stage.devices : []) if (d?.key && !own.has(d.key)) own.set(d.key, d);
+  const own = new Map(), ownAt = new Map();
+  for (const d of Array.isArray(stage.devices) ? stage.devices : []) {
+    if (!d?.key) continue;
+    if (!own.has(d.key)) own.set(d.key, d);
+    if (Array.isArray(d.pos)) ownAt.set(`${d.key}:${d.pos}`, d);
+  }
   const devices = (Array.isArray(arena.devices) ? arena.devices : []).filter((d) => Array.isArray(d?.pos) && inRegion(d.pos[0], d.pos[1])).map((d) => {
     const pos = toGrid(d.pos[0], d.pos[1]);
     const rangeTiles = Array.isArray(d.rangeTiles) ? d.rangeTiles.filter((p) => inRegion(p[0], p[1])).map((p) => toGrid(p[0], p[1])).filter(onGrid) : null;
-    return { ...(own.get(d.key) || {}), ...d, pos, rangeTiles };
+    return { ...(ownAt.get(`${d.key}:${pos}`) || own.get(d.key) || {}), ...d, pos, rangeTiles };
   }).filter((d) => onGrid(d.pos));
   const pen = penRectOf(rows, tiles);
   const out = {

@@ -158,8 +158,10 @@ export function effectiveStage(stage, overrides = {}) {
   const dev = isObj(overrides?.deviceOverrides) ? overrides.deviceOverrides : {};
   const tiles = isObj(overrides?.tileOverrides) ? overrides.tileOverrides : {};
   if (!isObj(stage) || (!hasKeys(dev) && !hasKeys(tiles))) return stage;
-  const devices = (Array.isArray(stage.devices) ? stage.devices : []).map((d) => (
-    isObj(d) && d.alias != null && Object.hasOwn(dev, d.alias) ? { ...d, active: !!dev[d.alias] } : d));
+  const applyDevice = (d) => isObj(d) && d.alias != null && Object.hasOwn(dev, d.alias) ? { ...d, active: !!dev[d.alias] } : d;
+  const devices = (Array.isArray(stage.devices) ? stage.devices : []).map(applyDevice);
+  const arena = hasKeys(dev) && Array.isArray(stage.arena?.devices)
+    ? { ...stage.arena, devices: stage.arena.devices.map(applyDevice) } : stage.arena;
   const map = deployMap(stage, { deviceOverrides: dev, tileOverrides: tiles });
   const melee = [];
   const rangedOnly = [];
@@ -168,7 +170,7 @@ export function effectiveStage(stage, overrides = {}) {
     (cls === 'melee' ? melee : rangedOnly).push([r, c]);
   }
   const deployTiles = { ...(isObj(stage.deployTiles) ? stage.deployTiles : {}), normal: { melee, rangedOnly } };
-  return { ...stage, devices, deployTiles };
+  return { ...stage, devices, deployTiles, ...(arena ? { arena } : {}) };
 }
 
 /**

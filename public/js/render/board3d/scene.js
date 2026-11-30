@@ -741,7 +741,7 @@ export class BoardScene {
 
   // ---- dynamic devices (battle) ------------------------------------------------------------------------------
 
-  /** The installed composite pack contains one native cannon in its normal chunk. Reuse it as an independent prop. */
+  /** The native cannon mesh is shared by the preparation prop and the live battle device. */
   cannonModel() {
     const pack = this.stage && this.scenePacks.get(this.stage.id);
     const source = pack?.doc?.staticDevices;

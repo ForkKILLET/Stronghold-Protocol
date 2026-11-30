@@ -108,7 +108,7 @@ export const EXPECTED_LOCAL_GROUPS = Object.freeze([
 ]);
 
 // Manifest `scene` record version (kind Scene on each scene/<stageId> group). Legacy scene.json remains 1;
-// Regulation's document is 2 with the same binary vertices and explicit composition metadata.
+// Regulation also uses document version 1 and declares the native pieces layout.
 // An extracted record whose version is not this one is stale: setup asks once (DESIGN §34.12).
 // 4 removes exact redundant scene renderers (#684); older extracts still contain the source duplicates.
 // 5 writes 规程's three pieces whole (regulation_scenes.py layout 'pieces'); a 4 extract is the rows cut from them.
@@ -116,6 +116,7 @@ export const EXPECTED_LOCAL_GROUPS = Object.freeze([
 // [ASSUMED] A group with no kind:Scene record is not a version problem (the group-key check still applies).
 export const EXPECTED_SCENE = Object.freeze({
   version: 6,
+  regulationLayout: 'pieces',
 });
 
 export const EXPECTED_FX = Object.freeze({

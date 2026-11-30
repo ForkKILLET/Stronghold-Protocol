@@ -123,7 +123,7 @@ export function parseStage(stage, band = [0, ROWS - 1], field = [0, 13], heightC
     const t = grid[r]?.[c];
     if (t) {
       if (t.glyph === 'f' || t.glyph === 'p') t.mat = 'penGlass';
-      if (stage?.presentationLayout === 'normal-right-preview') {
+      if (stage?.scenePiece) {
         t.playable = false;
         t.preview = t.inBand && t.glyph !== '#' && t.glyph !== 'X';
       }

@@ -1213,10 +1213,9 @@ manifest and changed files, and run in the plugin pool under its existing compos
 means act2autochess only, independently of the lobby default. Official generated data and unmodded version identities
 keep their existing format.
 
-三期 `stages.renderLayouts.normal` 保存普通场景 sub_01 的展示网格（行 +7），包含右侧敌人预览区
-`((8,12),(12,18))`。它只供渲染与预览分区使用，不替代 `rows`、部署、寻路或波次／回放坐标；
-`renderLayouts.unite` 使用 sub_02 行 +8，仅显示其原有单排整备台（行 8），不拼入普通场景的装备／临时整备行；
-联防可见带为行 8–13。Boss 仍使用规范网格。两份展示布局均不改变玩法坐标；普通本方手牌、装备和道路仍使用原坐标。
+三期渲染从 `stages.arena` 的 `regions` 和 `field` 读取当前子战场，将其放入 19×21 网格。
+普通场景 `sub_01` 的右侧敌人预览为 `((8,12),(12,18))`，联防 `sub_02` 的单排整备台在行 8，
+Boss 使用 `sub_03`。部署、寻路、波次和回放继续使用关卡的规范坐标。
 
 
 ### Per-form equipment capacity and special recruitment

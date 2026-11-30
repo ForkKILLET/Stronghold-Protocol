@@ -652,10 +652,10 @@ remembered framing, side and shop state. **[ASSUMED]** seat s draws the
 block whose `ownerSeat` is s (the blocks are the same piece; the renderer passes no seat, so the first block); the key
 light is `sub_01`'s; the pen camera is fitted to the pen rect instead of the official `enemy_camera_param`.
 
-本服 规程组合场景的装置列表随视图切换。MAP05 的源石流发生装置以气流覆盖的战场归属，
-MAP10 的盐坨子炮以固定落点归属。2D、3D、炮台准备特效及点击详情共用该列表。
-炮身从场景包取网格，休整时由装置层摆放，进入实战交给战斗实体。
-休整时可点击炮身或炮座。详情使用战场坐标，覆盖位于部署范围外的 Boss 炮位。
+本服沿用主线的规程独立子战场。2D、3D、炮台准备特效及点击详情共用当前子战场的装置记录。
+装置继承同坐标的模拟记录，机变的启停覆盖也作用于对应的子战场装置。
+盐坨子炮在休整时由装置层摆放，进入实战交给战斗实体。休整时可点击炮身或炮座，
+详情使用战场坐标，覆盖位于部署范围外的 Boss 炮位。
 盟约的「机械援助」双眼皮按射程覆盖本场显示（[ASSUMED] 依据每场地一台的策略说明及现有实战范围）；
 二期下半曾经官服实测可见的底部吹风机仍作为场景装饰绘制。
 

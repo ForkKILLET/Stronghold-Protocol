@@ -323,7 +323,7 @@ export function createFallbackView(host, opts = {}) {
     const w = st.size.w || host.clientWidth || 1;
     const h = st.size.h || host.clientHeight || 1;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 100;
-    const previewStage = presentationStage(st.stage, 'pen');
+    const previewStage = presentationStage(st.stage, 'pen', st.penOrigin);
     const zones = penZones(previewStage);
     const rect = zones.rect;
     const cols = rect.c1 - rect.c0 + 1;
@@ -465,6 +465,7 @@ export function createFallbackView(host, opts = {}) {
     setCamera(kind, o = {}) {
       st.camera = kind || 'prep';
       if (kind === 'pen') { schedule(); return; } // the board keeps its rect for the way back
+      st.penOrigin = kind;
       if (o && o.rect && Number.isFinite(o.rect.r0)) st.rect = { ...o.rect };
       else if (kind === 'prep' || kind === 'bossPrep' || kind === 'normal') st.rect = { ...GEO.NORMAL_RECT };
       st.deployField = kind === 'bossPrep' ? (o?.side === 'R' ? 'bossR' : 'bossL') : 'normal';
@@ -480,7 +481,7 @@ export function createFallbackView(host, opts = {}) {
       st.pen = Array.isArray(priv?.nextEnemies) ? priv.nextEnemies : [];
       st.editable = !!o.editable;
       st.canPlace = typeof o.canPlace === 'function' ? o.canPlace : null;
-      if (st.camera !== 'prep' && st.camera !== 'pen') { st.camera = 'prep'; st.rect = { ...GEO.NORMAL_RECT }; }
+      if (st.camera !== 'prep' && st.camera !== 'pen') { st.camera = 'prep'; st.penOrigin = 'prep'; st.rect = { ...GEO.NORMAL_RECT }; }
       if (!st.editable && st.drag) { endDrag(); st.drag = null; st.hoverTarget = null; }
       schedule();
     },

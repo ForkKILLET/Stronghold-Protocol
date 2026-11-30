@@ -46,8 +46,8 @@ aklz4.py registers a decoder for it. This script pulls the art the web sources l
     .cache/official-scenes/*, filled by tools/local-extract/fetch_scenes.py)
   - optional Windows PRTS cursor from the original PC prefab and animation clips → ui/cursor;
     --only ui/cursor extracts only this art; not required on mobile-only installations
-  - 规程's ten battlefields (regulation_scenes.STAGES). Their art comes from three MapGraphic prefabs rather
-    than the logic scene bundle; --only scene / --scenes <dir> writes each composed scene/<stageId>/ with its
+  - 规程's ten battlefields (regulation_scenes.REGULATION_IDS). Their art comes from three MapGraphic prefabs rather
+    than the logic scene bundle; --only scene / --scenes <dir> writes the three pieces to scene/<stageId>/ with its
     source placements and material dependencies (sand, Syracuse metro, icewild or ltny2). Those groups are not
     in expected_local_groups, so a client without them keeps the metal board
   - the official battle effects (特效) of the mode's operators, enemies and tokens (fx.py, DESIGN §33)
@@ -130,6 +130,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import regulation_scenes  # noqa: E402  (the three native components of Regulation scenes)
 import scenes  # noqa: E402  (the battlefield scene table and exporter; imports UnityPy only when it runs)
 # This deployment publishes assets in bounded resource ZIPs.
 os.environ.setdefault('SP_SCENE_PART_BYTES', '15000000')
@@ -1120,7 +1121,7 @@ def fx_selected(only):
 
 def scene_ids(only):
     """The stage ids of scenes.SCENES that run under --only (all with no prefix, `scene` or a parent of it)."""
-    return spine_ids(only, scenes.SCENE_SUB, [sid for sid, _deps in scenes.SCENES])
+    return spine_ids(only, scenes.SCENE_SUB, [sid for sid, _deps in scenes.SCENES] + list(regulation_scenes.REGULATION_IDS))
 
 
 def shopdocs_ids(only):
@@ -1252,7 +1253,7 @@ def expected_local_groups():
     keys = [job[1] for job in JOBS if job[1] not in OPTIONAL_LOCAL_GROUPS]
     keys += [f'{ENEMY_SPINE_SUB}/{i}' for i in ENEMY_SPINES]
     keys += [f'{TOKEN_SPINE_SUB}/{i}' for i in TOKEN_SPINES]
-    keys += [f'{scenes.SCENE_SUB}/{sid}' for sid, _deps in scenes.SCENES]
+    keys += [f'{scenes.SCENE_SUB}/{sid}' for sid in scene_ids([])]
     keys.append(scenes.TEX_SUB)
     keys.append(season_entry.SUB)
     if len(keys) != len(set(keys)):
@@ -1273,20 +1274,9 @@ def export_scenes(ab_root, out_root, manifest, log, ids, roots):
     any root is skipped."""
     root = Path(ab_root)
     shader_deps = dep_bundles(root, {'Material'})
-    regulation_cabs = None
     n = 0
     for sid, deps in scenes.SCENES:
         if sid not in ids:
-            continue
-        if sid.startswith('act3autochess_'):
-            from regulation_scenes import export_regulation, native_dependencies
-            if regulation_cabs is None:
-                regulation_cabs = fx.scan_cabs(root, dirs=('arts/maps', 'anon', 'shaders'), files=fx.CAB_FILES)
-                regulation_cabs.update(native_dependencies(root))
-            try:
-                n += export_regulation(sid, root, out_root, manifest, log, material_info, regulation_cabs)
-            except Exception as e:
-                log(f'FAIL scene {sid}: {e}')
             continue
         src = scenes.find_scene(sid, roots)
         if src is None:
@@ -1296,6 +1286,9 @@ def export_scenes(ab_root, out_root, manifest, log, ids, roots):
             n += scenes.export_scene(sid, deps, src, root, out_root, manifest, log, material_info, shader_deps)
         except Exception as e:  # one broken scene must not stop the others
             log(f'FAIL scene {sid}: {e}')
+    reg_ids = [sid for sid in ids if sid in regulation_scenes.REGULATION_IDS]
+    if reg_ids:
+        n += regulation_scenes.export_regulation(root, out_root, manifest, log, reg_ids, roots, material_info, shader_deps)
     return n
 
 
@@ -1538,8 +1531,12 @@ def main():
                                             'coverage': fx.FX_COVERAGE_KEYS}},
                           'scenes': {'sub': scenes.SCENE_SUB, 'tex': scenes.TEX_SUB,
                                      'version': scenes.SCENE_EXTRACT_VERSION,
+                                     'regulationLayout': 'pieces',
                                      'stages': [{'id': sid, 'bundle': scenes.scene_bundle(sid), 'deps': deps}
-                                                for sid, deps in scenes.SCENES]},
+                                                for sid, deps in scenes.SCENES] +
+                                               [{'id': sid, 'bundle': regulation_scenes.prefab_rel(sid, 1),
+                                                 'deps': regulation_scenes.STAGE_DEPS[sid]}
+                                                for sid in regulation_scenes.REGULATION_IDS]},
                           'themes': {'sub': autochess_themes.THEME_SUB, 'optIn': True, 'spTheme': autochess_themes.SP_THEME,
                                      'version': autochess_themes.DATA_VERSION,
                                      'ids': list(autochess_themes.THEME_IDS)},

@@ -2638,9 +2638,6 @@ function buildStages(ctx, modesById) {
       id: stageId, name: helpers ? UNITE_STAGE_NAMES[helpers] : stageDisplayName(stageId, researchStages[stageId]?.name),
       weight: sd ? sd.weight : 0, active: sd ? sd.weight > 0 : false, ...(helpers ? { kind: 'unite', helpers } : {}),
       modes, size: [H, W], rows, tiles: glyphTiles,
-      ...(lv.renderNormal ? { renderLayouts: { normal: {
-        ...encode(lv.renderNormal), config: { enemy_place_rect: '((8,12),(12,18))' },
-      }, unite: encode(lv.renderUnite) } } : {}),
       devices, mapChars, special, runes, globalBuffs,
       deployTiles: { normal: deployIn(9, 12, 2, 10), bossLeft: deployIn(1, 5, 2, 10), bossRight: deployIn(1, 5, 10, 18) },
       groundPaths, groundPathsWithDevices,

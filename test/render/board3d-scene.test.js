@@ -17,7 +17,6 @@ import { parseObj } from '../../public/js/render/board3d/obj.js';
 import { TILE_H } from '../../public/js/render/style.js';
 import { AREAS } from '../../public/js/render/board3d/layout.js';
 import { arenaField } from '../../public/js/render/arenaView.js';
-import { presentationStage } from '../../public/js/render/app/stage.js';
 import { resolveUvTable } from '../../public/js/render/board3d/atlas.js';
 import { presetCamera } from '../../public/js/render/projection.js';
 import { sceneMaterial, sceneWaterMaterial, sceneBlend, sceneEnvTexture, focusUniforms, SCENE_LIGHT, waterMaterial, applyWaterMaterial, WATER_DEFAULTS, SCENE_WATER_DEFAULTS, WATER_TUNING, boardMaterial, glassMaterial, trapMaterial } from '../../public/js/render/board3d/materials.js';
@@ -129,11 +128,15 @@ describe('scenes.py (no UnityPy needed)', { skip: !PY && 'no python3' }, () => {
     assert.deepEqual([...ids].sort(), battlefields, 'every battlefield has a scene');
     for (const st of scenes.stages) {
       const season = st.id.replace(/_m\d+$/, '');
-      assert.equal(st.bundle, `scenes/activities/${season}/level_${st.id}/level_${st.id}.ab`);
-      if (st.id.startsWith('act3autochess_')) assert.equal(st.deps.length, 0, 'prefab CAB dependencies resolve dynamically');
-      else assert.ok(st.deps.length > 0 && st.deps.every((d) => d.startsWith('arts/maps/') && d.endsWith('.ab')), st.id);
+      if (season === 'act3autochess') {
+        const piece = `level_${st.id}_sub_01`;
+        assert.equal(st.bundle, `battle/prefabs/levelprefabs/activities/${season}/level_${st.id}/${piece}/${piece}.ab`);
+      } else {
+        assert.equal(st.bundle, `scenes/activities/${season}/level_${st.id}/level_${st.id}.ab`);
+      }
+      assert.ok(st.deps.length > 0 && st.deps.every((d) => d.startsWith('arts/maps/') && d.endsWith('.ab')), st.id);
     }
-    const sand = scenes.stages.filter((x) => x.deps.includes('arts/maps/map_autochesssand/res.ab')).map((x) => x.id);
+    const sand = scenes.stages.filter((x) => !x.id.startsWith('act3autochess_') && x.deps.includes('arts/maps/map_autochesssand/res.ab')).map((x) => x.id);
     assert.deepEqual(sand, ['act1autochess_m01', 'act1autochess_m02', 'act1autochess_m03', 'act1autochess_m04', 'act1autochess_m05',
       'act1autochess_m06', 'act1autochess_m07', 'act2autochess_m02', 'act2autochess_m04'], 'the sand-theme battlefields (official asset index)');
     assert.ok(!scenes.stages.some((x) => x.deps.includes('arts/maps/map_autochess/res.ab')), 'no battlefield uses the metal theme');
@@ -1135,8 +1138,13 @@ describe('extracted scenes (when scene bundles were extracted here)', { skip: !O
       assert.equal(doc.binBytes, bin.length);
       const chunks = parseSceneChunks(doc, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
       assert.ok(chunks && chunks.length === doc.chunks.length && chunks.length > 0);
-      if (doc.layout === 'regulation-composite-v1') assert.ok(chunks.every(c => c.group.startsWith('regulation:')), 'explicit composite owners');
-      else assert.ok(chunks.some((c) => !c.group), 'a base part');
+      if (doc.layout === 'pieces') {
+        for (const group of ['sub_01', 'sub_02', 'sub_03']) assert.ok(chunks.some(c => c.group === group), group);
+      } else if (doc.layout === 'regulation-composite-v1') {
+        assert.ok(chunks.every(c => c.group.startsWith('regulation:')), 'explicit composite owners');
+      } else {
+        assert.ok(chunks.some(c => !c.group), 'a base part');
+      }
       for (const c of chunks) {
         let max = 0;
         for (const i of c.index) if (i > max) max = i;
@@ -1196,41 +1204,6 @@ describe('extracted scenes (when scene bundles were extracted here)', { skip: !O
       board.destroy();
     }
   });
-});
-
-test('MAP10 composite cannon geometry supplies just one stand-alone prep model and hands it off to battle', () => {
-  const stage = JSON.parse(readFileSync(path.join(ROOT,'data/versions/act3autochess-v3_1/stages.json'))).act3autochess_m10;
-  const {doc,bin}=fakeScene([
-    {material:'MT_A',group:'regulation:normal',x0:6,y0:10,z:0},
-    {material:'MT_trap_196_cnnon',group:'regulation:normal',x0:6,y0:13,z:.7},
-  ]);
-  doc.staticDevices={prefab:'trap_196_cnnon',positions:[[13,6]]};
-  doc.materials.MT_trap_196_cnnon={shader:'Torappu/Scene/Trap/Shadow-Standard',map:'TX_A',colors:{},floats:{},textures:{}};
-  const chunks=parseSceneChunks(doc,bin);
-  const pack={key:'cannon',doc,chunks,groups:sceneGroupRects(chunks),images:{tex:{TX_A:{width:4,height:4}},lm:[]}};
-  const board=new BoardScene(THREE,fakePack(),{renderer:stubRenderer()});
-  board.setScenePack(stage.id,pack);board.setStage(presentationStage(stage, 'prep'));
-  try {
-    const cannon=chunks.find(c=>c.material==='MT_trap_196_cnnon');
-    const before=cannon.position.slice(),model=board.cannonModel();
-    assert.deepEqual([...model.chunk.position.slice(0,3)],[0,0,Math.fround(.7)]);
-    assert.deepEqual(cannon.position,before,'shared scene vertices are immutable');
-    assert.deepEqual(sceneMeshes(board).map(m=>m.name), ['MT_A']);
-    assert.equal(board.prepCannons.length,1);
-    board.setBattleRect({r0:9,r1:12,c0:2,c1:10});
-    assert.equal(board.prepCannons.length,0,'runtime replaces the static cannon');
-    assert.deepEqual(sceneMeshes(board).map(m=>m.name), ['MT_A']);
-    const h=board.createDevice({cannon:true});assert.equal(h.native,true);
-    h.update(null,{x:6,y:13,z:.675,height:model.height,alpha:1});
-    const mesh=board.dynamic.children.find(m=>m.geometry?.getAttribute('position')?.count===4);
-    assert.ok(mesh);assert.deepEqual(mesh.position.toArray(),[6,13,.675]);
-    let geomDisposed=false,matDisposed=false;
-    mesh.geometry.addEventListener('dispose',()=>{geomDisposed=true;});
-    mesh.material.addEventListener('dispose',()=>{matDisposed=true;});
-    board.setBattleRect(null);assert.equal(board.prepCannons.length,1,'prep restores static model');
-    assert.equal(h.destroyed,false,'scene rebuild leaves live handle owned by DeviceView');
-    h.destroy();h.destroy();assert.equal(geomDisposed,true);assert.equal(matDisposed,true);assert.equal(board.devices.has(h),false);
-  } finally {board.destroy();}
 });
 
 test('MAP10 runtime cannon reuses native geometry, replaces the static mesh and releases its GPU resources', () => {

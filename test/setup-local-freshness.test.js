@@ -47,6 +47,7 @@ function sceneOpts(assessed, extra = {}) {
     sceneGroupHave: assessed.sceneGroupHave,
     missingSceneGroups: assessed.missingSceneGroups,
     sceneVersionStale: assessed.sceneVersionStale,
+    sceneLayoutStale: assessed.sceneLayoutStale,
     sceneVersionHave: assessed.sceneVersionHave,
     sceneVersionExpected: assessed.sceneVersionExpected,
     ...extra,
@@ -66,6 +67,7 @@ describe('expected.mjs matches the extractor (no game client)', { skip: !PY && '
     assert.equal(j.fx.meshVersion, EXPECTED_FX.meshVersion);
     assert.equal(j.fx.optIn, true);
     assert.equal(j.scenes.version, EXPECTED_SCENE.version);
+    assert.equal(j.scenes.regulationLayout, EXPECTED_SCENE.regulationLayout);
     assert.equal(j.fonts.sub, 'fonts');
     assert.equal(j.fonts.optional, true, 'fonts are optional like the cursor');
     assert.ok(!j.expectedGroups.includes('fonts') && !j.expectedGroups.includes('item'));
@@ -328,12 +330,22 @@ function manifestCurrentScenes(version) {
     if (!g.startsWith('scene/') || g === 'scene/tex') continue;
     const rec = { path: '/x', kind: 'Scene', chunks: 1 };
     if (version !== undefined) rec.version = version;
+    if (g.startsWith('scene/act3autochess_')) rec.layout = 'pieces';
     doc.groups[g].scene = rec;
     extra++;
   }
   doc.count += extra;
   return doc;
 }
+
+test('a composite Regulation pack needs a fresh extract even with the current record version', () => {
+  const manifest = manifestCurrentScenes(6);
+  delete manifest.groups['scene/act3autochess_m10'].scene.layout;
+  const local = assessLocal(manifest, null);
+  assert.equal(local.sceneLayoutStale, true);
+  assert.equal(local.scenes, false);
+  assert.match(sceneInstallPlan(sceneOpts(local, { client: true, python: true })).detail, /独立子战场素材/);
+});
 
 test('an old scene-record version is stale and asks for --scenes once; version 6 is fresh', () => {
   assert.equal(EXPECTED_SCENE.version, 6);

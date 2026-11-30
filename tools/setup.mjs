@@ -289,7 +289,11 @@ export function assessLocal(manifest, fxDoc) {
   const countMismatch = !!(manifest && countField !== null && countField !== count);
   const missingSceneGroups = missingGroups.filter((g) => g.startsWith('scene/'));
   const sceneVersions = sceneRecordVersions(manifest);
-  const sceneVersionStale = sceneVersions.length > 0 && sceneVersions.some((v) => v !== EXPECTED_SCENE.version);
+  const sceneLayoutStale = EXPECTED_SCENE_STAGES.some((g) => {
+    const scene = manifest?.groups?.[g]?.scene;
+    return g.startsWith('scene/act3autochess_') && scene?.kind === 'Scene' && scene.layout !== EXPECTED_SCENE.regulationLayout;
+  });
+  const sceneVersionStale = sceneLayoutStale || sceneVersions.some((v) => v !== EXPECTED_SCENE.version);
   const enemyIds = EXPECTED_LOCAL_GROUPS.filter((g) => g.startsWith('spine/enemy/'));
   const tokenIds = EXPECTED_LOCAL_GROUPS.filter((g) => g.startsWith('spine/token/'));
   return {
@@ -301,6 +305,7 @@ export function assessLocal(manifest, fxDoc) {
     countMismatch,
     countField,
     sceneVersionStale,
+    sceneLayoutStale,
     sceneVersionHave: sceneVersionLabel(sceneVersions),
     sceneVersionExpected: EXPECTED_SCENE.version,
     scenes: !!manifest && missingSceneGroups.length === 0 && !sceneVersionStale,
@@ -372,7 +377,15 @@ export function fxCatalogReport(doc) {
  * data/local-fx.json. Disk flags (board3d, tiles, dirPresent) are added here; assessLocal is the pure comparison.
  */
 export function checkLocal() {
-  const assessed = assessLocal(readJson(LOCAL_MANIFEST), readJson(LOCAL_FX));
+  const manifest = readJson(LOCAL_MANIFEST);
+  for (const g of EXPECTED_SCENE_STAGES.filter((g) => g.startsWith('scene/act3autochess_'))) {
+    const rec = manifest?.groups?.[g]?.scene;
+    // Existing mainline packs can predate the explicit manifest layout flag.
+    if (rec?.kind === 'Scene' && rec.version === EXPECTED_SCENE.version && rec.layout == null) {
+      rec.layout = readJson(path.join(ROOT, 'public', 'assets', 'local', g, 'scene.json'))?.layout;
+    }
+  }
+  const assessed = assessLocal(manifest, readJson(LOCAL_FX));
   return {
     ...assessed,
     board3d: exists(LOCAL_BOARD_ATLAS),
@@ -420,6 +433,7 @@ function sceneVersionDetail(o = {}) {
   const exp = o.sceneVersionExpected ?? EXPECTED_SCENE.version;
   const repair = sceneRepairClause(o.client);
   const join = o.client === true ? '，' : '。';
+  if (o.sceneLayoutStale) return `规程场景需要独立子战场素材${join}${repair}`;
   return `场景版本 ${have}，期望 ${exp}${join}${repair}`;
 }
 
@@ -1096,6 +1110,7 @@ async function main() {
       sceneGroupHave: sceneLocal.sceneGroupHave,
       missingSceneGroups: sceneLocal.missingSceneGroups,
       sceneVersionStale: sceneLocal.sceneVersionStale,
+      sceneLayoutStale: sceneLocal.sceneLayoutStale,
       sceneVersionHave: sceneLocal.sceneVersionHave,
       sceneVersionExpected: sceneLocal.sceneVersionExpected,
       client: clientFlag, python: !!scenePy, check: opts.check,

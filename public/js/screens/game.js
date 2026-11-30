@@ -1564,7 +1564,7 @@ function MatchScreen() {
           setDetail({ kind: 'device', device });
           return;
         }
-        const info = terrainInfo(L.terrainStage, row, col);
+        const info = terrainInfo(L.deviceStage, row, col);
         if (!info) return;
         audio.sfx('click', { volume: 0.4 });
         setSel(null);

@@ -91,7 +91,7 @@ test('each view draws its piece where the sim\'s composed stage has the same cel
       // devices stand on the piece, with the stage device's record of the same key
       for (const d of f.devices) {
         assert.ok(d.pos[0] >= dr && d.pos[0] <= dr + span[1] - span[0], `${id} ${view} device ${d.key} at ${d.pos}`);
-        const own = st.devices.find((x) => x.key === d.key);
+        const own = st.devices.find((x) => x.key === d.key && x.pos?.join(',') === d.pos.join(',')) || st.devices.find((x) => x.key === d.key);
         if (own) for (const k of Object.keys(own)) if (!(k in st.arena.devices[0]) && k !== 'pos') assert.deepEqual(d[k], own[k], `${id} ${d.key}.${k}`);
       }
     }

@@ -163,7 +163,6 @@ import { stepClipBounds } from './spine.js';
 import { loadThree, loadBoardPack, loadScenePack, webgl2Available, boardArtListed } from './board3d/load.js';
 import { BoardScene } from './board3d/scene.js';
 import { parsePenRect, layoutPen, penSignature } from './pen.js';
-import { arenaField, arenaViewOf } from './arenaView.js';
 import { IDENTITY, bossPrepField, tilesToDisp, leaderStand } from './prepfield.js';
 import { pickOnTile, pickBattle, hitTiles } from './pick.js';
 import { promotionsOf } from './promote.js';
@@ -174,7 +173,7 @@ import { markAreaAttacks } from './facing.js';
 import { pieceDirOf, pickUnitOf } from './app/pick.js';
 import { CAMERA_MS, BOARD3D_STABLE_MS, BOARD3D_RETRY_MS, PEN_CAMERA_MS, RANGE_GROUPS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, CHAIN_KINDS, DROP_PENDING_MS, DEPLOY_REPLAY_MS } from './app/tune.js';
 import { presentationStage } from './app/stage.js';
-import { boardPreference, switchableBox, bandFor, fieldRows, boardArea, viewKind, restView, flightView } from './app/view.js';
+import { boardPreference, switchableBox, bandFor, fieldRows, viewKind, restView, flightView } from './app/view.js';
 import { renderInfo, FORCED_EXIT, showsDeathFx } from './app/info.js';
 import { resolveAssets, makeData, withTimeout, QUALITY_RES, BOARD_RES, releaseGl } from './app/host.js';
 import { t } from '../../../shared/i18n.js';
@@ -320,7 +319,6 @@ export async function createFieldView(host, options = {}) {
   let mode = 'idle';          // 'idle' | 'prep' | 'battle'
   let stageData = null;
   let stageRec = null;
-  let renderStage = null;
   let cam = presetCamera('prep', { width: s0.width, height: s0.height, padding: defaultPadding('prep', s0) }, { hud: hudBands('prep', s0) });
   let camFrom = null, camTo = null, camT0 = 0, camKind = 'prep', camOpts = {}, camMs = CAMERA_MS;
   let pendingView = null;     // tile band/focus to apply when the camera transition ends
@@ -513,8 +511,8 @@ export async function createFieldView(host, options = {}) {
       board3d = b;
       tiles.setExternal(true);
       backdrop.visible = false;
-      b.setArea(restView(viewKind(camKind, camOpts), stageRec).area);
-      if (stageRec) { b.setStage(renderStage || stageRec); useOfficialScene(stageRec); }
+      b.setArea(restView(viewKind(camKind, camOpts)).area);
+      if (stageRec) { b.setStage(stageRec); useOfficialScene(stageRec); }
       b.setFocus(camRect());
       b.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null);
       tiles.project(cam, true);
@@ -633,7 +631,7 @@ export async function createFieldView(host, options = {}) {
 
   function camRect() {
     const k = viewKind(camKind, camOpts);
-    if (k === 'pen') return parsePenRect(renderStage?.config?.enemy_place_rect) || { r0: 14, r1: 18, c0: 7, c1: 13 };
+    if (k === 'pen') return parsePenRect(stageRec?.config?.enemy_place_rect) || { r0: 14, r1: 18, c0: 7, c1: 13 };
     // prep lights the bench (hand row 7 / temp row 8) with the field, like the official prep view
     if (camOpts.rect) { const r = normRect(camOpts.rect); return k === 'prep' ? { ...r, r0: Math.min(r.r0, GEO.HAND_ROW) } : r; }
     // the boss round's prep lights the whole boss field: the pair partner's half is shown with its pieces (item 51)
@@ -651,9 +649,9 @@ export async function createFieldView(host, options = {}) {
     // — `shop: false` (the folded shop, public issue #5) = the official shop-collapsed camera, clear of the folded
     // shop's HUD band (re-evaluated on resize: camOpts keep the flag)
     const vk = viewKind(kind, o);
-    if (stageRec?.renderLayouts?.normal && k === 'pen') {
+    if (stageRec?.scenePiece && k === 'pen') {
       return presetCamera(k, { width: sz.width, height: sz.height, padding: o.padding || defaultPadding(k, sz) }, {
-        fit: true, rect: parsePenRect(renderStage?.config?.enemy_place_rect),
+        fit: true, rect: parsePenRect(stageRec?.config?.enemy_place_rect),
       });
     }
     // (a 'prep' camera on the boss rows = the Final Assault prep)
@@ -686,9 +684,8 @@ export async function createFieldView(host, options = {}) {
     showField(vk);
     if (vk === 'prep') setPrepField(IDENTITY);
     else if (vk === 'bossPrep') setPrepField(bossPrepField(camOpts.side === 'R' ? 'R' : 'L'));
-    syncPresentationStage(vk);
     const target = targetCamera(camKind, camOpts);
-    const rest = restView(vk, stageRec);
+    const rest = restView(vk);
     const focus = camRect();
     board3d?.setFocus(focus);
     camMs = Number.isFinite(o.ms) && o.ms >= 0 ? o.ms : (vk === 'pen' || prevView === 'pen' ? PEN_CAMERA_MS : CAMERA_MS);
@@ -705,9 +702,9 @@ export async function createFieldView(host, options = {}) {
       camT0 = performance.now();
       // keep both fields drawn (and lit) while the camera flies between them; the pen as flightView says (a flight from
       // the prep camera into a battle drops it at once)
-      const fly = flightView(prevView, vk, stageRec);
+      const fly = flightView(prevView, vk);
       tiles.setView(fly.band, focus, fly.field);
-      board3d?.setArea(stageRec?.renderLayouts?.normal ? rest.area : fly.area);
+      board3d?.setArea(fly.area);
       setPenHidden(!fly.pen);
       setLeaderHidden(!fly.leader);
       pendingView = { ...rest, focus };
@@ -777,41 +774,31 @@ export async function createFieldView(host, options = {}) {
 
   // ---- stage ----------------------------------------------------------------------------------------------
 
-  function syncPresentationStage(vk) {
-    const next = presentationStage(stageRec, vk);
-    if (next === renderStage) return;
-    renderStage = next;
-    if (next) { tiles.setStage(next); board3d?.setStage(next); }
-    if (penList) { const list = penList; clearPen(); setPenList(list); }
+  function stageForCamera(st, vk) {
+    const origin = camBeforePen ? viewKind(camBeforePen.kind, camBeforePen.opts) : null;
+    return presentationStage(st, vk, origin);
   }
 
   function setStage(st) {
     if (!st || typeof st !== 'object' || !Array.isArray(st.rows)) return false;
     stageData = st;
-    drawStage(st.renderLayouts ? st : arenaField(st, arenaViewFor(viewKind(camKind, camOpts))));
+    drawStage(stageForCamera(st, viewKind(camKind, camOpts)));
     return true;
   }
 
-  /** 规程: the piece of the arena a view kind shows (render/arenaView.js); a stage without an arena stays as it is. */
   function showField(vk) {
     if (!stageData) return;
-    const st = stageData.renderLayouts ? stageData : arenaField(stageData, arenaViewFor(vk));
+    const st = stageForCamera(stageData, vk);
     if (st !== stageRec) drawStage(st);
-  }
-
-  function arenaViewFor(vk) {
-    const origin = camBeforePen ? viewKind(camBeforePen.kind, camBeforePen.opts) : null;
-    return arenaViewOf(vk, origin);
   }
 
   function drawStage(st) {
     stageRec = st;
-    renderStage = presentationStage(st, viewKind(camKind, camOpts));
-    tiles.setStage(renderStage);
+    tiles.setStage(st);
     tiles.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null);
-    if (board3d) { board3d.setStage(renderStage); board3d.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null); useOfficialScene(st); }
+    if (board3d) { board3d.setStage(st); board3d.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null); useOfficialScene(st); }
     if (!camTo) {
-      const rest = restView(viewKind(camKind, camOpts), st);
+      const rest = restView(viewKind(camKind, camOpts));
       board3d?.setArea(rest.area);
       tiles.setView(rest.band, camRect(), rest.field);
     }
@@ -1153,7 +1140,7 @@ export async function createFieldView(host, options = {}) {
     // the leader with a spawn tile stands on the boss field (setLeader), not in the pen
     const stand = leaderStand(list, (k) => data.enemy(k)?.hitArea ?? null, hitTiles);
     setLeader(stand);
-    const pen = layoutPen(stand ? list.filter((e) => e !== stand.entry) : list, { stage: renderStage || stageRec });
+    const pen = layoutPen(stand ? list.filter((e) => e !== stand.entry) : list, { stage: stageRec });
     for (const f of pen.figures) {
       const rec = data.enemy(f.enemyKey);
       const rank = rec?.rank;
@@ -2201,7 +2188,6 @@ export async function createFieldView(host, options = {}) {
     app.renderer.resize(sz.width, sz.height);
     board3d?.resize(sz.width, sz.height, boardDpr());
     layoutBackdrop();
-    syncPresentationStage(viewKind(camKind, camOpts));
     const target = targetCamera(camKind, camOpts);
     if (camTo) camTo = target; else cam = target;
     tiles.project(cam, true);

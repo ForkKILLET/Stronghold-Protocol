@@ -352,7 +352,6 @@ export function buildBoard(stage, opts = {}) {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const g = grid[r][c].glyph;
     if (g !== 'S' && g !== 'E') continue;
-    if (stage?.renderLayouts?.normal && !grid[r][c].inArea) continue;
     if (bossField && !areaSet.some((a) => r >= a.r0 && r <= a.r1 && c >= a.c0 && c <= a.c1)) continue;
     gates.push({ r, c, kind: g === 'S' ? 'start' : 'end', z: 0 });
   }

@@ -616,26 +616,14 @@ containing the plugin JSON and roster; `--only plugin-art/<charId>` narrows the 
 
 ### Re-extracting scenes after an update
 
-Regulation adds ten maps (`act3autochess_m01–m06`, `m09–m12`). Their logical scene files contain almost no art:
-the exporter composes the three installed MapGraphic prefabs through `regulation_scenes.py`, resolves CAB dependencies,
-reads the prefab's separate baked-lightmap component, and preserves logical ownership while clipping mesh seams.
-Ordinary Regulation views retain the full sub_01 and its right-hand enemy preview; 联防 uses the full sub_02 and
-its single native bench row, and Boss uses sub_03. Do not append sub_01's equipment/bench strip to 联防.
-`stages.renderLayouts.normal` / `.unite` are presentation grids, separate from simulation coordinates.
-Native persistent concealment/infection/mire effects have a map-owned lifecycle, independent of battle effect resets;
-missing resources / disabled effects retain the readable fallback. Fixed cannon graphics use the native trap mesh.
-`groupRects` and `tileHeightClasses` in the new scene document version 2 keep field visibility and unit feet aligned;
-version-1 packs still use their existing defaults and binary layout. Older pages reject version 2 and retain the metal
-board during a resources-first rollout. Missing complete models, materials or lightmaps retain the metal board.
-Theme-specific screen effects / animated shaders are not all reproduced. Source identities, constraints and current
-verification status: [Regulation scene import](research/regulation-scene-import-20261112.md).
-
-Regulation composite packs also use `render/board3d/calibration.js` for empirical PRTS-based light gains and a
-shared, partial native sand vertex blend. These are presentation fits, not official runtime parameters; they do not
-rewrite native assets or affect old/missing packs. Light gain precedes emission and output conversion; unlit art,
-water, units and FX retain their separate pipelines. Translucent surfaces are excluded from fitting; lit ones follow
-the light gain with their native alpha/blend policy. The existing outside-field focus dimming
-remains. Fit methodology, held-out Boss results and captures: [map light calibration](research/map-light-calibration-20261112.md).
+Regulation has ten maps (`act3autochess_m01–m06`, `m09–m12`). The exporter writes the three original
+MapGraphic prefabs intact as `sub_01`, `sub_02` and `sub_03` in a `pieces` scene. The regular view shows the
+right-hand preview, 联防 shows its single native bench row, and Boss uses its own piece. The `arena` records
+place each piece and its devices in the 19×21 client grid used for the battle.
+Native concealment, infection and mire effects continue to follow the visible tile and its depth. MAP10
+exports the cannon as an independent device model. The Regulation manifest record marks `layout: 'pieces'`
+so setup can identify an installed composite extract and request the new assets. The metal board is used
+until a compatible scene pack is available.
 
 For an isolated single-map import (the output and manifest must both be outside the installation):
 
@@ -1452,4 +1440,4 @@ The reporting fork's small-pack cap motivates the 15 MB piece size; upstream acc
 Actual unmodified #977 MAP05 / MAP10 / MAP12 binaries are 19,614,492 / 31,660,444 / 32,194,384 bytes. Validation
 can repartition existing bytes without rerunning Unity extraction.
 
-The fork extraction entry explicitly defaults `SP_SCENE_PART_BYTES` to `15000000` for its small resource ZIPs. The shared writer remains single-file by default; intermediate composite sources stay whole until final publication. A shorter re-extraction removes obsolete segment files and manifest keys.
+The fork extraction entry explicitly defaults `SP_SCENE_PART_BYTES` to `15000000` for its small resource ZIPs. The shared writer remains single-file by default; the native scene binaries are split at final publication. A shorter re-extraction removes obsolete segment files and manifest keys.
