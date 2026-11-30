@@ -613,7 +613,7 @@ export class TileField {
     this._applyBattleRect();
   }
 
-  /** In battle, crates / turrets inside the field rect are sim units (kind 'device'): hide the static ones there. */
+  /** Battle entities replace cannons, turrets and crates inside the field rect. */
   setBattleRect(rect) {
     const next = rect ? { ...rect } : null;
     if (JSON.stringify(next) === JSON.stringify(this.battleRect)) return;
@@ -630,7 +630,7 @@ export class TileField {
   _applyBattleRect() {
     const R = this.battleRect;
     const inside = (d) => !!R && d.row >= R.r0 && d.row <= R.r1 && d.col >= R.c0 && d.col <= R.c1;
-    for (const d of this.devBoxes) d.visible = !(R && d.role === 'cannon') && !(inside(d) && (d.role === 'crate' || d.role === 'turret'));
+    for (const d of this.devBoxes) d.visible = !(R && (d.role === 'cannon' || d.role === 'turret')) && !(inside(d) && d.role === 'crate');
     for (const d of this.devices) { d.visible = true; d.gfx.visible = true; }
   }
 

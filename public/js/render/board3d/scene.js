@@ -8,7 +8,7 @@
 //                                    procedural tiles and background while that stage is set (null → procedural)
 //   board.setArea(rects)             the built areas (layout.js AREAS / areaFor: normal field + pen, 联防, boss)
 //   board.setFocus(rect)             the lit field (others fade, animated)
-//   board.setBattleRect(rect|null)   crates / turrets inside a running battle are sim units: static ones hide
+//   board.setBattleRect(rect|null)   the battle entities own cannon and turret visibility; crates hide inside its rect
 //   board.createDevice(spec)         → handle { update(cam, { x, y, z, size, height, top, side, alpha, rot }), mesh: null, destroy() }
 //                                      (render/units.js DeviceView boxes, drawn as the official crate mesh)
 //   board.flashObjective(r, c)       leak flash of a blue objective box
@@ -382,7 +382,7 @@ export class BoardScene {
     let board = buildBoard(stage, { uv: this.pack?.uv || null, area: stage.scenePiece ? null : this.area, platformMesh: !!this.platformGeometry(),
       heightClasses: official?.doc?.tileHeightClasses || null });
     const M = this.meshes = {};
-    this.official = official && this._buildScene(official, board) ? official : null;
+    this.official = official && this._buildScene(official) ? official : null;
     if (!this.official && official?.doc?.tileHeightClasses) {
       board = buildBoard(stage, { uv: this.pack?.uv || null, area: stage.scenePiece ? null : this.area, platformMesh: !!this.platformGeometry() });
     }
@@ -452,7 +452,7 @@ export class BoardScene {
    * page (`mergeSceneChunks`). A switched-off HIDDEN part, and a group the client saved disabled
    * (`inactive`), are left out before the merge.
    */
-  _buildScene(pack, board) {
+  _buildScene(pack) {
     const T = this.THREE;
     const res = this._sceneResources(pack);
     const infos = pack.doc?.materials || {};
@@ -461,21 +461,11 @@ export class BoardScene {
     const pieces = pack.doc?.layout === 'pieces';
     const piece = this.stage?.scenePiece || null;
     if (pieces !== !!piece) return false;
-    for (let c of pack.chunks || []) {
-      if (this.battleRect && c.material === 'MT_trap_196_cnnon') continue; // runtime devices own life/visibility
+    const cannonGroup = pack.doc?.deviceModels?.trap_196_cnnon;
+    for (const c of pack.chunks || []) {
+      // The composite pack's baked cannon and the mainline pack's model group are sources for createDevice.
+      if (c.material === 'MT_trap_196_cnnon' || (cannonGroup && c.group === cannonGroup)) continue;
       if (pieces ? c.group !== piece.group : c.group && !sceneGroupVisible(pack.groups?.[c.group], this.area, c.group)) continue;
-      if (c.material === 'MT_trap_196_cnnon' && board && pack.doc.staticDevices?.positions?.length) {
-        // Extracted prefab vertices start at local ground zero; the game places each trap on its tile surface.
-        const position = c.position.slice(), origins = pack.doc.staticDevices.positions;
-        for (let i = 0; i < position.length; i += 3) {
-          const [r, col] = origins.reduce((a, p) => {
-            const dist = q => (position[i] - q[1]) ** 2 + (position[i + 1] - q[0]) ** 2;
-            return dist(p) < dist(a) ? p : a;
-          });
-          position[i + 2] += board.grid[r]?.[col]?.h || 0;
-        }
-        c = { ...c, position };
-      }
       const info = infos[c.material] || null;
       const mk = sceneMaterialKey(c, info);
       let bucket = buckets.get(mk);
@@ -530,6 +520,7 @@ export class BoardScene {
     const crates = [], blowers = [], platforms = [];
     this.staticCrates = [];
     this.staticCannons = [];
+    this.staticTurrets = [];
     const wind = this.pack?.meshes?.blower ? objToBoard(this.pack.meshes.blower, 1) : null;
     const plat = this.platformGeometry();
     for (const mat of [this.mat.platform, this.mat.crate]) if (mat) {
@@ -539,21 +530,28 @@ export class BoardScene {
     }
     for (const d of board.devices) {
       if (d.kind === 'cannon') this.staticCannons.push(d);
+      else if (d.kind === 'turret') this.staticTurrets.push(d);
       else if (d.kind === 'crate') this.staticCrates.push(d);
       else if (d.kind === 'platform' && plat) platforms.push(placeMesh(plat, { x: d.c, y: d.r, z: d.z0 }));
       else if (d.kind === 'blower' && wind && this.mat.wind) blowers.push(placeMesh(wind, { x: d.c, y: d.r, z: d.z0 + 0.078, rot: DIR_TURNS[d.dir] ?? 0 }));
-      else if (d.kind === 'blower' || d.kind === 'turret') crates.push(placeMesh(boxWithTop(this.pack?.uv, d.kind), { x: d.c, y: d.r, z: d.z0 }));
+      else if (d.kind === 'blower') crates.push(placeMesh(boxWithTop(this.pack?.uv, d.kind), { x: d.c, y: d.r, z: d.z0 }));
       else if (d.kind === 'mound') crates.push(placeMesh(this.boxGeometry(), { x: d.c, y: d.r, z: d.z0, s: 0.95, sz: 0.55 }));
       else if (d.kind === 'bush') crates.push(placeMesh(bushData(), { x: d.c, y: d.r, z: d.z0 }));
     }
     if (blowers.length) this.meshes.blowers = this._mesh(mergeInto(blowers), this.mat.wind, { receive: false });
     if (crates.length) this.meshes.props = this._mesh(mergeInto(crates), this.mat.board);
     if (platforms.length) this.meshes.platforms = this._mesh(mergeInto(platforms), this.mat.platform);
-    this._rebuildCrates();
+    this._rebuildFieldDevices();
   }
 
-  _rebuildCrates() {
-    if (this.meshes.crates) { this.root.remove(this.meshes.crates); this.meshes.crates.geometry.dispose(); this.meshes.crates = null; }
+  _rebuildFieldDevices() {
+    for (const key of ['crates', 'turrets']) {
+      const mesh = this.meshes[key];
+      if (!mesh) continue;
+      this.root.remove(mesh);
+      mesh.geometry.dispose();
+      this.meshes[key] = null;
+    }
     const R = this.battleRect;
     const inside = (d) => !!R && d.r >= R.r0 && d.r <= R.r1 && d.c >= R.c0 && d.c <= R.c1;
     for (const h of this.prepCannons || []) h.destroy();
@@ -564,22 +562,22 @@ export class BoardScene {
       h.update(null, { x:d.c, y:d.r, z:d.z0, dir:d.dir, size:model?.size || .55, height:model?.height || .62, alpha:1 });
       this.prepCannons.push(h);
     }
+    if (!R && this.staticTurrets?.length) {
+      const mesh = boxWithTop(this.pack?.uv, 'turret');
+      const placed = this.staticTurrets.map(d => placeMesh(mesh, { x: d.c, y: d.r, z: d.z0 }));
+      this.meshes.turrets = this._mesh(mergeInto(placed), this.mat.board);
+    }
     const list = (this.staticCrates || []).filter((d) => !inside(d)).map((d) => placeMesh(this.crateGeometry(), { x: d.c, y: d.r, z: d.z0 }));
     if (list.length) this.meshes.crates = this._mesh(mergeInto(list), this.clientCrateGeometry() ? this.mat.crate : this.mat.board);
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Battle rect (null in prep): static crates inside it are hidden (the sim spawns them as device units). */
+  /** Battle rect (null in prep): static cannons, turrets and crates inside it give way to battle entities. */
   setBattleRect(rect) {
     const next = rect ? { r0: rect.r0, r1: rect.r1, c0: rect.c0, c1: rect.c1 } : null;
     if (JSON.stringify(next) === JSON.stringify(this.battleRect)) return;
     this.battleRect = next;
-    if (this.stage?.devices?.some(d => d.key === 'trap_196_cnnon')) {
-      this.stageKey = null;
-      this.setStage(this.stage);
-      return;
-    }
-    if (this.board) this._rebuildCrates();
+    if (this.board) this._rebuildFieldDevices();
   }
 
   _buildGates(board) {

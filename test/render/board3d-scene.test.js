@@ -17,6 +17,7 @@ import { parseObj } from '../../public/js/render/board3d/obj.js';
 import { TILE_H } from '../../public/js/render/style.js';
 import { AREAS } from '../../public/js/render/board3d/layout.js';
 import { arenaField } from '../../public/js/render/arenaView.js';
+import { presentationStage } from '../../public/js/render/app/stage.js';
 import { resolveUvTable } from '../../public/js/render/board3d/atlas.js';
 import { presetCamera } from '../../public/js/render/projection.js';
 import { sceneMaterial, sceneWaterMaterial, sceneBlend, sceneEnvTexture, focusUniforms, SCENE_LIGHT, waterMaterial, applyWaterMaterial, WATER_DEFAULTS, SCENE_WATER_DEFAULTS, WATER_TUNING, boardMaterial, glassMaterial, trapMaterial } from '../../public/js/render/board3d/materials.js';
@@ -1178,7 +1179,8 @@ describe('extracted scenes (when scene bundles were extracted here)', { skip: !O
         board.setArea(area);
         if (pieces) board.setStage(arenaField(stage, name));
         const piece = pieces ? board.stage.scenePiece : null;
-        const shown = chunks.filter((c) => (piece ? c.group === piece.group : sceneGroupVisible(c.group ? rects[c.group] : null, area, c.group)));
+        const shown = chunks.filter(c => c.material !== 'MT_trap_196_cnnon'
+          && (piece ? c.group === piece.group : sceneGroupVisible(c.group ? rects[c.group] : null, area, c.group)));
         const keys = new Set(shown.map((c) => sceneMaterialKey(c, doc.materials[c.material])));
         const meshes = sceneMeshes(board);
         assert.equal(meshes.length, keys.size, `${doc.stage} ${name}: ${shown.length} chunks → ${keys.size} meshes`);
@@ -1196,22 +1198,28 @@ describe('extracted scenes (when scene bundles were extracted here)', { skip: !O
   });
 });
 
-test('MAP10 runtime cannon reuses native geometry, replaces the static mesh and releases its GPU resources', () => {
+test('MAP10 composite cannon geometry supplies just one stand-alone prep model and hands it off to battle', () => {
   const stage = JSON.parse(readFileSync(path.join(ROOT,'data/versions/act3autochess-v3_1/stages.json'))).act3autochess_m10;
-  const {doc,bin}=fakeScene([{material:'MT_trap_196_cnnon',group:'regulation:normal',x0:6,y0:13,z:.7}]);
+  const {doc,bin}=fakeScene([
+    {material:'MT_A',group:'regulation:normal',x0:6,y0:10,z:0},
+    {material:'MT_trap_196_cnnon',group:'regulation:normal',x0:6,y0:13,z:.7},
+  ]);
   doc.staticDevices={prefab:'trap_196_cnnon',positions:[[13,6]]};
   doc.materials.MT_trap_196_cnnon={shader:'Torappu/Scene/Trap/Shadow-Standard',map:'TX_A',colors:{},floats:{},textures:{}};
   const chunks=parseSceneChunks(doc,bin);
   const pack={key:'cannon',doc,chunks,groups:sceneGroupRects(chunks),images:{tex:{TX_A:{width:4,height:4}},lm:[]}};
   const board=new BoardScene(THREE,fakePack(),{renderer:stubRenderer()});
-  board.setScenePack(stage.id,pack);board.setStage(stage);
+  board.setScenePack(stage.id,pack);board.setStage(presentationStage(stage, 'prep'));
   try {
-    const before=chunks[0].position.slice(),model=board.cannonModel();
+    const cannon=chunks.find(c=>c.material==='MT_trap_196_cnnon');
+    const before=cannon.position.slice(),model=board.cannonModel();
     assert.deepEqual([...model.chunk.position.slice(0,3)],[0,0,Math.fround(.7)]);
-    assert.deepEqual(chunks[0].position,before,'shared scene vertices are immutable');
-    assert.ok(sceneMeshes(board).length>0);
+    assert.deepEqual(cannon.position,before,'shared scene vertices are immutable');
+    assert.deepEqual(sceneMeshes(board).map(m=>m.name), ['MT_A']);
+    assert.equal(board.prepCannons.length,1);
     board.setBattleRect({r0:9,r1:12,c0:2,c1:10});
-    assert.equal(sceneMeshes(board).length,0,'runtime replaces the static cannon');
+    assert.equal(board.prepCannons.length,0,'runtime replaces the static cannon');
+    assert.deepEqual(sceneMeshes(board).map(m=>m.name), ['MT_A']);
     const h=board.createDevice({cannon:true});assert.equal(h.native,true);
     h.update(null,{x:6,y:13,z:.675,height:model.height,alpha:1});
     const mesh=board.dynamic.children.find(m=>m.geometry?.getAttribute('position')?.count===4);
@@ -1219,7 +1227,7 @@ test('MAP10 runtime cannon reuses native geometry, replaces the static mesh and 
     let geomDisposed=false,matDisposed=false;
     mesh.geometry.addEventListener('dispose',()=>{geomDisposed=true;});
     mesh.material.addEventListener('dispose',()=>{matDisposed=true;});
-    board.setBattleRect(null);assert.ok(sceneMeshes(board).length>0,'prep restores static model');
+    board.setBattleRect(null);assert.equal(board.prepCannons.length,1,'prep restores static model');
     assert.equal(h.destroyed,false,'scene rebuild leaves live handle owned by DeviceView');
     h.destroy();h.destroy();assert.equal(geomDisposed,true);assert.equal(matDisposed,true);assert.equal(board.devices.has(h),false);
   } finally {board.destroy();}

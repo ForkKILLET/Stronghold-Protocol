@@ -134,6 +134,7 @@ import { EquipReplaceDialog, replaceRequest, replaceIntent } from '../ui/equipRe
 import { pauseAvailable, isPaused, frozenNow } from '../ui/matchStatus.js';
 import { pieceTile } from '../render/drag.js';
 import { FOLD_CAMERA_MS } from '../render/app/tune.js';
+import { presentationStage } from '../render/app/stage.js';
 import {
   phaseMode, phaseBanner, isCombatPhase, showDeadPill, isBossPhase, bondLayersFrozen, placementContext, canPlace, boardTargets, dropIntent,
   battleOverSfx, uniteResultBox, battleResultBox, ownRoundLoss,
@@ -670,6 +671,10 @@ function MatchScreen() {
   // 联防 / normal rects are stage rows; the boss PREP draws the player's half (stage rows 2–5) as board rows 9–12
   // (render/prepfield.js toDisp), which is exactly gameLogic.fieldTile.
   live.current.terrainStage = ownView ? ownStage : baseStage;
+  const deviceField = showPrep
+    ? (deployField === 'bossL' || deployField === 'bossR' ? 'bossPrep' : 'prep')
+    : shownField?.kind;
+  live.current.deviceStage = presentationStage(live.current.terrainStage, deviceField);
   live.current.terrainTile = showPrep && (deployField === 'bossL' || deployField === 'bossR')
     ? (row, col) => fieldTile(deployField, row, col)
     : (row, col) => [row, col];
@@ -1554,8 +1559,8 @@ function MatchScreen() {
         const L = live.current;
         const [row, col] = L.terrainTile(t.row, t.col);
         const device = L.deviceBattle
-          ? deviceTipAt(L.terrainStage, row, col, { units: [...deviceUnitsRef.current.values()], snap: snapUnitsRef.current })
-          : deviceInfo(L.terrainStage, row, col);
+          ? deviceTipAt(L.deviceStage, row, col, { units: [...deviceUnitsRef.current.values()], snap: snapUnitsRef.current })
+          : deviceInfo(L.deviceStage, row, col);
         if (device) {
           audio.sfx('click', { volume: 0.4 });
           setSel(null);

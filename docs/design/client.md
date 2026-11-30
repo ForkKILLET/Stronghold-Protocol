@@ -652,6 +652,12 @@ remembered framing, side and shop state. **[ASSUMED]** seat s draws the
 block whose `ownerSeat` is s (the blocks are the same piece; the renderer passes no seat, so the first block); the key
 light is `sub_01`'s; the pen camera is fitted to the pen rect instead of the official `enemy_camera_param`.
 
+本服 规程组合场景的装置列表随视图切换。MAP05 的源石流发生装置以气流覆盖的战场归属，
+MAP10 的盐坨子炮以固定落点归属。2D、3D、炮台准备特效及点击详情共用该列表。
+炮身从场景包取网格，休整时由装置层摆放，进入实战交给战斗实体。
+盟约的「机械援助」双眼皮按射程覆盖本场显示（[ASSUMED] 依据每场地一台的策略说明及现有实战范围）；
+二期下半曾经官服实测可见的底部吹风机仍作为场景装饰绘制。
+
 阻隔工事 (`trap_1105_accrate`, renderer `crate`; 0.3.1, GitHub #663, DESIGN §34.7): static prep crates and
 battle DeviceViews use the client's own 636-vertex / 344-triangle model and `TX_trap_1105_accrate`, extracted under
 `mesh/trap_110`, with its authored UVs. The battle prefab's identity parents, model rotation −90° about X and scale
