@@ -465,6 +465,10 @@ until they fire; immediate punisher replacement has no artificial one-second del
 silence does not suppress these death talents. Sources, exact ids and retained placement assumptions:
 [Regulation death-summon investigation](../research/sarkaz-death-spawns-20261113.md).
 
+The four walking Sarkaz replacements use their enemy records for leak accounting. Each costs 1 LP on the
+original field and can re-enter through 联防. They stay outside the scheduled wave counter. Replacements born
+inside 联防 follow its runtime-spawn exemption. The stationary Blood Ambers and rock-spider spawn rules are separate.
+
 ### Regulation companion abilities
 
 The companions the round-83 audit left on their stats follow their PRTS pages and buff templates

@@ -37,3 +37,12 @@ Ambers, silence, leaks, last-enemy completion, remaining routes, owner/source at
 non-duplicated bounty rewards, plus the shared four-child spider callback. Existing Regulation enemy tests also pass.
 Full simulation/golden and browser verification remain deferred; expected golden files are not edited speculatively.
 No push, deployment or new PR is part of this local fix.
+
+## Goal leaks (2026-12-02)
+
+`replaceLater` set `countInTotal: false` on the child. The field's scheduled wave counter already excludes
+runtime spawns, so this override instead suppressed leak accounting and marked the round perfect after a child
+reached the goal. The four children now use the pinned enemy table's default target value of 1. The same value is
+listed for [大君之触](https://prts.wiki/w/大君之触), [仁慈之触](https://prts.wiki/w/仁慈之触),
+[大君之赐](https://prts.wiki/w/大君之赐) and [慷慨之赐](https://prts.wiki/w/慷慨之赐).
+Normal-field children can re-enter 联防. Children born on a 联防 field continue to carry `uniteRuntime`.

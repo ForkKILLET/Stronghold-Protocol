@@ -48,11 +48,12 @@ function timed(sk, fire, extra = {}) {
   return null;
 }
 
-function replaceLater(b, e, key, delay, n = 1) {
-  if (!key || !(n > 0)) return;
+function replaceLater(b, e, key, delay, { count = 1, countInTotal } = {}) {
+  if (!key || !(count > 0)) return;
   const pos = [e.y, e.x];
   const route = remainingRoute(e);
-  const spawn = () => spawnChildren(b, e, key, n, { countInTotal: false, pos, route });
+  // Runtime spawns stay outside the wave counter. Leave LP accounting to the child's data unless overridden.
+  const spawn = () => spawnChildren(b, e, key, count, { countInTotal, pos, route });
   if (!(delay > 0)) { spawn(); return; }
   // Keep an otherwise empty field alive until its replacement arrives; ordinary visual timers must not do so.
   b.after(delay, spawn, { holdsBattle: true });
@@ -564,7 +565,7 @@ function kitDklord(ab) {
   const delay = tv(ab, 'deathrattle.delay', 1);
   return [{
     tick(b, e) { auraOf(b, e, ab); },
-    death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, 1); },
+    death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay); },
   }];
 }
 
@@ -584,7 +585,7 @@ function kitDfat(ab) {
         for (const u of areaAllies(b, e, e.x, e.y, BOOM_RADIUS)) b.applyStatus(u, 'stun', { duration: dur, source: e });
       },
     },
-    { death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, 0, 1); } },
+    { death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, 0); } },
   ];
 }
 
@@ -614,7 +615,7 @@ function kitDkmage(ab) {
         }
       },
     },
-    { death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, 1); } },
+    { death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay); } },
   ];
 }
 
@@ -694,7 +695,7 @@ function kitHarchn(ab) {
   return [
     {
       sil: true,
-      death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, cnt); },
+      death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, { count: cnt, countInTotal: false }); },
     },
     timed(sk, (b, e) => {
       const k = sv(sk.bs, 'enemy_key') || key;

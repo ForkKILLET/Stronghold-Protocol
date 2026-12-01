@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import { makeBattle, checkInvariants } from '../helpers/battleHarness.js';
 import { getVersionData } from '../../server/data.js';
 import * as enemiesMod from '../../server/sim/content/enemies.js';
+import { battleProgress, compactResult } from '../../server/sim/spec.js';
+import { validateClientResult } from '../../server/match/fields.js';
+import { planUnite, uniteSurvivors } from '../../server/match/unite.js';
+import { makeMatch } from '../match/harness.js';
 
-const raw = getVersionData('act3autochess@V3_1');
+const version = 'act3autochess@V3_1';
+const raw = getVersionData(version);
 const wait = { motion: 'WALK', start: [10, 7], end: [9, 2], steps: [{ t: 'wait', s: 999 }] };
 const cases = [
   ['enemy_1222_dpvt', 'enemy_1220_dzoms', 1],
@@ -60,6 +65,67 @@ for (const [key, childKey, delay] of cases) {
     checkInvariants(h.b);
   });
 }
+
+function leakReplacement(kind, parentKey) {
+  const route = { motion: 'WALK', start: [9, 3], end: [9, 2], steps: [] };
+  const sourcePlayerId = kind === 'unite' ? 'p_1' : 'p_0';
+  const players = [{ playerId: 'p_0', seat: 0, side: 'L', colOffset: 0, units: [], bonds: {} }];
+  const spec = { kind, round: 1, timeLimit: 12, spawns: [{ enemyKey: parentKey, route, sourcePlayerId }], players };
+  const h = makeBattle({
+    kind, content: 'generic', extraContent: [enemiesMod], defs: { enemies: raw.enemies },
+    enemies: [{ key: parentKey, route, sourcePlayerId }], players, timeLimit: spec.timeLimit, autoFinish: true,
+  });
+  h.step();
+  h.b.kill(h.enemies().find(e => e.defId === parentKey), null);
+  h.runToEnd(spec.timeLimit);
+  assert.equal(h.eventsOf('leak').length, 1, 'the child walks into the goal');
+  assert.equal(h.b.errorCount, 0);
+  return { b: h.b, result: h.result(), spec };
+}
+
+test('all Sarkaz death replacements cost 1 LP on their original field without adding to the wave counter', () => {
+  const match = makeMatch({ version, data: raw, mode: 'coop', humans: 2, fake: true, instant: false }).start();
+  try {
+    match.toPrep(1, { band: 'band_amiya' });
+    const m = match.m, player = m.players.get('p_0');
+    for (const [parentKey, childKey] of cases) {
+      const { b, result, spec } = leakReplacement('normal', parentKey);
+      const row = result.perPlayer.p_0;
+      const [leak] = row.leaked;
+      assert.deepEqual([result.total, result.resolved, row.leaked.length], [1, 1, 1], parentKey);
+      assert.deepEqual([leak.enemyKey, leak.lpr, leak.counted, row.perfect], [childKey, 1, true, false], parentKey);
+      assert.equal(battleProgress(b).leaks, 1, parentKey);
+
+      const checked = validateClientResult(spec, compactResult(result), { gd: m.gd });
+      assert.equal(checked.ok, true, checked.reason);
+      assert.equal(checked.result.perPlayer.p_0.leaked[0].counted, true);
+    }
+
+    const { result, spec } = leakReplacement('normal', cases[0][0]);
+    const checked = validateClientResult(spec, compactResult(result), { gd: m.gd });
+    assert.equal(checked.ok, true, checked.reason);
+    m.lastResults.set('p_0', checked.result.perPlayer.p_0);
+    m.lastResults.set('p_1', { total: 1, killed: 1, leaked: [], perfect: true });
+    const plan = planUnite(m, m.lastResults);
+    assert.equal(plan?.leaked[0]?.enemyKey, cases[0][1], 'a normal-field child can enter 联防');
+    const before = player.lp;
+    m.settle(null, null);
+    assert.equal(player.lp, before - 1, 'the leaker pays if the child is not intercepted');
+  } finally { match.m.dispose(); }
+});
+
+test('a Sarkaz child born inside 联防 keeps the runtime LP exemption', () => {
+  const { result, spec } = leakReplacement('unite', cases[0][0]);
+  const [leak] = result.perPlayer.p_0.leaked;
+  assert.equal(leak.uniteRuntime, true);
+  assert.deepEqual([...uniteSurvivors({ notReentered: new Map() }, result)], []);
+  const match = makeMatch({ version, data: raw, mode: 'coop', humans: 2, fake: true, instant: false }).start();
+  try {
+    const checked = validateClientResult(spec, compactResult(result), { gd: match.m.gd });
+    assert.equal(checked.ok, true, checked.reason);
+    assert.equal(checked.result.perPlayer.p_0.leaked[0].uniteRuntime, true);
+  } finally { match.m.dispose(); }
+});
 
 test('Sarkaz death summons do not fire when the parent leaks', () => {
   for (const [key, childKey] of cases) {
@@ -138,6 +204,7 @@ test('shared delayed replacement also holds the last rock spider until all four 
     const childKey = raw.enemies[key].talents.bbStr['deathrattle.enemy_key'];
     const kids = h.enemies().filter(e => e.defId === childKey);
     assert.equal(kids.length, 4, key);
+    assert.ok(kids.every(e => e.counted === false), 'spider replacements keep their existing accounting');
     for (const e of kids) h.b.kill(e, null);
     h.step();
     assert.equal(h.b.finished, true);
