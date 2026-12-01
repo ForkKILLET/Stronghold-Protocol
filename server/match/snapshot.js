@@ -419,6 +419,12 @@ export function restoreMatch(m, doc, { createRngFromState, log = console, bestEf
     // derived state
     ps.m = m;
     ps.gd = m.gd;
+    // Older co-op checkpoints only recorded these first events when the held command used its quota.
+    if (!m.isSolo && ps.command && ps.round && !ps.round.passiveFirstEvents) {
+      const events = { normalChessSale: ps.round['command:swap'] || 0, itemMerge: ps.round['command:equip'] || 0,
+        chessPromotion: ps.round['command:promote'] || 0 };
+      if (Object.values(events).some(n => n > 0)) ps.round.passiveFirstEvents = events;
+    }
     // Rebuild the self-selected data view and stock methods; only the saved remaining counts are copied back.
     const stockEntries = ps.diyStock?.entries;
     ps.setNotOwned(ps.standIns || []);

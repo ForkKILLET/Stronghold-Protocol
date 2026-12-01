@@ -215,15 +215,13 @@ export function useCommand(ps, effectId, target, ctx) {
  * ITEMS integration: openSkillChangeDraft(player, 'skill_change_1', ctx) opens the 投机骰子 three-command choice.
  * skill_change_2 is the two-command prep choice. Returns false without changing state for an unknown choice or
  * a season without commands. ctx is optional; its RNG is used when supplied. g.commandChoice resolves the first
- * queued draft. [ASSUMED] Pool = each strategy's one row unlocked by the player's current state, excluding the live row,
- * `NONE` rows and rows carrying auto_chess_effect_replace or gain_band_skill_from_pool_in_prep; the complete official
- * pool rule is unverified and needs maintainer review.
+ * queued draft. The draft source filters each strategy's currently unlocked row before sampling without replacement.
  */
 export function openSkillChangeDraft(player, choiceId, ctx = null) {
   if (!['skill_change_1', 'skill_change_2'].includes(choiceId)) return false;
   syncCommand(player);
   if (!player.command) return false;
-  const pool = commandCandidatePool(player);
+  const pool = commandCandidatePool(player, player.command.currentEffectId, choiceId);
   const cards = (ctx?.rng || player.m.rngMeta).shuffle(pool).slice(0, choiceId === 'skill_change_1' ? 3 : 2).map(s => s.effectId);
   if (!cards.length) return false;
   (player.commandDrafts ||= []).push({ id: `command.${player.m.nextUid()}`, choiceId, cards });

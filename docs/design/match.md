@@ -8,9 +8,8 @@ Regulation Nymph tile commands (`MAP_TILE` / `PASSABLE`) exclude red and blue ga
 even though these tiles are passable. Ordinary passable ground remains eligible; high ground, fences and this
 round's already-marked cells retain their existing restrictions. See META §1.1a and the PR #940 follow-up recording.
 
-投机骰子 (`skill_change_1`) and 追随者们 (`skill_change_2`) each offer one row of every other strategy chain:
-the ACTIVE or PASSIVE row the player would hold now. A chain still on NONE, the chain already held, a 变约 row
-(`auto_chess_effect_replace`) and 追随者们' own per-round choice are left out. See META §1.1a.
+投机骰子 (`skill_change_1`) and 追随者们 (`skill_change_2`) draw from the currently unlocked ACTIVE or PASSIVE
+row of each eligible strategy. In regulation co-op the two sources have different exclusions (see [META §1.1a](../META.md#11a-regulation-commands)).
 
 ### 6.1 State machine (Match.js)
 
@@ -102,15 +101,17 @@ contains at most that one current row per strategy, and only if it is `ACTIVE` o
 candidates. Candidate resolution starts from each strategy's first row. `syncCommand` uses the same unlock predicate but
 continues from the held row and only follows `next`, so an already-held command remains monotonic. For example, 但书's
 row 89 is available at R4 (its preceding `NONE` row is not), 妮芙's candidate is 107/108/109/110 at R1/5/9/13, and
-华法琳's is 31/32/33 at shop levels 1/3/5. 投机骰子 and “好多委托！” use the same candidate builder. The complete
+华法琳's is 31/32/33 at shop levels 1/3/5.
 The five eligible initial-`NONE` strategies are 但书, 昆图斯, 信仰搅拌机, 琳琅诗怀雅 and 引星棘刺; 歌蕾蒂娅 remains
 excluded when its shop-level-4 row unlocks because that row carries `auto_chess_effect_replace`. The complete official pool
-rule is unverified and requires mainline maintainer review. A passive whose only buff rows are fixed-round one-shot grants
+rule is unverified. In co-op, both sources exclude 老鲤 and Touch and stop offering 佩佩 at shop level 6.
+追随者们 also excludes 哈洛德, 杰西卡, 奥达, 芬 and 变形者集群. 投机骰子 keeps their existing timing rules.
+A passive whose only buff rows are fixed-round one-shot grants
 leaves the pool once all its scheduled rounds are at or before the current round: drafts run after income, round start and
 the current prep-start dispatch, so even a same-round prep-start is already missed. This covers the finite schedules for
-老鲤, 森蚺, Pith, 杰西卡, 奥达 and 芬; an empty passive such as 歌利亚's 40 starting LP has no future effect and is omitted.
-Other buff rows keep a mixed passive eligible, and recurring/action-driven passives such as 哈洛德 are not pruned by a
-past round value. “变形者集群” is the exception: its five-round cycle is anchored to the selected command's acquisition
+森蚺 and Pith, as well as 杰西卡, 奥达 and 芬 when offered by the source. An empty passive such as 歌利亚's 40 starting LP
+has no future effect and is omitted. Other buff rows keep a mixed passive eligible. 投机骰子 can still offer 哈洛德
+after a past grant. 变形者集群's five-round cycle is anchored to the selected command's acquisition
 round, counting that round as one (R3 acquisition grants at R7, then R12). Its next grant must fit by the last available
 prep round (`hiddenRound`, else `bossRound` / `lastRound`); without that metadata it stays eligible. Initial selection at
 `m.round = 0` anchors at R1. Every manual draft pick starts a fresh command instance, resetting the selected strategy's
@@ -118,11 +119,13 @@ whole skill-chain records (cost, round uses, cooldown, match uses and acquisitio
 Automatic `next` upgrades keep that instance and its records. Effects already produced retain their normal lifetimes:
 marks, pending funds, queued offers and item discounts remain; a Nymph tile marked earlier this round stays unavailable.
 Pepe's earned next-refresh credit remains pending and is consumed once after swapping out; Chiave's manual-refresh count
-remains factual.
-The team-unique Touch medical and Duck Lord effects are omitted when a teammate already supplies the same live effect:
-Touch checks all seats because its grant persists after its holder leaves, while Duck Lord checks living teammates as its
-battle handler does. The check reads the teammate's current command row, so swapping away restores the candidate even if
-their opening strategy still names that effect. Other personal field buffs remain independently selectable by multiple players.
+remains factual. In regulation co-op, 巫恋, Mechanist and 复奏 likewise use the player's first qualifying sale,
+equipment merge or permanent elite promotion of the round, even if it took place before the command was acquired.
+For 复奏, a merge and a direct promotion share one bonus. 机变「升华」promotes on purchase, 缪尔赛思 on command use
+and 博士投影 when the item takes effect. Mechanist's active shop replacements still use the command instance's own stock.
+In co-op a living teammate currently supplying Duck Lord's effect blocks Duck Lord for both sources. Swapping away
+restores that candidate, even if the teammate started with Duck Lord. Touch can still be chosen as an opening strategy.
+Its live medical grant is described below. Other personal field buffs remain independently selectable by multiple players.
 
 **[ASSUMED] Medical command grant.** In regulation data, each field's medical grant is derived from the current command
 rows' `auto_chess_change_map` buffs: positive `char_…#…` entries whose token profession is `MEDIC` become the

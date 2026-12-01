@@ -68,14 +68,14 @@ function battleInputFor(ps) {
   return input;
 }
 
-test('one live Touch command grants team medics, locks the pool, and allows a teammate to take over', t => {
+test('a starting Touch command grants team medics while multiplayer drafts permanently exclude Touch', t => {
   const h = createMatch(t);
   h.setStage('act3autochess_m01');
   const [holder, teammate, recipient] = ['p_0', 'p_1', 'p_2'].map(id => h.ps(id));
-  setBand(holder, 'band_support');
+  setBand(holder, 'band_amedic');
   for (const ps of [teammate, recipient]) setBand(ps, 'band_amiya');
 
-  chooseCommand(holder, 'skill_change_1', 'aceffect_band_61');
+  assert.equal(commandSkill(holder).effectId, 'aceffect_band_61');
   assert.deepEqual(h.m.teamMedicVariants(), [
     { cond: 'condition_golden_chess_le', cnt: 1, chars: ['char_605_cmedic'] },
     { cond: 'condition_golden_chess_ge', cnt: 2, chars: ['char_613_acmedc'] },
@@ -91,7 +91,7 @@ test('one live Touch command grants team medics, locks the pool, and allows a te
 
   const input = battleInputFor(recipient);
   assert.deepEqual(input.contentInfo.medicVariants, h.m.teamMedicVariants());
-  assert.ok(!input.contentInfo.matchBands.includes('band_amedic'), 'the grant does not masquerade as a strategy identity');
+  assert.equal(input.bandId, 'band_amiya', 'the teammate grant does not change the recipient strategy identity');
   input.units = [{ uid: 9001, kind: 'chess', chessId: 'test_medic_recipient', row: 10, col: 3 }];
   const battle = makeBattle({
     data: battleData,
@@ -116,37 +116,28 @@ test('one live Touch command grants team medics, locks the pool, and allows a te
   assert.equal(recipient.privateView().prepMapChars.some(unit => unit.defId === 'char_605_cmedic'), false);
 
   for (const choiceId of ['skill_change_1', 'skill_change_2']) {
-    assert.ok(candidateIds(teammate, choiceId).includes('aceffect_band_61'),
-      `${choiceId} restores Touch after its only current holder swaps out`);
+    assert.ok(!candidateIds(teammate, choiceId).includes('aceffect_band_61'),
+      `${choiceId} still excludes Touch after its only current holder swaps out`);
   }
-  chooseCommand(teammate, 'skill_change_1', 'aceffect_band_61');
-  assert.equal(h.m.teamMedicGranted(), true, 'another teammate can take over the team grant');
-  assert.ok(recipient.privateView().prepMapChars.some(unit => unit.defId === 'char_605_cmedic'));
-
-  chooseCommand(teammate, 'skill_change_2', 'aceffect_band_22');
-  assert.equal(h.m.teamMedicGranted(), false, 'the team grant disappears when the replacement holder swaps out');
   const swappedOut = battleInputFor(recipient);
   assert.deepEqual(swappedOut.contentInfo.medicVariants, [], 'an empty grant is explicit in battle contentInfo');
   const noMedic = makeBattle({ data: battleData, stageId: h.m.stageId, players: [swappedOut], autoFinish: false, timeLimit: 2 });
   noMedic.step();
-  assert.equal(noMedic.unit('char_605_cmedic'), null, 'the map medic no longer appears after the swap');
+  assert.equal(noMedic.unit('char_605_cmedic'), null, 'the map medic no longer appears after the holder swaps');
 });
 
-test('a swapped-out original Touch strategy no longer blocks Touch from another player\'s pool', t => {
+test('both multiplayer replacement pools exclude Touch when no player selected it', t => {
   const h = createMatch(t, data, 2);
   const holder = h.ps('p_0'), teammate = h.ps('p_1');
-  setBand(holder, 'band_amedic');
-  setBand(teammate, 'band_amiya');
-  assert.equal(commandSkill(holder).effectId, 'aceffect_band_61');
-  assert.equal(h.m.teamMedicGranted(), true);
+  setBand(holder, 'band_amiya');
+  setBand(teammate, 'band_support');
+  assert.equal(h.m.teamMedicGranted(), false);
+  assert.deepEqual(h.m.teamMedicVariants(), []);
 
-  chooseCommand(holder, 'skill_change_1', 'aceffect_band_22');
-  assert.equal(commandSkill(holder).effectId, 'aceffect_band_22');
-  assert.equal(h.m.teamMedicGranted(), false, 'the original strategy does not keep the swapped-out command active');
-  assert.ok(candidateIds(teammate, 'skill_change_2').includes('aceffect_band_61'),
-    'the pool checks current commands rather than the original strategy identity');
-  chooseCommand(teammate, 'skill_change_2', 'aceffect_band_61');
-  assert.equal(h.m.teamMedicGranted(), true);
+  for (const choiceId of ['skill_change_1', 'skill_change_2']) {
+    assert.ok(!candidateIds(teammate, choiceId).includes('aceffect_band_61'),
+      `${choiceId} excludes Touch even when no player currently holds it`);
+  }
 });
 
 test('historical no-skills Touch data retains its original strategy-wide grant', t => {

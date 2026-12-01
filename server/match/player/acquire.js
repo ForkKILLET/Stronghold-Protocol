@@ -9,6 +9,7 @@
 import { hasTraitFor } from '../operatorTraits.js';
 import { pieceDir, parseDir, mergeTile } from '../board.js';
 import { MAX_OFFER_SLOTS } from './common.js';
+import { recordRegulationDirectPromotion } from '../bandCommandEffects.js';
 import { onMerge } from '../botEmotes.js';
 
 /**
@@ -163,6 +164,8 @@ export class PlayerAcquire {
     // an elite on the board tops its summon stacks up to the elite's deploy limit, like an elite merged onto a tile
     // (_mergeChess → grantTokensFor): 麦哲伦 / 令 3 → 4, 望 6 → 7 with their modules (0.2.0 review round 17)
     if ([...this.board.values()].includes(piece)) this.grantTokensFor(piece);
+    // A permanent direct promotion is its own regulation event, not a merge or a global plugin hook.
+    recordRegulationDirectPromotion(this);
     return true;
   }
 

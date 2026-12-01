@@ -148,6 +148,17 @@ per-instance use quotas reset, including `ALL_LIMIT` stock. Automatic `next` upg
 `ROUND_RESET` refills at prep start; `DEFAULT` has no numeric stock. A cooldown N used in R is ready at R+N. These
 timing/stock choices are `[ASSUMED]` where the official tables specify no swap rule.
 
+In regulation co-op, three passives refer to the player's first qualifying event of the round. 巫恋 checks the
+first sale of a normal, non-elite operator, Mechanist the first equipment merge, and 复奏 the first permanent
+promotion of an owned operator to elite. Merging copies, 缪尔赛思, 博士投影 and the purchase that consumes the
+机变「升华」effect share that last opportunity. Picking 升华 only arms the next purchase. Receiving an already-elite
+operator or applying a battle-only elite mark does not promote an owned piece. A player who acquires the command
+after the relevant event has missed the bonus for the round.
+Swapping away and back also preserves this history. A first sale with no swappable shop operator uses 巫恋's
+opportunity. Mechanist's two active shop replacements still use the new command instance's stock. Cross-swap
+timing is `[ASSUMED]` from player feedback. Older co-op checkpoints retain any first uses they recorded.
+They lack the history of events that took place while the relevant command was absent.
+
 The private snapshot's `command` contains `effectId`, `bandId`, type, cost, cooldown, uses left, refusal reason, rich
 text, unlock parameters and exact valid targets. `g.command {effectId,target}` accepts `{}`, `{uid}`, `{slot}` or
 `{row,col}` according to the skill. The server checks phase, ownership, funds, stock, special recruit and target before
@@ -176,17 +187,23 @@ uses the same unlock predicate but continues from the held row and only follows 
 downgrades. The six initial `NONE` strategies are 但书, 昆图斯, 信仰搅拌机, 琳琅诗怀雅, 引星棘刺 and 歌蕾蒂娅;
 the first five enter the pool at their thresholds, while 歌蕾蒂娅 remains excluded at shop level 4 because its unlocked
 row carries `auto_chess_effect_replace`. The complete official candidate-pool rule is unverified
-and needs mainline maintainer review. 投机骰子 and “好多委托！” call the same pool builder; the prep-draft effect stays
+and the co-op exclusions below are based on player feedback. The prep-draft effect stays
 exclusive to the selected opening strategy and is not offered as a standalone replacement command. `commandBondOverrides(ps)`
 reads `auto_chess_effect_replace` from the selected strategy's band-level `buffs`, so those seven v3_1 replacements
 survive command swaps; passive command effects still follow the live row, including 裁度's refresh rebate. “好多委托！”
 continues drawing two eligible commands from the pool at each prep start based on the original strategy. `commandDraft` exposes
 the first queued draft; `g.commandChoice {choiceId,idx}` takes a card. Ready waits for these choices, while bots and the
-prep deadline resolve them deterministically. Fixed-round one-shot passives are omitted after every scheduled income,
+prep deadline resolve them deterministically.
+
+**[ASSUMED] Regulation co-op draft sources.** Both sources exclude 老鲤 and Touch at every round and 佩佩 at shop level 6.
+追随者们 also excludes 哈洛德, 杰西卡, 奥达, 芬 and 变形者集群. 投机骰子 can offer all five under their existing round
+rules. These filters apply when opening a new offer. Opening-strategy selection and previously queued cards are separate.
+
+Fixed-round one-shot passives are omitted after every scheduled income,
 round-start or prep-start has passed; the candidate pool is opened after those current-round dispatches. This covers the
-finite grants for 老鲤, 森蚺, Pith, 杰西卡, 奥达 and 芬. An empty passive such as 歌利亚's 40 starting LP has no later
-command effect and is omitted. Other buff rows preserve mixed ongoing passives, and cycle/action-driven passives such as
-哈洛德 remain eligible. “变形者集群” is anchored to the selected command's acquisition round, counting that round as
+finite grants for 森蚺 and Pith, and for 杰西卡, 奥达 and 芬 where the source permits them. An empty passive such as
+歌利亚's 40 starting LP has no later command effect and is omitted. Other buff rows preserve mixed ongoing passives.
+哈洛德's recurring grants keep it eligible for 投机骰子. “变形者集群” is anchored to the selected command's acquisition round, counting that round as
 one: a command gained at R3 grants at R7 then R12. It is offered only when the next grant can occur by the final available
 prep round (`hiddenRound`, otherwise `bossRound` / `lastRound`); without a final-round value it is retained. Initial
 selection at `m.round = 0` anchors at R1. Reacquiring a command starts a new instance and resets its chain records
@@ -194,11 +211,10 @@ selection at `m.round = 0` anchors at R1. Reacquiring a command starts a new ins
 the current instance. Effects already produced by the old instance keep their normal lifetime: marks, pending funds,
 queued offers and purchased-item discounts remain; a Nymph tile marked earlier in the round stays unavailable. Pepe's
 earned next-refresh credit remains pending and is consumed once even after swapping out; manual refresh history remains
-factual. Candidates with the team-unique Touch medical grant are omitted while another seat's current
-command provides a medic; Duck Lord is omitted while a living teammate's current command has its enemy-replacement buff.
-Those checks read current command rows, so a player who swapped away no longer blocks the candidate even when their
-opening `bandId` still names that strategy. Touch's grant counts even if its holder leaves; Duck Lord follows the live
-teammate scope used by its battle handler. Personal field effects remain independently selectable.
+factual. A living teammate's current Duck Lord enemy-replacement buff blocks Duck Lord in both pools, so a player
+who swapped away no longer blocks that candidate even when their opening `bandId` still names that strategy.
+An opening Touch strategy can still supply a medical grant, including after its holder leaves. Personal field effects
+remain independently selectable.
 
 **[ASSUMED] Medical command grant:** the current `auto_chess_change_map` command buffs grant their positive medical-token
 variants to every teammate field. The match serializes them as `contentInfo.medicVariants: [{ cond, cnt, chars }]`; this
