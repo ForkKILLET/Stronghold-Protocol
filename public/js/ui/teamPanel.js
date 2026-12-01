@@ -18,7 +18,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { PHASE } from '../../../shared/constants.js';
-import { html, Icon, Tooltip, BondDisc } from './components.js';
+import { html, Icon, Tooltip, BondDisc, TierChip } from './components.js';
 import { PlayerAvatar, LpTower, GIcon, LocalSprite, UnitThumb, BandIcon, RichText } from './gameComponents.js';
 import { DoctorName } from './doctorLinks.js';
 import { EmoteBubble } from './emotes.js';
@@ -96,7 +96,7 @@ export function rowLpTip(lp, cap = 10) {
 
 // ---- 「同盟盟约速查」浮窗 ----------------------------------------------------------------
 //
-// 队伍栏右缘的一列紧凑浮窗：每个座位一行，显示该座位已激活的盟约（仅图标，排序同顶栏）、其场上干员与本局策略。
+// 队伍栏右缘的一列紧凑浮窗：每个座位一行，显示调度中心等级、盟约（排序同顶栏）、场上干员与本局策略。
 // 它不复用顶栏的 BondStrip：那个组件会画名字和槽位数，空态文案也是给横条用的，都不适合这里的一行。
 //
 // 数据按观众裁剪（PR #922 批注）：m.public 不携带 boardOps（它是一条广播，会绕过 g.watch）；自己的干员来自
@@ -344,8 +344,7 @@ function BandPopup({ band, onHold, onLeave }) {
  * roster heights (`rowH`, measured by TeamPanel), so each player stays aligned with their information. Every cell
  * pans sideways on its own (mouse drag or native touch pan); each close/reopen starts at the leftmost bond again.
  */
-function BondsFlyout({ players, myId, open, onBond = null, flyOps = null, seatBonds = null, onOp = null, rowH = null, layersDisabled = false }) {
-  const [mounted, leaving] = usePresence(open, 200);
+function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, flyOps = null, seatBonds = null, onOp = null, rowH = null, layersDisabled = false }) {
   const rows = useRef(null);
   const drag = useRef(null);
   const dragged = useRef(false);
@@ -465,6 +464,7 @@ function BondsFlyout({ players, myId, open, onBond = null, flyOps = null, seatBo
 export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, spMarks = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null }) {
   const [openPid, setOpenPid] = useState(null);
   const bondsOpen = openPid !== null;
+  const [flyMounted, flyLeaving] = usePresence(bondsOpen, 200);
   const selected = useRef(null);
   const select = (pid) => { selected.current = pid; setOpenPid(pid); };
   const [rowH, setRowH] = useState({});
@@ -526,7 +526,6 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const reserve = fxRect && fxRect.width > 0 ? Math.round(vw - fxRect.left) + 8 : 18;
       el.style.setProperty('--fly-left', `${left}px`);
       el.style.setProperty('--fly-square', `${square}px`);
-      // the strategy square is a column of the window's row, so only the reserved gutters come off the width
       let width = Math.round(vw - box.left - left - gutter - reserve);
       // a short viewport (640×360) lifts the shop's 剩余可放置角色 / 冻结 / 刷新 into the roster's height: the window ends
       // left of them, so a tap there still reaches the button (and closes the flyout) instead of landing in `.team`
@@ -536,15 +535,15 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
         if (r.width > 0 && r.top < box.bottom && r.bottom > box.top && r.right > start) width = Math.min(width, Math.round(r.left - start - 8));
       }
       // The cells scroll individually; a minimum window width would push the strategy off a narrow viewport.
-      // Keep the strategy reachable: two cells have four padding edges, plus 36px for gaps and rounding.
+      // Keep the strategy reachable and allow room for both scroll cells' padding.
       const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const cell = el.querySelector('.team__fly-cell');
       const cellPadding = cell ? parseFloat(getComputedStyle(cell).paddingLeft) : 0;
-      const tipReserve = Math.max(0, Math.min(rootSize * 3.4, vw * .44, width - square - 4 * cellPadding - 36));
+      const fixed = square + 4 * gutter; // strategy, two column gaps and two window padding edges
+      const tipReserve = Math.max(0, Math.min(rootSize * 3.4, vw * .44, width - fixed - 4 * cellPadding - 2 * gutter));
       const contentWidth = (selector) => Math.max(0, ...[...el.querySelectorAll(selector)].map(track => track.getBoundingClientRect().width)) + 2 * cellPadding;
       const bonds = contentWidth('.team__fly-bonds .team__fly-track');
       const ops = contentWidth('.team__fly-ops .team__fly-track');
-      const fixed = square + 2 * gutter + 12; // strategy, column gaps and window padding
       // Use spare space for full rows before reserving the hover card's preferred width.
       const needed = Math.max(bonds + ops, 2 * ops) + fixed;
       const windowWidth = Math.max(0, Math.min(width - 8, Math.max(width - tipReserve - 8, needed)));
@@ -637,6 +636,9 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const viewing = !self && open;
       const title = returning ? t('返回战场') : viewing ? t('前往查看') : `${t('同盟盟约速查')} · ${p.name}`;
       const lp = rowLp(p, pub, self ? selfLive : null, { uniteLocal, cap });
+      const level = p.shopLevel;
+      const shopTip = flyMounted && Number.isInteger(level) && level >= 1 && level <= 6
+        ? t('调度中心 Lv.{level}', { level }) : null;
       const inTeam = team.has(p.playerId);
       const streakLevel = p.alive === false ? 0 : Math.trunc(Number(p.winStreakLevel) || 0);
       const damageLevel = p.alive === false ? 0 : Math.trunc(Number(p.bossDamageLevel) || 0);
@@ -662,19 +664,21 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
             <${LpTower} value=${lp.lp} size="sm" tone=${Number.isFinite(lp.lp) && lp.lp - lp.pending <= 5 ? 'danger' : null} pending=${lp.pending}
               tip=${rowLpTip(lp, cap)} />
             ${lp.left != null ? html`<${MissTag} n=${lp.left} name=${self ? null : p.name || t('博士')} />` : null}
-            <${Tooltip} text=${offline ? t('连接已断开') : t(meta.text)} placement="right">
+            <${Tooltip} class="team__status-anchor" text=${offline ? t('连接已断开') : t(meta.text)} placement="right">
               <span class=${cx('team__status', `is-${meta.tone}`, offline && 'is-offline', (offline || STATUS_SPRITE[status]) && localAsset('ui/battle', offline ? 'icon_lost_connect' : STATUS_SPRITE[status]) && 'has-sprite')} aria-label=${t(meta.text)}>
                 ${offline ? html`<${LocalSprite} name="icon_lost_connect" fallback=${html`<${Icon} name="wifiOff" />`} />`
                   : STATUS_SPRITE[status] ? html`<${LocalSprite} name=${STATUS_SPRITE[status]} fallback=${html`<${GIcon} name=${meta.glyph} />`} />`
                   : html`<${GIcon} name=${meta.glyph} />`}
               </span>
             <//>
+            ${flyMounted ? html`<span class="team__shop-level" role=${shopTip ? 'img' : undefined} aria-label=${shopTip} title=${shopTip}
+              aria-hidden=${flyLeaving || !shopTip ? 'true' : undefined}>${shopTip ? html`<${TierChip} tier=${level} size="sm" />` : null}</span>` : null}
           </div>
         </div>
         ${bubble ? html`<${EmoteBubble} key=${bubble.seq} id=${bubble.id} text=${bubble.text} at=${bubble.at} class="team__bubble" />` : null}
       </div>`;
     })}
-    <${BondsFlyout} players=${players} myId=${myId} open=${bondsOpen}
+    <${BondsFlyout} players=${players} myId=${myId} open=${bondsOpen} mounted=${flyMounted} leaving=${flyLeaving}
       onBond=${onBond} flyOps=${flyOps} seatBonds=${seatBonds} onOp=${onOp} rowH=${rowH} layersDisabled=${layersDisabled} />
   </aside>`;
 }

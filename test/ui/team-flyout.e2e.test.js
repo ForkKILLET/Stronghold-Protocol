@@ -24,13 +24,94 @@ describe('同盟盟约速查 flyout (PR #922)', { skip: !ENABLED && 'set SP_E2E=
     srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, clientBuild: false, workers: 0,
       roomWorkers: 0, matchWorkers: 0, userFile: ':memory:', assetIndex: false, announcementsFile: null, serverConfigFile: false });
     browser = await puppeteer.launch({ browser: FIREFOX ? 'firefox' : 'chrome', executablePath: CHROME, headless: true,
-      args: FIREFOX ? [] : ['--no-sandbox', '--no-proxy-server'],
-      extraPrefsFirefox: { 'dom.ipc.processCount': 2, 'dom.ipc.processPrelaunch.enabled': false, 'fission.autostart': false } });
+      args: FIREFOX ? [] : ['--no-sandbox', '--mute-audio', '--no-proxy-server'],
+      extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2, 'dom.ipc.processPrelaunch.enabled': false, 'fission.autostart': false } });
     // Keep a tab open between cases: Firefox exits when its last tab closes.
     if (FIREFOX) await browser.newPage();
     mkdirSync(OUT, { recursive: true });
   });
   after(async () => { await browser?.close(); await srv?.close(); });
+
+  test('shop levels share the full-height player card and update while the flyout is open', async () => {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    try {
+      await page.setViewport({ width: 1600, height: 900 });
+      await page.goto(`${srv.url}${URL_FLYOUT}`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('.team__fly-row:nth-child(2) .team__fly-ops .uthumb');
+      const levels = () => page.$$eval('.team__shop-level > .tier', es => es.map(e =>
+        e.className.match(/\btier--([1-6])\b/)?.[1]));
+      const assertLayout = async (width, open) => {
+        const boxes = await page.evaluate(() => {
+          const rect = el => el?.getBoundingClientRect().toJSON();
+          const flyRows = document.querySelectorAll('.team__fly-row');
+          return [...document.querySelectorAll('.team__row')].map((row, i) => ({
+            avatar: rect(row.querySelector('.pavatar')),
+            card: rect(row.querySelector('.team__info')),
+            inset: parseFloat(getComputedStyle(row.querySelector('.team__info')).paddingTop),
+            name: rect(row.querySelector('.team__name')),
+            line: rect(row.querySelector('.team__line')),
+            gap: parseFloat(getComputedStyle(row.querySelector('.team__line')).columnGap),
+            hp: rect(row.querySelector('.team__line .lp')),
+            status: rect(row.querySelector('.team__status')),
+            shop: rect(row.querySelector('.team__info .team__shop-level')),
+            bonds: rect(flyRows[i]?.querySelector('.team__fly-bonds')),
+            band: rect(flyRows[i]?.querySelector('.team__fly-band')),
+          }));
+        });
+        for (const { avatar, card, inset, name, line, gap, hp, status, shop, bonds, band } of boxes) {
+          assert.ok(Math.abs(card.top - avatar.top) < 1 && Math.abs(card.bottom - avatar.bottom) < 1, `player card is as tall as its avatar at ${width}px`);
+          assert.ok(card.left >= avatar.right - 1 && Math.abs(card.right - boxes[0].card.right) < 1, 'player cards share a right edge');
+          assert.ok(Math.abs(name.top - card.top - inset) < 1 && Math.abs(line.bottom - card.bottom + inset) < 1,
+            `name and stats reach opposite edges at ${width}px`);
+          assert.ok(name.bottom <= line.top && hp.right <= status.left, 'name, HP and status boxes do not overlap');
+          assert.ok(Math.abs(hp.top - status.top) < 1 && Math.abs(hp.bottom - status.bottom) < 1, 'HP and status have the same height');
+          assert.ok(Math.abs(status.right - (shop ? shop.left - gap : line.right)) < 1, 'the status column aligns from the right');
+          assert.ok(Math.abs(status.right - boxes[0].status.right) < 1, 'all players have their status in the same column');
+          if (open) {
+            assert.ok(Math.abs(shop.right - line.right) < 1, 'shop level is the last column inside the card');
+            assert.ok(Math.abs(shop.top - status.top) < 1 && Math.abs(shop.bottom - status.bottom) < 1
+              && Math.abs(shop.width - status.width) < 1, 'status and shop level are aligned and the same size');
+            assert.ok(bonds.left >= card.right && band.right <= width, 'bonds and strategy follow the player card within the viewport');
+          } else assert.equal(shop, undefined, 'collapsed roster hides shop level');
+        }
+      };
+      assert.deepEqual(await levels(), ['4', '5', '3', '4']);
+      assert.equal(await page.$eval('.team__row:nth-child(2) .team__info .team__shop-level', e => e.getAttribute('aria-label')), '调度中心 Lv.5');
+      await assertLayout(1600, true);
+      await page.screenshot({ path: `${OUT}/team-shop-level-1600.png` });
+
+      await page.evaluate(() => {
+        const mock = globalThis.__MOCK__;
+        mock.S().pub.players[1].shopLevel = 6;
+        mock.pushPublic();
+      });
+      await page.waitForSelector('.team__row:nth-child(2) .team__shop-level .tier--6');
+      assert.deepEqual(await levels(), ['4', '6', '3', '4']);
+      for (const [width, height] of [[640, 360], [320, 568]]) {
+        await page.setViewport({ width, height });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await assertLayout(width, true);
+        await page.screenshot({ path: `${OUT}/team-shop-level-${width}.png` });
+      }
+      await page.evaluate(() => {
+        const mock = globalThis.__MOCK__;
+        delete mock.S().pub.players[2].shopLevel;
+        mock.pushPublic();
+      });
+      await page.waitForSelector('.team__row:nth-child(3) .team__shop-level .tier', { hidden: true });
+      await assertLayout(320, true);
+      assert.deepEqual(await levels(), ['4', '6', '4']);
+      assert.ok(await page.$('.team__row:nth-child(3) .team__info .lp__val'));
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.team__fly-window', { hidden: true });
+      await assertLayout(320, false);
+      await page.screenshot({ path: `${OUT}/team-shop-level-320-closed.png` });
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  });
 
   test('a teammate\'s bond popup walks that teammate\'s row and keeps the flyout open; operators arrive by g.peek', async () => {
     const page = await browser.newPage();
@@ -132,7 +213,8 @@ describe('同盟盟约速查 flyout (PR #922)', { skip: !ENABLED && 'set SP_E2E=
         mock.pushPublic();
       });
       await page.waitForFunction(() => [...document.querySelectorAll('.team__fly-bonds')].every(e => e.querySelectorAll('.bond').length <= 1));
-      await page.waitForFunction(() => [...document.querySelectorAll('.team__fly-row')].every(row => row.children[0].clientWidth >= row.children[1].clientWidth - 1));
+      await page.waitForFunction(() => [...document.querySelectorAll('.team__fly-row')].every(row =>
+        row.querySelector('.team__fly-bonds').clientWidth >= row.querySelector('.team__fly-ops').clientWidth - 1));
       await page.screenshot({ path: `${OUT}/team-flyout-few-bonds-1920.png` });
       assert.deepEqual(errors, []);
     } finally { await page.close(); }

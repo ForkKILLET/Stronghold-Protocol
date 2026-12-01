@@ -342,7 +342,7 @@
 .misstag__icon .icon { width: .16rem; height: .16rem; }
 .misstag__n { font-size: .2rem; }
 .misstag.is-clear .misstag__n { color: var(--mint-400); }
-.team__line .misstag { height: .21rem; min-width: .68rem; padding-right: .08rem; }
+.team__line .misstag { height: var(--team-stat-size); min-width: .68rem; padding-right: .08rem; }
 .team__line .misstag.has-art { width: .68rem; }
 .team__line .misstag__n { font-size: .16rem; }
 .team__line .misstag__icon { font-size: .13rem; }
@@ -632,10 +632,24 @@
 .team__ai { position: absolute; right: -.04rem; bottom: -.04rem; font-family: var(--font-num); font-size: .11rem; font-weight: 700; padding: 0 .04rem; background: #a9c3d8; color: #0b1520; }
 .team__you { position: absolute; right: -.08rem; top: -.08rem; width: .22rem; height: .22rem; display: grid; place-items: center; background: var(--mint-500); color: var(--text-on-mint); clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
 .team__you .icon { width: .14rem; height: .14rem; }
-.team__info { display: flex; flex-direction: column; gap: .02rem; min-width: 0; padding: .04rem .12rem .04rem .06rem; background: linear-gradient(90deg, rgba(8, 11, 10, .82), rgba(8, 11, 10, 0)); }
-.team__name { font-size: .15rem; font-weight: 500; color: var(--text-md); max-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px #000; }
-.team__line { display: flex; align-items: center; gap: .1rem; }
-.team__status { width: .26rem; height: .26rem; display: grid; place-items: center; border: 1px solid currentColor; background: rgba(0, 0, 0, .5); }
+.team__info {
+  position: relative; z-index: 2; align-self: stretch; flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; justify-content: space-between; gap: .02rem;
+  padding: .06rem; background: rgba(6, 10, 9, .86);
+}
+.team__name { align-self: flex-start; font-size: .15rem; font-weight: 500; color: var(--text-md); max-width: min(100%, 1.5rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.team__line { --team-stat-size: max(14px, .28rem); display: flex; align-items: center; gap: .1rem; }
+.team__line > .lp { flex: none; min-width: var(--team-stat-size); height: var(--team-stat-size); font-size: calc(var(--team-stat-size) * .73); }
+.team__status-anchor { flex: none; margin-inline-start: auto; }
+.team__shop-level {
+  display: grid; flex: none; width: var(--team-stat-size); height: var(--team-stat-size);
+  opacity: 1; transition: opacity var(--t-med) var(--ease-out);
+}
+.team__shop-level .tier { --tier-h: var(--team-stat-size); }
+.team__shop-level[aria-hidden="true"] { opacity: 0; pointer-events: none; }
+@starting-style { .team__shop-level { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .team__shop-level { transition: none; } }
+.team__status { width: var(--team-stat-size); height: var(--team-stat-size); display: grid; place-items: center; border: 1px solid currentColor; background: rgba(0, 0, 0, .5); }
 /* the shared 机变 draft's pick order on the portrait (ui/choiceOverlay.js spMarks): ✓ picked, ••• deciding */
 .team__spmark { position: absolute; right: -.07rem; bottom: -.05rem; z-index: 2; display: grid; place-items: center; width: .24rem; height: .24rem; border-radius: 0;
   background: var(--mint-500); color: #05261e; box-shadow: 0 0 0 2px rgba(6, 9, 8, .9), 0 0 .08rem rgba(23, 249, 183, .5); }
@@ -645,10 +659,10 @@
 .team__spmark.is-turn i:nth-child(2) { animation-delay: .16s; }
 .team__spmark.is-turn i:nth-child(3) { animation-delay: .32s; }
 @keyframes spmark-dot { 0%, 100% { opacity: .35; } 40% { opacity: 1; } }
-.team__status .icon { width: .18rem; height: .18rem; }
-.team__status .lsprite { width: .2rem; height: .2rem; object-fit: contain; }
+.team__status .icon { width: 72%; height: 72%; }
+.team__status .lsprite { width: 80%; height: 80%; object-fit: contain; }
 .team__status.has-sprite { border-color: transparent; background: none; animation: none; }
-.team__status.has-sprite .lsprite { width: .26rem; height: .26rem; }
+.team__status.has-sprite .lsprite { width: 100%; height: 100%; }
 .team__status.is-lo { color: var(--text-lo); }
 .team__status.is-mint { color: var(--mint-400); }
 .team__status.is-gold { color: var(--gold); animation: blink 1.2s steps(2) infinite; }
@@ -669,7 +683,7 @@
 .team__bubble { position: absolute; left: calc(100% + .06rem); top: 50%; transform: translateY(-50%); width: max-content; max-width: 3.2rem; }
 /* The selected avatar opens alliance information; clicking it again watches / returns. */
 .team__row.is-open .pavatar { box-shadow: 0 0 0 2px var(--mint-400), 0 0 .2rem rgba(23, 249, 183, .45); }
-.team__row.is-open .team__info { background: linear-gradient(90deg, rgba(13, 44, 36, .92), rgba(8, 11, 10, 0)); }
+.team__row.is-open .team__info { background: rgba(13, 44, 36, .92); }
 /* 完美连胜 / 领袖伤害 (ui/avatarBadges.js, §37.148). The streak holder (33.76 units = .338rem) is centred .024rem inside
    the avatar's right edge and .066rem below its top (recording BV13LWM6BEvY); the leader-damage layers cover the
    avatar's own .8rem box (the flare, twice as wide, crosses both edges). Neither takes a click. The own row's "you"
@@ -677,7 +691,6 @@
 .abadge { position: absolute; pointer-events: none; }
 .abadge--boss { left: 0; top: 0; width: .8rem; height: .8rem; z-index: 2; }
 .abadge--streak { left: .607rem; top: -.103rem; width: .338rem; height: .338rem; z-index: 3; }
-.team__info { position: relative; z-index: 2; }
 /* The scan layers' textures are an even 70 % (ac_n_initial tex_damage_fx_scan_light, 可露希尔 img_streak_line): the
    recording (ac_n_initial) shows a band that fades above and below as it sweeps down — [ASSUMED] the shader's falloff,
    drawn as a mask across the layer's travel: vertical for ac_n_initial's (it moves down), horizontal for 可露希尔's (its

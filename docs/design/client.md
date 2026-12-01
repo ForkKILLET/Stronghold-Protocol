@@ -1632,6 +1632,12 @@ not an exact reconstruction of decorative meshes and does not change unit positi
 
 ### Alliance flyout layout
 
+Each player card aligns with its avatar at full height. The player name sits at the top, with HP on the bottom
+left and status in a right-aligned column. Opening the flyout adds the player's live Dispatch Center level
+after the status, using the same tier chip as operators and the same height as HP and status.
+Older frames without a level leave the level cell empty to keep the status column aligned.
+[Official Regulation guide, republished by 17173](https://news.17173.com/content/11102026/102758393.shtml)
+
 The flyout fades in and out over 200 ms; closing disables its input immediately and keeps its measured anchor
 until the fade finishes. Reopening during the fade reverses it smoothly. Reduced motion skips the fade.
 
