@@ -68,6 +68,27 @@ test('regulation prep restores command cost, stock, marks, drafts, temporary lay
   assert.deepEqual(next.privateView().command, ps.privateView().command);
 });
 
+test('co-op checkpoints retain known first events across a command swap, including older spent quotas', t => {
+  const coop = { mode: 'coop', modeId: 'mode_multi_normal', humans: 2, bots: 0 };
+  const h = fixture(t, coop).start();
+  h.toPrep(1, { band: 'band_bonus' });
+  const ps = h.ps('p_0');
+  ps.round['command:promote'] = 1;
+  ps.round['command:equip'] = 1;
+  ps.round['command:swap'] = 1;
+  delete ps.round.passiveFirstEvents;
+  const old = restore(t, snapshotMatch(h.m), coop).ps('p_0');
+  assert.deepEqual(old.round.passiveFirstEvents, { chessPromotion: 1, itemMerge: 1, normalChessSale: 1 });
+  old.commandDrafts = [{ id: 'exchange', choiceId: 'skill_change_1', cards: ['aceffect_band_22'] }];
+  assert.ok(old.pickCommand('exchange', 0).ok);
+  assert.equal(old.round['command:promote'], undefined);
+  assert.equal(old.round.passiveFirstEvents.chessPromotion, 1);
+
+  ps.round.passiveFirstEvents = { chessPromotion: 2 };
+  const current = restore(t, snapshotMatch(h.m), coop).ps('p_0');
+  assert.deepEqual(current.round.passiveFirstEvents, { chessPromotion: 2 });
+});
+
 test('full economy replay records new intent kinds and server views without copying arbitrary input', t => {
   const h = fixture(t).start();
   h.m.replayMaxBytes = 2e6;

@@ -5,6 +5,7 @@ import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { SharedPool } from '../../server/match/pool.js';
 import { createRegistry } from '../../server/match/effectsMeta.js';
+import { registerBuiltins } from '../../server/match/builtinMeta.js';
 import { fieldTile } from '../../server/match/board.js';
 import { makeMatch } from '../match/harness.js';
 import { makeBattle, enemyRec } from '../helpers/battleHarness.js';
@@ -15,12 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { data as uiData } from '../../public/js/data.js';
 import { BondPopup, BondStrip } from '../../public/js/ui/bondStrip.js';
 import { popupView } from '../../public/js/ui/watchBonds.js';
+import { applyCard, tacticCard } from '../../server/match/choices.js';
 
 const data = loadData(fileURLToPath(new URL('../../data/versions/act3autochess-v3_1', import.meta.url)), { log: { warn() {} } });
 before(() => setGameData(data));
 after(() => setGameData(null));
-const setup = (t, band, round = 1) => {
-  const h = makeMatch({ data, mode: 'coop', humans: 2, bots: 0, fake: true, seed: 137, registry: createRegistry() }).start();
+const setup = (t, band, round = 1, matchOptions = {}) => {
+  const h = makeMatch({ data, mode: 'coop', humans: 2, bots: 0, fake: true, seed: 137, registry: createRegistry(), ...matchOptions }).start();
   t.after(() => { assert.equal(h.m.errorCount, 0); h.m.dispose(); });
   // Command unit fixtures need named operators from every bond; the real draw is covered in bond-groups.test.js.
   h.m.disabledBonds = []; h.m.bannedChess = []; h.m.pool = new SharedPool(h.m.gd);
@@ -301,6 +303,7 @@ test('copy preserves equipment, temporary elite/equipment and the layer cap alte
   const base = p.id;
   const inp = [{ uid: p.uid, kind: 'chess', chessId: p.id, items: [], row: 10, col: 5 }];
   commandBattleInput(ps, inp); assert.equal(inp[0].chessId, ps.gd.goldenIdOf(base)); assert.equal(p.id, base);
+  assert.equal(ps.round.passiveFirstEvents?.chessPromotion || 0, 0, 'battle-only elite does not consume a permanent promotion');
   ps.bandId = 'band_limit'; syncCommand(ps); assert.ok(use({ uid: p.uid }).ok);
   const cap = [{ uid: p.uid, kind: 'chess', chessId: p.id, items: [], row: 10, col: 5 }];
   commandBattleInput(ps, cap); assert.equal(cap[0].commandLayerCapBonus, ps.m.round);
@@ -384,6 +387,124 @@ test('first normal sale swaps the actual shop slot once; later sales and elite s
   assert.ok(ps.sell(p.uid).ok); assert.equal(ps.funds, before); assert.ok(ps.shop.slots.some(s => s?.id === p.id));
   assert.ok(own(ps).some(p => shop.includes(p.id)));
   const q = grant(ps, 3); assert.ok(ps.sell(q.uid).ok); assert.ok(ps.funds > before);
+});
+
+function pickDiceCommand(ps, effectId) {
+  const openingBand = ps.bandId;
+  const rng = { shuffle(rows) {
+    const chosen = rows.find(row => row.effectId === effectId);
+    assert.ok(chosen, `${effectId} is in the real dice pool`);
+    return [chosen, ...rows.filter(row => row !== chosen)];
+  } };
+  ps.commandDrafts = [];
+  assert.ok(openSkillChangeDraft(ps, 'skill_change_1', { rng }));
+  const draft = ps.commandDrafts[0];
+  assert.equal(draft.cards[0], effectId);
+  assert.ok(ps.pickCommand(draft.id, 0).ok);
+  assert.equal(ps.command.currentEffectId, effectId);
+  assert.equal(ps.bandId, openingBand);
+}
+
+test('巫恋 only swaps on the first normal sale, including sales before taking or retaking the command', t => {
+  const { ps } = setup(t, 'band_dance');
+  const elite = ps.acquireChess(ps.gd.goldenIdOf(normal(2)), { silent: true });
+  assert.ok(ps.sell(elite.uid).ok);
+  assert.equal(ps.round.passiveFirstEvents?.normalChessSale || 0, 0);
+
+  const sellNormal = player => assert.ok(player.sell(grant(player, 2).uid).ok);
+  const assertPaidSale = player => {
+    const funds = player.funds, slots = player.shop.slots.map(slot => slot?.id);
+    sellNormal(player);
+    assert.ok(player.funds > funds);
+    assert.deepEqual(player.shop.slots.map(slot => slot?.id), slots);
+  };
+  sellNormal(ps);
+  pickDiceCommand(ps, 'aceffect_band_98');
+  assertPaidSale(ps);
+  pickDiceCommand(ps, 'aceffect_band_12');
+  pickDiceCommand(ps, 'aceffect_band_98');
+  assertPaidSale(ps);
+  next(ps, 2);
+  const funds = ps.funds;
+  sellNormal(ps);
+  assert.equal(ps.funds, funds, 'the first sale next round exchanges the piece');
+
+  const noTarget = setup(t, 'band_substitute').ps;
+  const original = noTarget.shop.slots;
+  noTarget.shop.slots = original.map(() => null);
+  assertPaidSale(noTarget);
+  noTarget.shop.slots = original;
+  assertPaidSale(noTarget);
+});
+
+test('Mechanist tracks the first equipment merge across a swap but renews the two active uses', t => {
+  const { ps, use, view } = setup(t, 'band_dance');
+  const items = Object.values(data.items).filter(i => i.itemType === 'EQUIP' && !i.isGolden && i.mergeable).slice(0, 3);
+  const merge = item => {
+    assert.ok(ps.acquireItem(item.id, { source: 'command' }));
+    assert.ok(ps.acquireItem(item.id, { source: 'command' }));
+  };
+  merge(items[0]);
+  pickDiceCommand(ps, 'aceffect_band_78');
+  assert.ok(use().ok);
+  assert.equal(view().usesLeft, 1);
+  pickDiceCommand(ps, 'aceffect_band_12');
+  pickDiceCommand(ps, 'aceffect_band_78');
+  assert.equal(view().usesLeft, 2);
+  const itemOffers = () => ps.offers.filter(o => o.slots[0]?.kind === 'item').length;
+  merge(items[1]);
+  assert.equal(itemOffers(), 0, 'the first merge was before acquiring the command');
+  next(ps, 2);
+  merge(items[2]);
+  assert.equal(itemOffers(), 1);
+});
+
+test('复奏 shares the first permanent promotion between merges, 升华 purchases and 博士投影', t => {
+  const registry = createRegistry();
+  registerBuiltins(registry, data);
+  const { ps } = setup(t, 'band_dance', 1, { registry });
+  const eligible = Object.values(data.chess).filter(c => !c.isGolden && !c.isDiy && ps.gd.mergeCount(c.chessId) > 1 && ps.gd.goldenIdOf(c.chessId));
+  const merge = index => {
+    const id = eligible[index].chessId;
+    let result;
+    for (let n = 0; n < ps.gd.mergeCount(id); n++) result = ps.acquireChess(id, { silent: true });
+    assert.ok(ps.gd.isGolden(result.id));
+  };
+  const buy = id => {
+    const slot = ps.shop.slots.findIndex(s => s?.kind === 'chess' && !s.sold);
+    assert.ok(slot >= 0);
+    ps.shop.slots[slot] = { ...ps.shop.slots[slot], id };
+    assert.ok(ps.buy(slot).ok);
+  };
+  const rewards = () => ps.offers.filter(o => o.source === 'command').length;
+  merge(0);
+  pickDiceCommand(ps, 'aceffect_band_76');
+  merge(1);
+  assert.equal(rewards(), 0);
+  next(ps, 2);
+  merge(2);
+  assert.equal(rewards(), 1);
+
+  next(ps, 3);
+  pickDiceCommand(ps, 'aceffect_band_12');
+  const elite = ps.gd.goldenIdOf(eligible[3].chessId);
+  buy(elite);
+  assert.equal(ps.round.passiveFirstEvents?.chessPromotion || 0, 0, 'acquiring an already-elite piece is not a promotion');
+  const ascension = data.choices.cards.tactic.find(c => c.effectId === 'allybuff_select_6');
+  applyCard(ps.m, ps, tacticCard(ascension));
+  assert.equal(ps.round.passiveFirstEvents?.chessPromotion || 0, 0, 'selecting 升华 arms the next purchase');
+  buy(eligible[4].chessId);
+  assert.ok(own(ps).some(p => p.id === ps.gd.goldenIdOf(eligible[4].chessId)));
+  pickDiceCommand(ps, 'aceffect_band_76');
+  merge(5);
+  assert.equal(rewards(), 1, 'the direct promotion before taking 复奏 consumed the round opportunity');
+
+  next(ps, 4);
+  const target = ps.acquireChess(eligible[6].chessId, { silent: true });
+  const projection = ps.acquireItem('chess_item_5_04_e_b', { source: 'command' });
+  assert.ok(ps.equip(projection.uid, target.uid).ok);
+  assert.ok(ps.gd.isGolden(target.id));
+  assert.equal(rewards(), 2, '博士投影 awards 复奏 when the command is held');
 });
 
 test('promotion reward passives limit counts per round and random strategy opens two-command drafts every prep', t => {
@@ -708,24 +829,82 @@ test('skill-change pool offers the unlocked active or passive row and omits lock
   assert.deepEqual(row(pool, 'band_dance'), ['aceffect_band_108']);
 });
 
+test('replacement pools apply multiplayer exclusions by entry, mode, shop level, and effect period', t => {
+  const followersOnly = new Set(['band_harold', 'band_jesica', 'band_smith', 'band_fang', 'band_damaztic']);
+  const sharedExcluded = ['band_lmlee', 'band_amedic'];
+  const bandByEffect = new Map(Object.values(data.bands).flatMap(band => (band.skills || []).map(skill => [skill.effectId, band.bandId])));
+  const captureBands = (ps, choiceId) => {
+    let rows = null;
+    ps.commandDrafts = [];
+    assert.equal(openSkillChangeDraft(ps, choiceId, { rng: { shuffle(pool) { rows = [...pool]; return pool; } } }), true);
+    ps.commandDrafts = [];
+    return new Set(rows.map(row => bandByEffect.get(row.effectId)));
+  };
+  const multiplayerModes = [
+    ['NORMAL', 'mode_multi_normal'], ['HARD', 'mode_multi_hard'],
+    ['ABYSS', 'mode_multi_abyss'], ['FUNNY', 'mode_multi_funny'],
+  ];
+
+  for (const [difficulty, modeId] of multiplayerModes) {
+    const { ps } = setup(t, 'band_random', 1, { difficulty });
+    assert.equal(ps.m.isSolo, false);
+    assert.equal(ps.m.modeId, modeId);
+    ps.shop.level = 1;
+    for (const choiceId of ['skill_change_1', 'skill_change_2']) {
+      const bands = captureBands(ps, choiceId);
+      for (const bandId of sharedExcluded) assert.equal(bands.has(bandId), false, `${modeId} ${choiceId} excludes ${bandId}`);
+      assert.equal(bands.has('band_pepe'), true, `${modeId} ${choiceId} keeps Pepe below shop level 6`);
+      if (choiceId === 'skill_change_2') {
+        for (const bandId of followersOnly) assert.equal(bands.has(bandId), false, `${modeId} followers permanently exclude ${bandId}`);
+      } else {
+        for (const bandId of followersOnly) assert.equal(bands.has(bandId), true, `${modeId} dice keeps active ${bandId}`);
+      }
+    }
+
+    for (const bandId of followersOnly) {
+      ps.bandId = bandId; syncCommand(ps);
+      assert.equal(captureBands(ps, 'skill_change_1').has(bandId), false, `${modeId} dice excludes the held ${bandId} command`);
+    }
+    ps.bandId = 'band_random'; syncCommand(ps);
+
+    ps.shop.level = 5;
+    for (const choiceId of ['skill_change_1', 'skill_change_2']) {
+      assert.equal(captureBands(ps, choiceId).has('band_pepe'), true, `${modeId} ${choiceId} keeps Pepe at level 5`);
+    }
+    ps.shop.level = 6;
+    for (const choiceId of ['skill_change_1', 'skill_change_2']) {
+      assert.equal(captureBands(ps, choiceId).has('band_pepe'), false, `${modeId} ${choiceId} excludes Pepe at level 6`);
+    }
+
+    next(ps, 14);
+    const diceBands = captureBands(ps, 'skill_change_1');
+    assert.equal(diceBands.has('band_harold'), true, `${modeId} keeps Harold's ongoing effect eligible`);
+    for (const bandId of ['band_jesica', 'band_smith', 'band_fang', 'band_damaztic']) {
+      assert.equal(diceBands.has(bandId), false, `${modeId} dice retains the existing expired-effect gate for ${bandId}`);
+    }
+    const followerBands = captureBands(ps, 'skill_change_2');
+    for (const bandId of followersOnly) assert.equal(followerBands.has(bandId), false, `${modeId} followers still exclude ${bandId}`);
+  }
+
+  const soloMatch = makeMatch({ data, mode: 'solo', modeId: 'mode_single_12', humans: 1, bots: 0, fake: true, seed: 137, registry: createRegistry() }).start();
+  t.after(() => { assert.equal(soloMatch.m.errorCount, 0); soloMatch.m.dispose(); });
+  soloMatch.toPrep(1, { band: 'band_random' });
+  const solo = soloMatch.ps('p_0');
+  assert.equal(solo.m.isSolo, true);
+  assert.equal(solo.m.modeId, 'mode_single_12');
+  solo.shop.level = 6;
+  for (const choiceId of ['skill_change_1', 'skill_change_2']) {
+    const bands = captureBands(solo, choiceId);
+    for (const bandId of [...sharedExcluded, 'band_pepe', ...followersOnly]) {
+      assert.equal(bands.has(bandId), true, `single-player ${choiceId} preserves ${bandId}`);
+    }
+  }
+});
+
 test('a passive command taken from the skill-change pool applies in prep and in battle', t => {
   const offerFirst = (ps, effectId) => {
-    const rng = {
-      shuffle(arr) {
-        const copy = [...arr];
-        const i = copy.findIndex(s => s.effectId === effectId);
-        assert.ok(i >= 0, `${effectId} is in the pool`);
-        assert.equal(copy[i].type, 'PASSIVE');
-        const [row] = copy.splice(i, 1);
-        return [row, ...copy];
-      },
-    };
-    ps.commandDrafts = [];
-    assert.equal(openSkillChangeDraft(ps, 'skill_change_1', { rng }), true);
-    const draft = ps.commandDrafts[0];
-    assert.equal(draft.cards[0], effectId);
-    assert.ok(ps.pickCommand(draft.id, 0).ok);
-    assert.equal(ps.command.currentEffectId, effectId);
+    pickDiceCommand(ps, effectId);
+    assert.equal(commandSkill(ps).type, 'PASSIVE');
     assert.equal(ps.bandId, 'band_dance');
   };
 

@@ -49,6 +49,11 @@ const FIXED_ROUND_EFFECTS = new Set([
   'preparation_start_gain_chess_from_round',
   'round_start_bond_check_gain_layer',
 ]);
+// [ASSUMED] Multiplayer reports distinguish the two drafts. The official choice rows omit their full candidate lists.
+const MULTIPLAYER_REPLACEMENT_EXCLUSIONS = new Set(['band_lmlee', 'band_amedic']);
+const MULTIPLAYER_FOLLOWERS_EXCLUSIONS = new Set([
+  'band_harold', 'band_jesica', 'band_smith', 'band_fang', 'band_damaztic',
+]);
 const TEAM_UNIQUE_EFFECT_KEYS = new Set(['round_start_all_player_change_enemy_2']);
 const playerRound = ps => Math.max(1, Math.trunc(Number(ps?.m?.round) || 1));
 const buffParams = buff => ({ ...(buff?.bb || {}), ...(buff?.bbStr || {}) });
@@ -105,6 +110,13 @@ function conflictsWithTeamEffect(ps, skill, rowsById) {
   return false;
 }
 
+function excludedFromMultiplayerReplacementPool(ps, band, choiceId) {
+  if ((choiceId !== 'skill_change_1' && choiceId !== 'skill_change_2') || ps.m?.isSolo !== false) return false;
+  if (MULTIPLAYER_REPLACEMENT_EXCLUSIONS.has(band.bandId)) return true;
+  if (band.bandId === 'band_pepe' && ps.shop?.level === 6) return true;
+  return choiceId === 'skill_change_2' && MULTIPLAYER_FOLLOWERS_EXCLUSIONS.has(band.bandId);
+}
+
 /**
  * Whether a candidate row still has a future automatic trigger, or another ongoing passive effect.
  * Drafts are opened after onIncome, onRoundStart and this prep's onPrepStart have run.
@@ -158,14 +170,16 @@ export function commandRuntimeSkill(ps, band, skill, acquiredRound) {
  * Current one-row-per-strategy pool, before the caller shuffles it. This helper reads state only.
  * @param {any} ps
  * @param {string|null} [currentEffectId]
+ * @param {string|null} [choiceId] Replacement entry, for multiplayer-only pool rules.
  */
-export function commandCandidatePool(ps, currentEffectId = ps.command?.currentEffectId) {
+export function commandCandidatePool(ps, currentEffectId = ps.command?.currentEffectId, choiceId = null) {
   const bands = Object.values(ps.gd.raw.bands || {});
   const rows = bands.flatMap(band => band.skills || []);
   const rowsById = new Map(rows.map(skill => [skill.effectId, skill]));
   const excludedBuffs = new Set(['auto_chess_effect_replace', 'gain_band_skill_from_pool_in_prep']);
   const pool = [];
   for (const band of bands) {
+    if (excludedFromMultiplayerReplacementPool(ps, band, choiceId)) continue;
     const skill = commandSkillAtPlayerLevel(ps, band, rowsById);
     if (!skill || !['ACTIVE', 'PASSIVE'].includes(skill.type) || skill.effectId === currentEffectId) continue;
     if (skill.buffs?.some(buff => excludedBuffs.has(buff.key))) continue;

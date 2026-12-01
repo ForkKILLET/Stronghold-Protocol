@@ -1,5 +1,5 @@
 // Preparation effects of 规程 commands. Official keys/blackboards select behaviour; no reused band ids.
-import { paramsOf, openSkillChangeDraft, reconcileCommandChests } from './bandCommands.js';
+import { commandSkill, paramsOf, openSkillChangeDraft, reconcileCommandChests } from './bandCommands.js';
 import { pieceBonds as bondsOfPiece } from './bondsMeta.js';
 
 const slotsOf = ps => ps.shop.slots.flatMap((s, i) => s?.kind === 'chess' && !s.sold ? [i] : []);
@@ -9,6 +9,26 @@ const buffs = (s, key) => s.buffs.filter(b => b.key === key).map(paramsOf);
 const stateOf = (ps, s) => ps.command.records[s.effectId];
 const roundCount = (ps, key) => ps.round[`command:${key}`] || 0;
 const bump = (ps, key) => (ps.round[`command:${key}`] = roundCount(ps, key) + 1);
+const isCoop = ps => ps.m.mode === 'coop' && ps.m.isSolo === false;
+// [ASSUMED] Co-op feedback treats the first event as player history, even when a different command was active.
+const firstRoundEvent = (ps, key) => {
+  if (!isCoop(ps)) return true;
+  const events = ps.round.passiveFirstEvents ||= {};
+  const count = events[key] || 0;
+  events[key] = count + 1;
+  return count === 0;
+};
+const awardPromotion = (ps, s) => {
+  for (const p of buffs(s, 'promote_char_extra_award')) {
+    if (bump(ps, 'promote') <= p.n) for (let i = 0; i < p.count; i++) ps.pushRewardOffer('command');
+  }
+};
+/** Record the dedicated permanent-promotion path without exposing a generic match/plugin hook. */
+export function recordRegulationDirectPromotion(ps) {
+  const skill = isCoop(ps) && commandSkill(ps);
+  if (!skill || !firstRoundEvent(ps, 'chessPromotion')) return;
+  awardPromotion(ps, skill);
+}
 const replace = (ps, ctx, slot, id) => ctx.setShopSlot(slot, { kind: 'chess', id, frozen: ps.shop.frozen });
 
 /** Non-mutating plan creation. Only seeded rolls occur here; apply executes after the command's payment. */
@@ -206,10 +226,10 @@ export const commandPassive = {
     }
   },
   onMerge(ps, s, ctx, ev) {
-    if (ev.kind === 'chess') for (const p of buffs(s, 'promote_char_extra_award')) {
-      if (bump(ps, 'promote') <= p.n) for (let i = 0; i < p.count; i++) ps.pushRewardOffer('command');
-    }
-    if (ev.kind === 'item') for (const p of buffs(s, 'promote_equip_extra_award')) {
+    const firstChessPromotion = ev.kind === 'chess' && firstRoundEvent(ps, 'chessPromotion');
+    const firstItemMerge = ev.kind === 'item' && firstRoundEvent(ps, 'itemMerge');
+    if (firstChessPromotion) awardPromotion(ps, s);
+    if (firstItemMerge) for (const p of buffs(s, 'promote_equip_extra_award')) {
       if (bump(ps, 'equip') > p.n) continue;
       const ids = [];
       // [ASSUMED] Normal equipment up to shop tier + 1; draw distinct entries for the free offer.
@@ -220,8 +240,11 @@ export const commandPassive = {
     }
   },
   onSold(ps, s, ctx, ev) {
+    if (ev?.piece?.kind !== 'chess' || ps.gd.isGolden(ev.piece.id)) return;
+    // [ASSUMED] If no shop operator is swappable, the first successful normal sale still consumes the once-per-round event.
+    const firstNormalSale = firstRoundEvent(ps, 'normalChessSale');
     for (const p of buffs(s, 'sell_char_swap_shop_char')) {
-      if (ps.gd.isGolden(ev.piece.id) || roundCount(ps, 'swap') > 0) continue;
+      if (!firstNormalSale || roundCount(ps, 'swap') > 0) continue;
       const slots = ctx.rng.shuffle(slotsOf(ps)).slice(0, p.count);
       if (!slots.length) continue;
       bump(ps, 'swap');
