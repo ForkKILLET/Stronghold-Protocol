@@ -87,6 +87,8 @@ export class MatchClientCombat {
 
   /** The connected human who simulates a field: lowest seat among its players (normal: the owner). */
   _authorityFor(f, exclude = null) {
+    // Hidden Core qualification uses the full layer history of each Final Assault field.
+    if (f.spec?.flags?.trackActivatedLayerPeak) return null;
     // [ASSUMED] Layer traits require an authoritative run, even with SP_VERIFY=off.
     // Use the existing sliced server path (also for shared boss pools) before assigning any client.
     if (requiresTraitLayerAuthority(f.spec, this.gd)) return null;

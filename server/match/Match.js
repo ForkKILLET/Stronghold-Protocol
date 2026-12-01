@@ -1,5 +1,5 @@
 import { normalizePrepSeconds, normalizePrepMultiplier } from '../../shared/prepTime.js';
-import { normalizePauseMode } from '../../shared/roomOptions.js';
+import { allowsHiddenCoreRule, normalizeHiddenCoreRule, normalizePauseMode } from '../../shared/roomOptions.js';
 // server/match/Match.js — the match & meta engine: state machine, timers, round loop, co-op orchestration,
 // broadcasting views (DESIGN §6, §8). Rules are documented in the module headers of ./PlayerState.js, ./pool.js,
 // ./board.js, ./bondsMeta.js, ./effectsMeta.js, ./choices.js, ./waves.js, ./unite.js, ./finalAssault.js,
@@ -361,6 +361,7 @@ export class Match {
     this.prepSeconds = normalizePrepSeconds(opts.prepSeconds);
     this.prepMultiplier = normalizePrepMultiplier(opts.prepMultiplier);
     this.pauseMode = normalizePauseMode(opts.pauseMode);
+    this.hiddenCoreRule = allowsHiddenCoreRule(this.mode, this.version) ? normalizeHiddenCoreRule(opts.hiddenCoreRule) : 'layers';
     if (!this.difficulty) this.difficulty = this.gd.difficulty;
     this.isSolo = this.mode === 'solo' || this.gd.isSolo;
     // Only a room created by the lobby can opt in. Public matchmaking passes false and has no room console.

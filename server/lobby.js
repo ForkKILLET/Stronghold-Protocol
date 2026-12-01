@@ -1,4 +1,4 @@
-import { normalizeBattleSpeed, isBattleSpeed, normalizePauseMode, isPauseMode } from '../shared/roomOptions.js';
+import { normalizeBattleSpeed, isBattleSpeed, normalizePauseMode, isPauseMode, allowsHiddenCoreRule, isHiddenCoreRule, normalizeHiddenCoreRule } from '../shared/roomOptions.js';
 import { isPrepSeconds, normalizePrepSeconds, isPrepMultiplier, normalizePrepMultiplier } from '../shared/prepTime.js';
 import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatarId, cardAvatarOperatorId } from '../shared/playerCard.js';
 // server/lobby.js — rooms, seats, host, AI seats, ready/start, reconnect, and room → Match wiring
@@ -467,6 +467,7 @@ export class Room {
     this.prepMultiplier = null;
     this.battleSpeed = 2;
     this.pauseMode = mode === 'coop' ? 'veto' : 'vote';
+    this.hiddenCoreRule = 'layers';
     this.createdAt = now;
     this.disposed = false;
     /**
@@ -528,6 +529,7 @@ export class Room {
       prepMultiplier: this.prepMultiplier,
       battleSpeed: this.battleSpeed,
       pauseMode: this.pauseMode,
+      ...(allowsHiddenCoreRule(this.mode, this.version) ? { hiddenCoreRule: this.hiddenCoreRule } : {}),
       seats: this.seats.map((s) => (s
         ? { seat: s.seat, playerId: s.playerId, name: s.name, ...(s.avatarId?{avatarId:s.avatarId}:{}), ...(s.publicId?{publicId:s.publicId}:{}), isBot: s.isBot, ready: s.ready, connected: s.connected && !s.left,
           ...(!s.isBot && s.card ? { card: s.card } : {}),
@@ -1112,6 +1114,7 @@ export class Lobby {
       room.prepMultiplier = mode === 'coop' ? normalizePrepMultiplier(d.prepMultiplier) : null;
       room.battleSpeed = normalizeBattleSpeed(d.battleSpeed);
       room.pauseMode = normalizePauseMode(d.pauseMode);
+      if (allowsHiddenCoreRule(mode, room.version)) room.hiddenCoreRule = normalizeHiddenCoreRule(d.hiddenCoreRule);
       room.aiPicksLast = mode !== 'solo' && d.aiPicksLast === true;
       for (const s of Array.isArray(d.seats) ? d.seats : []) {
         if (!s || typeof s.playerId !== 'string' || !Number.isInteger(s.seat) || s.seat < 0 || s.seat >= MAX_SEATS || room.seats[s.seat]) continue;
@@ -1384,6 +1387,7 @@ export class Lobby {
       if (room.match || room.matching) return fail(room.match ? ERR.ROOM_STARTED : ERR.MATCHING);
       if (room.mode !== 'coop') return fail(ERR.BAD_MSG, 'solo rooms cannot join co-op matchmaking');
       if (room.consoleEnabled) return fail(ERR.MATCHING, 'console and matchmaking are mutually exclusive');
+      if (room.hiddenCoreRule !== 'layers') return fail(ERR.MATCHING, t('自定义房间配置仅支持好友 / AI 组队'));
       if (room.prepSeconds != null || room.prepMultiplier != null || room.battleSpeed !== 2) return fail(ERR.MATCHING, 'custom preparation time cannot join public matchmaking');
       if (room.modded || room.recoveryContentMissing) return fail(ERR.MATCHING, t('插件房间不能参加公共匹配'));
       if (room.version !== DEFAULT_VERSION) return fail(ERR.MATCHING, 'public matchmaking only supports the default simulation version');
@@ -1632,7 +1636,7 @@ export class Lobby {
     }
   }
 
-  create(session, { mode, difficulty: asked, test, version: askedVersion, soloUnlimited, modeId: askedMode, prepSeconds = null, prepMultiplier = null, battleSpeed = 2, pauseMode, plugins } = {}) {
+  create(session, { mode, difficulty: asked, test, version: askedVersion, soloUnlimited, modeId: askedMode, prepSeconds = null, prepMultiplier = null, battleSpeed = 2, pauseMode, hiddenCoreRule, plugins } = {}) {
     // A test room exists only when the process switch allowed it. The check runs before the room is built.
     if (test === true && this.testEnabled !== true) return fail(ERR.TEST_DISABLED);
     // the official version (header "Official versions"): left out, the server's default
@@ -1643,7 +1647,7 @@ export class Lobby {
     // left out: the default (header); the protocol refuses any other value that is not a difficulty; one the version
     // lacks is lowered (终极 → 绝境)
     const difficulty = this.fallbackDifficulty(version, mode, DIFFICULTIES.includes(asked) ? asked : DEFAULT_DIFFICULTY);
-    if (!isPauseMode(pauseMode) || !isBattleSpeed(battleSpeed) || !isPrepSeconds(prepSeconds) || !isPrepMultiplier(prepMultiplier) || (prepSeconds != null && prepMultiplier != null)) return fail(ERR.BAD_MSG, 'invalid room options');
+    if (!isHiddenCoreRule(hiddenCoreRule) || !isPauseMode(pauseMode) || !isBattleSpeed(battleSpeed) || !isPrepSeconds(prepSeconds) || !isPrepMultiplier(prepMultiplier) || (prepSeconds != null && prepMultiplier != null)) return fail(ERR.BAD_MSG, 'invalid room options');
     if (this.queueByPlayer.has(session.playerId)) return fail(ERR.MATCHING);
     const cur = this.roomOf(session);
     if (this.activeMatchOf(session)) return fail(ERR.ROOM_STARTED, 'leave your running match first');
@@ -1698,6 +1702,7 @@ export class Lobby {
     room.prepMultiplier = mode === 'coop' ? normalizePrepMultiplier(prepMultiplier) : null;
     room.battleSpeed = normalizeBattleSpeed(battleSpeed);
     room.pauseMode = mode === 'coop' ? normalizePauseMode(pauseMode, 'veto') : 'vote';
+    if (allowsHiddenCoreRule(mode, version)) room.hiddenCoreRule = normalizeHiddenCoreRule(hiddenCoreRule);
     // 「不限时」 only on a solo room of a version whose solo is timed (header). Anywhere else the key is ignored, so a
     // stray true cannot change a default or co-op create.
     if (mode === 'solo' && soloUnlimited === true && this.versionSoloTimed(version)) room.soloUnlimited = true;
@@ -1881,13 +1886,13 @@ export class Lobby {
     return OK;
   }
 
-  setOptions(session, { difficulty, modeId: askedMode, prepMultiplier, battleSpeed, pauseMode: askedPauseMode }) {
+  setOptions(session, { difficulty, modeId: askedMode, prepMultiplier, battleSpeed, pauseMode: askedPauseMode, hiddenCoreRule: askedHiddenCoreRule }) {
     const room = this.roomOf(session);
     if (!room) return fail(ERR.NOT_IN_ROOM);
     if (room.hostId !== session.playerId) return fail(ERR.NOT_HOST);
     if (room.match) return fail(ERR.ROOM_STARTED);
     if (room.matching) return fail(ERR.MATCHING);
-    if (!isPauseMode(askedPauseMode) || !DIFFICULTIES.includes(difficulty) || !isPrepMultiplier(prepMultiplier)
+    if (!isHiddenCoreRule(askedHiddenCoreRule) || !isPauseMode(askedPauseMode) || !DIFFICULTIES.includes(difficulty) || !isPrepMultiplier(prepMultiplier)
       || ![1, 2, 3, 4].includes(battleSpeed)) return fail(ERR.BAD_MSG);
     if (!this.offered(room.version, room.mode).includes(difficulty)) return fail(ERR.BAD_TARGET, 'not a mode of this version');
     const laddered = this.laddered(room.version, room.mode);
@@ -1900,14 +1905,15 @@ export class Lobby {
     }
     const prep = room.mode === 'coop' ? normalizePrepMultiplier(prepMultiplier) : null;
     const pauseMode = room.mode === 'coop' ? normalizePauseMode(askedPauseMode, room.pauseMode) : 'vote';
+    const hiddenCoreRule = allowsHiddenCoreRule(room.mode, room.version) ? normalizeHiddenCoreRule(askedHiddenCoreRule, room.hiddenCoreRule) : 'layers';
     if (room.difficulty !== difficulty || room.modeId !== modeId || room.prepMultiplier !== prep
-      || room.prepSeconds != null || room.battleSpeed !== battleSpeed || room.pauseMode !== pauseMode) {
+      || room.prepSeconds != null || room.battleSpeed !== battleSpeed || room.pauseMode !== pauseMode || room.hiddenCoreRule !== hiddenCoreRule) {
       this.dropReplay(room, session.playerId);
       // Changing pacing preserves a plugin mode; choosing another official difficulty leaves it.
       if (room.difficulty !== difficulty && room.content?.modeId) {
         const {modeId:_modeId,...content}=room.content;room.content=Object.freeze(content);
       }
-      Object.assign(room, {difficulty, modeId, prepMultiplier: prep, prepSeconds: null, battleSpeed, pauseMode});
+      Object.assign(room, {difficulty, modeId, prepMultiplier: prep, prepSeconds: null, battleSpeed, pauseMode, hiddenCoreRule});
       for (const seat of room.seats) if (seat && !seat.isBot && seat.playerId !== room.hostId) seat.ready = false;
       this.broadcastState(room);
     }
@@ -2492,6 +2498,7 @@ export class Lobby {
       } else this.warnOnce(`[lobby] ${room.code} plugins (${ids.join(', ')}) dropped on the switch to ${version}: ${'error' in r ? r.error : '?'}${'detail' in r && r.detail ? ` (${r.detail})` : ''}`);
     }
     room.version = version;
+    if (!allowsHiddenCoreRule(room.mode, version)) room.hiddenCoreRule = 'layers';
     // 「不限时」 belongs to a timed solo only (header): a co-op room, or a version whose solo is not timed, drops it.
     // Switching between the two 第一期 versions keeps it.
     if (room.mode !== 'solo' || !this.versionSoloTimed(version)) room.soloUnlimited = false;
@@ -2991,7 +2998,7 @@ export class Lobby {
         seats, spectators: room.spectators.map((s) => s.playerId), consoleEnabled: !!room.consoleEnabled,
         hostId: room.hostId, ...(room.test === true ? { test: true } : {}), ...(room.content ? { cs: room.content.cs } : {}),
         seed, matchNo, aiPicksLast: !!room.aiPicksLast,
-        prepSeconds: room.prepSeconds, prepMultiplier: room.prepMultiplier, combatSpeed: room.battleSpeed, pauseMode: room.pauseMode,
+        prepSeconds: room.prepSeconds, prepMultiplier: room.prepMultiplier, combatSpeed: room.battleSpeed, pauseMode: room.pauseMode, hiddenCoreRule: room.hiddenCoreRule,
       }, {
         created: (match) => {
           ctx.match = match;
@@ -3073,6 +3080,7 @@ export class Lobby {
         prepSeconds: room.prepSeconds,
         prepMultiplier: room.prepMultiplier,
         pauseMode: room.pauseMode,
+        hiddenCoreRule: room.hiddenCoreRule,
         combatSpeed: room.battleSpeed,
         ...(room.test === true ? { test: true } : {}),
         seed,

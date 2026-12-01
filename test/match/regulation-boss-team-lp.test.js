@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getVersionData } from '../../server/data.js';
+import { PHASE } from '../../shared/constants.js';
+import { hiddenEligible } from '../../server/match/finalAssault.js';
 import { makeMatch } from './harness.js';
 
 const data = getVersionData('act3autochess@V3_1');
@@ -49,4 +51,57 @@ test('Regulation: eliminated players do not contribute to the shared boss LP poo
   assert.equal(m.fields.length, 2, 'three living players still occupy two groups');
   assert.equal(m.teamLp, 67);
   assert.equal(m.order[3].lpAtFinal, null);
+});
+
+test('Final Assault sums each seat’s effective peak across separate boss fields', t => {
+  const h = makeMatch({ data, version: 'act3autochess@V3_1', modeId: 'mode_multi_abyss', humans: 4,
+    hiddenCoreRule: 'peak', seed: 73, instant: false, clientCombat: true, clients: false }).start();
+  const { m } = h;
+  t.after(() => m.dispose());
+  m.setDeadline(0);
+  m.round = m.gd.bossRound;
+  m.hiddenLayerSum = 400;
+  m.bossId = 'boss_6';
+  m.hiddenBossId = 'boss_9';
+  for (const ps of m.order) {
+    ps.lp = 20;
+    const battleInput = ps.battleInput.bind(ps);
+    ps.battleInput = (opts) => ({ ...battleInput(opts), bonds: {
+      ursusShip: { layers: 100, active: true },
+      yanShip: { layers: 900, active: false },
+      arcaneShip: { layers: 0, active: true },
+    } });
+  }
+  m.startFinalAssault(false);
+  assert.equal(m.fields.length, 2);
+  const [a, b] = m.fields;
+  assert.ok(m.fields.every(f => f.mode === 'server'));
+  const p = a.players[0], q = b.players[1];
+  // The two players peak at different times. Nor should a single player's disjoint bond peaks be added together.
+  a.battle.addLayers(p, 'ursusShip', 5);
+  a.battle.addTempLayers(p, 'ursusShip', 400);
+  a.battle.addTempLayers(p, 'yanShip', 500);
+  a.battle.removeTempLayers(p, 'ursusShip', 400);
+  a.battle.addTempLayers(p, 'arcaneShip', 90);
+  b.battle.addTempLayers(q, 'ursusShip', 396);
+  b.battle.removeTempLayers(q, 'ursusShip', 396);
+  assert.equal(a.battle.result().perPlayer[p].peakActivatedLayers, 505);
+  assert.equal(b.battle.result().perPlayer[q].peakActivatedLayers, 496);
+  m.bossPool.damage(p, m.bossPool.hp);
+  h.run(() => m.hiddenReached || h.ended);
+  assert.equal(m.hiddenLayerSum, 1201);
+  assert.equal(m.hiddenReached, true, JSON.stringify({ phase: m.phase, teamLp: m.teamLp, bossId: m.hiddenBossId, logs: h.logs }));
+  assert.equal(m.round, m.gd.hiddenRound);
+  assert.notEqual(m.phase, PHASE.RESULT);
+});
+
+test('Hidden Core rules preserve strict layer and team LP boundaries', t => {
+  const m = boss(t);
+  const { gd } = m;
+  for (const rule of ['layers', 'peak']) {
+    assert.equal(hiddenEligible(gd, { rule, layerSum: 1200, teamLp: 2 }), false);
+    assert.equal(hiddenEligible(gd, { rule, layerSum: 1201, teamLp: 2 }), true);
+  }
+  assert.equal(hiddenEligible(gd, { rule: 'none', layerSum: 0, teamLp: 2 }), true);
+  assert.equal(hiddenEligible(gd, { rule: 'none', layerSum: 0, teamLp: 1 }), false);
 });

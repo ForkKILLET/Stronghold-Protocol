@@ -25,7 +25,50 @@ test('room options validate the complete atomic update',()=>{
  assert.equal(validateC2S(options),null);
  for(const pauseMode of ['vote','veto'])assert.equal(validateC2S({...options,pauseMode}),null);
  for(const pauseMode of ['bad',null,true])assert.ok(validateC2S({...options,pauseMode}));
+ for(const hiddenCoreRule of ['layers','peak','none'])assert.equal(validateC2S({...options,hiddenCoreRule}),null);
+ for(const hiddenCoreRule of ['bad',null,true])assert.ok(validateC2S({...options,hiddenCoreRule}));
  for(const patch of [{difficulty:'bad'},{prepMultiplier:9},{battleSpeed:0},{battleSpeed:null}])assert.ok(validateC2S({...options,...patch}));
+});
+
+test('the Regulation room keeps the chosen Hidden Core rule through older options requests and persistence', async () => {
+ const version = 'act3autochess@V3_1';
+ const srv = await startServer({port:0,quiet:true,workers:0,versions:{enabled:[version],default:version}});
+ const clients = [];
+ try {
+  const host = await TestClient.connect(srv.url.replace('http','ws')+'/ws'); clients.push(host); const hw = await host.hello('host');
+  const guest = await TestClient.connect(srv.url.replace('http','ws')+'/ws'); clients.push(guest); const gw = await guest.hello('guest');
+  assert.equal((await host.request({t:'room.create',mode:'coop',version,difficulty:'HARD'})).t,'ok');
+  const state = await host.waitFor('room.state', s => s.hiddenCoreRule === 'layers');
+  await guest.request({t:'room.join',code:state.code});
+  await guest.request({t:'room.ready',ready:true});
+  const room = srv.lobby.rooms.get(state.code);
+  const unchanged = {...options,prepMultiplier:null,battleSpeed:2};
+  assert.equal((await guest.request({...unchanged,hiddenCoreRule:'none'})).code,'NOT_HOST');
+  assert.equal((await host.request({...unchanged,hiddenCoreRule:'peak'})).t,'ok');
+  const updated = await guest.waitFor('room.state',s => s.hiddenCoreRule === 'peak');
+  assert.equal(updated.seats.find(s => s?.playerId === gw.playerId).ready,false);
+  assert.equal((await host.request(unchanged)).t,'ok');
+  assert.equal(roomDoc(room).hiddenCoreRule,'peak');
+  assert.equal((await host.request({t:'match.join',mode:'coop',difficulty:'HARD'})).code,'MATCHING');
+  const registry = new SessionRegistry();
+  const restoredHost = registry.create('host');
+  const restoredLobby = new Lobby({registry,getData:() => DATA,log:{warn(){},info(){},error(){}}});
+  try {
+   const doc = roomDoc(room);
+   doc.hostId = restoredHost.playerId;
+   doc.seats = [{...doc.seats.find(s => s.playerId === hw.playerId),playerId:restoredHost.playerId}];
+   assert.equal(restoredLobby.restoreRooms([doc]).rooms,1);
+   assert.equal(restoredLobby.rooms.get(doc.code).toState().hiddenCoreRule,'peak');
+  } finally { restoredLobby.shutdown(); }
+  for (const client of clients) assert.equal((await client.request({t:'room.contentReady',cs:room.content.cs})).t,'ok');
+  assert.equal((await guest.request({t:'room.ready',ready:true})).t,'ok');
+  assert.equal((await host.request({t:'room.start'})).t,'ok');
+  const checkpoint = await room.match.captureSnapshot();
+  assert.equal(checkpoint?.doc.hiddenCoreRule,'peak');
+ } finally {
+  await Promise.all(clients.map(c => c.close()));
+  await srv.close();
+ }
 });
 test('host updates broadcast together, unready teammates only on changes and lock matching/started rooms',async()=>{
  const srv=await startServer({port:0,quiet:true,workers:0});const clients=[];

@@ -92,6 +92,7 @@ export function roomDoc(room) {
     prepMultiplier: room.prepMultiplier ?? null,
     battleSpeed: room.battleSpeed ?? 2,
     pauseMode: room.pauseMode ?? 'vote',
+    ...(room.hiddenCoreRule && room.hiddenCoreRule !== 'layers' ? { hiddenCoreRule: room.hiddenCoreRule } : {}),
     hostId: room.hostId || null,
     ownerKey: room.ownerKey || null,
     matchKey: room.matchKey || null,

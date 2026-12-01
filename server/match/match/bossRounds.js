@@ -107,7 +107,10 @@ export class MatchBoss {
         routes: wave.routes,
         sharedBoss: this.bossPool,
         // the round's enemy effects for the leaders' mid-fight summons (server/sim/content/bosses.js summonMods)
-        flags: { layerGainsEnabled: bossLayerGainsEnabled(this.gd), ...this.gd.dp, enemyScale: this.gd.enemyScale(this.round) },
+        flags: {
+          layerGainsEnabled: bossLayerGainsEnabled(this.gd), ...this.gd.dp, enemyScale: this.gd.enemyScale(this.round),
+          ...(!hidden && this.gd.hiddenRound && this.hiddenCoreRule === 'peak' ? { trackActivatedLayerPeak: true } : {}),
+        },
         fieldId,
         enemyOverrides: wave.overrides,
         waveId: wave.templateId,
@@ -586,6 +589,8 @@ export class MatchBoss {
     // the end condition the server registered first decides (client-side combat: _endFinal — pool 0 → victory, team LP 0
     // → defeat); a boss field's final result may never turn a defeat into a victory (user playtest #6 item 5)
     const victory = this._finalEnding ? this._finalEnding === 'cleared' : this.bossPool.hp <= 0;
+    const countPeaks = !hidden && this.hiddenCoreRule === 'peak';
+    if (countPeaks) this.hiddenLayerSum = 0;
     for (const f of this.fields) {
       const res = resultOf(f);
       this._collectSimErrors(f, res);
@@ -593,6 +598,7 @@ export class MatchBoss {
       for (const pid of f.players) {
         const pp = res.perPlayer && res.perPlayer[pid];
         const ps = this.players.get(pid);
+        if (countPeaks) this.hiddenLayerSum += pp?.peakActivatedLayers ?? 0;
         if (pp) this.lastResults.set(pid, pp);
         if (ps) applyTempLayers(this.gd, ps, pp);
         if (pp && ps) {
@@ -626,7 +632,7 @@ export class MatchBoss {
     this.markPublic();
     this.runner = null;
     if (!hidden) {
-      const eligible = victory && !!this.hiddenBossId && hiddenEligible(this.gd, { layerSum: this.hiddenLayerSum, teamLp: this.teamLp });
+      const eligible = victory && !!this.hiddenBossId && hiddenEligible(this.gd, { layerSum: this.hiddenLayerSum, teamLp: this.teamLp, rule: this.hiddenCoreRule });
       this.later(this.scaled(DELAYS.SETTLE), () => {
         if (eligible) {
           this.hiddenReached = true;

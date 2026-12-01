@@ -82,6 +82,7 @@ export function makeMatch(o = {}) {
     prepSeconds: o.prepSeconds,
     prepMultiplier: o.prepMultiplier,
     pauseMode: o.pauseMode,
+    hiddenCoreRule: o.hiddenCoreRule,
     combatSpeed: o.combatSpeed,
     // bot layout rehearsal (extra simulated battles per bot prep) is off unless a test asks for it: it multiplies the
     // simulation work of full-match suites; test/match/bot.test.js covers it

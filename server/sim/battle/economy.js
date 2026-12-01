@@ -46,6 +46,7 @@ export class BattleEconomy {
     if (!(add > 0)) return 0;
     pp.layerGains[bondId] = (pp.layerGains[bondId] ?? 0) + add;
     if (ps && ps.bonds[bondId]) ps.bonds[bondId].layers = (ps.bonds[bondId].layers ?? 0) + add;
+    if (this.flags.trackActivatedLayerPeak && ps?.bonds[bondId]?.active) this._recordActivatedLayerPeak(ps);
     this._ev(['layer', playerId, bondId, add]);
     this.emit('bondLayersChanged', { playerId, bondId, n: add });
     return add;
@@ -65,6 +66,16 @@ export class BattleEconomy {
   effectiveBondLayers(playerId, bondId) {
     if ((this.data.regulationLayers && this.data.rawBond?.(bondId)?.noStack)) return 0;
     return Math.max(0, Number(this.getPlayer(playerId)?.bonds?.[bondId]?.layers) || 0) + this.tempLayers(playerId, bondId);
+  }
+
+  /** A player's maximum simultaneous total across their activated bonds during Final Assault. */
+  _recordActivatedLayerPeak(player) {
+    let total = 0;
+    for (const [id, bond] of Object.entries(player.bonds)) {
+      if (bond?.active) total += this.effectiveBondLayers(player.playerId, id);
+    }
+    const receipt = this._pp(player.playerId);
+    receipt.peakActivatedLayers = Math.max(receipt.peakActivatedLayers ?? 0, total);
   }
 
   /** Actual positive gain, capped at 10000 temporary layers per bond; no permanent layerGain hook. */
@@ -89,6 +100,8 @@ export class BattleEconomy {
     if (total > 0) layers.set(bondId, total);
     else layers.delete(bondId);
     if (!layers.size) this._temporaryLayers.delete(playerId);
+    const ps = this.flags.trackActivatedLayerPeak ? this.getPlayer(playerId) : null;
+    if (n > 0 && ps?.bonds[bondId]?.active) this._recordActivatedLayerPeak(ps);
     // Keep normal/boss receipts until next prep. Unite only carries the own battle's frozen ledger.
     const pp = this.kind !== 'unite' ? this._pp(playerId) : null;
     if (pp) {

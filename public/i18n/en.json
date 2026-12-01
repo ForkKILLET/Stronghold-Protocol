@@ -1,4 +1,12 @@
 {
+  "隐秘核心资格": "Hidden Core eligibility",
+  "层数门槛": "Stack threshold",
+  "临时层数门槛": "Include temporary stacks",
+  "无门槛": "No threshold",
+  "进入最终攻势时，全队已激活的盟约须合计超过 1200 层。": "The team must enter Final Assault with more than 1,200 stacks across active bonds.",
+  "取每位玩家在最终攻势中已激活盟约的最高总层数（含临时层数），全队峰值之和须超过 1200 层。": "Each player’s peak total across active bonds during Final Assault includes temporary stacks. The sum of those peaks must exceed 1,200.",
+  "本局免除层数要求，仍须赢得最终攻势且队伍生命值大于 1。": "Win Final Assault with more than 1 team HP. No stacks required.",
+  "当前难度没有隐秘核心。": "Hidden Core is unavailable on this difficulty.",
   "当前仍处于临时整备区的干员和装备，将在进入战斗后自动销毁（召唤物仍会在下个休整期出现）。": "Operators and equipment still in temporary storage will be destroyed when combat starts. Summons will return during the next preparation phase.",
   "领袖战斗": "Leader battle",
   "暂无领袖伤害数据": "No leader damage recorded",

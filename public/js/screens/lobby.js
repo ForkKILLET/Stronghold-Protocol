@@ -1,3 +1,4 @@
+import { allowsHiddenCoreRule } from '../../../shared/roomOptions.js';
 import { LadderOptions } from '../ui/ladderOptions.js';
 import { PageHeader, PageHeading } from '../ui/pageHeader.js';
 import { prepChoiceMultiplier, validPrepChoice } from '../ui/prepTime.js';
@@ -26,7 +27,7 @@ import { ProtocolScene } from '../ui/protocolScene.js';
 // Texts go through t() (docs/I18N.md); the module-level tables hold msgids (N_) translated where they are shown, the
 // config.json mode texts come localized from data.js.
 
-import { RoomOptionsPage, RoomPacingControls } from '../ui/roomOptions.js';
+import { HiddenCoreRulePicker, RoomOptionsPage, RoomPacingControls } from '../ui/roomOptions.js';
 import { TestMark } from '../ui/testConsole.js';
 import { ResumeMatchButton } from '../ui/resumeMatch.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
@@ -381,7 +382,7 @@ function ProtocolPage(props) {
 }
 
 /** Full secondary page with the fork's visual treatment and this branch's protocol. */
-export function ProtocolSelect({ card, roomMode, difficulty, onDifficulty, online, busy, onClose, onStart, queue, onCancel, pageRef, prepChoice = null, onPrepChange = ()=>{}, battleSpeed = 2, onSpeedChange = ()=>{}, pauseMode = 'veto', onPauseModeChange = ()=>{}, difficulties = DIFFICULTIES, soloTime = null, loading = false, ladder = null, modeId = null, onMode = ()=>{} }) {
+export function ProtocolSelect({ card, roomMode, difficulty, onDifficulty, online, busy, onClose, onStart, queue, onCancel, pageRef, prepChoice = null, onPrepChange = ()=>{}, battleSpeed = 2, onSpeedChange = ()=>{}, pauseMode = 'veto', onPauseModeChange = ()=>{}, hiddenCoreRule = null, onHiddenCoreRuleChange = ()=>{}, difficulties = DIFFICULTIES, soloTime = null, loading = false, ladder = null, modeId = null, onMode = ()=>{} }) {
   const info = ladder && modeId ? modeInfo(modeId) : difficultyInfo(roomMode, difficulty);
   difficulty = info.difficulty || difficulty;
   return html`<main ref=${pageRef} class="screen protocol-screen" aria-label=${`${t(card.name)} · ${t('选择模拟协议')}`}>
@@ -405,6 +406,7 @@ export function ProtocolSelect({ card, roomMode, difficulty, onDifficulty, onlin
             <ul>${info.effects.map(e=>html`<li key=${e}>${e}</li>`)}</ul>
           </section></section>
           <div class="proto-settings"><${RoomPacingControls} soloControl=${soloTime ? html`<${Button} size="sm" variant="secondary" icon=${soloTime.on ? 'check' : null} role="switch" data-testid="solo-unlimited" aria-checked=${soloTime.on} disabled=${!!queue || !!busy} onClick=${() => soloTime.onToggle(!soloTime.on)}>${t('不限时')}<//>` : null} soloTimeLabel=${soloTime?.text} mode=${roomMode} prepChoice=${prepChoice} onPrepChange=${onPrepChange} battleSpeed=${battleSpeed} onSpeedChange=${onSpeedChange} pauseMode=${pauseMode} onPauseModeChange=${onPauseModeChange} disabled=${!!queue || !!busy} />
+            ${hiddenCoreRule ? html`<${HiddenCoreRulePicker} value=${hiddenCoreRule} onChange=${onHiddenCoreRuleChange} difficulty=${difficulty} disabled=${!!queue || !!busy} />` : null}
             ${roomMode!=='match'?html`<p class="proto-plugin-note">${t('玩法：原版规则。创建后，房主可在模拟配置中选择插件。')}</p>`:null}
           </div>
           </div>
@@ -606,6 +608,7 @@ export function LobbyScreen() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [battleSpeed, setBattleSpeed] = useState(2);
   const [pauseMode, setPauseMode] = useState('veto');
+  const [hiddenCoreChoice, setHiddenCoreChoice] = useState('layers');
   const [panel, setPanel] = useState(null); // protocol | join | achievements | sweep; existing server actions only
   useLayoutEffect(() => {
     setResourceCheckBlocker('lobby-panel', !!panel);
@@ -658,6 +661,7 @@ export function LobbyScreen() {
   const versions = useStore((s) => s.versions);
   const maxSpectators = useStore((s) => s.maxSpectators);
   const version = useStore(lobbyVersion);
+  const hiddenCoreRule = allowsHiddenCoreRule(roomMode, version) ? hiddenCoreChoice : null;
   const preview = useStore((s) => s, Object.is, lobbyPreview);
   const previewCs = (!preview.version || preview.version === version) && preview.content?.vanilla === false ? preview.content.cs : null;
   const previewFailed = preview.status === 'failed' && (!preview.version || preview.version === version);
@@ -696,7 +700,7 @@ export function LobbyScreen() {
   const lobbyRoomPlugins = activeLobbyPlugins(versions ? version : DEFAULT_VERSION);
   const create = () => {
     if (roomMode === 'coop' && !validPrepChoice(prepChoice)) return;
-    return run('create', () => net.request('room.create', { mode: roomMode, difficulty: roomMode === 'solo' ? shownSolo : shownCoop, ...(versions ? { version } : {}), ...(roomMode === 'solo' && shownMode ? { modeId: shownMode } : {}), ...(testMode && asTest ? { test: true } : {}), ...(roomMode === 'solo' && soloFree && soloTimed ? { soloUnlimited: true } : {}), prepMultiplier: roomMode === 'coop' ? prepChoiceMultiplier(prepChoice) : null, battleSpeed, ...(roomMode === 'coop' ? { pauseMode } : {}), ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}) }).then(() => sendRememberedAiLast(roomMode, (type, fields) => net.request(type, fields))));
+    return run('create', () => net.request('room.create', { mode: roomMode, difficulty: roomMode === 'solo' ? shownSolo : shownCoop, ...(versions ? { version } : {}), ...(roomMode === 'solo' && shownMode ? { modeId: shownMode } : {}), ...(testMode && asTest ? { test: true } : {}), ...(roomMode === 'solo' && soloFree && soloTimed ? { soloUnlimited: true } : {}), prepMultiplier: roomMode === 'coop' ? prepChoiceMultiplier(prepChoice) : null, battleSpeed, ...(roomMode === 'coop' ? { pauseMode } : {}), ...(hiddenCoreRule ? { hiddenCoreRule } : {}), ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}) }).then(() => sendRememberedAiLast(roomMode, (type, fields) => net.request(type, fields))));
   };
   const matchmaking = () => run('match', () => net.request('match.join', { mode: 'coop', difficulty }));
   const cancelMatchmaking = () => run('cancel-match', () => net.request('match.leave', {}));
@@ -740,7 +744,7 @@ export function LobbyScreen() {
     : html`<${SweepLoadingPage} onClose=${() => setPanel(null)} />`;
   if (panel === 'protocol') return html`<${ProtocolPage} ladder=${roomMode === 'solo' ? ladder : null} modeId=${shownMode} onMode=${pickMode} card=${card} roomMode=${roomMode} difficulty=${roomMode === 'solo' ? shownSolo : shownCoop} onDifficulty=${pickDifficulty}
     online=${online} busy=${busy} onClose=${() => setPanel(null)} onStart=${roomMode === 'match' ? matchmaking : create}
-    difficulties=${roomMode === 'solo' ? solo : coop} loading=${versionLoading} soloTime=${roomMode === 'solo' && soloTimed ? { on: soloFree, onToggle: setSoloFreePref, text:t(soloTimeMsgid('brief',{timed:soloTimed,unlimited:soloFree})) } : null} queue=${matchQueue} onCancel=${cancelMatchmaking} prepChoice=${prepChoice} onPrepChange=${setPrepChoice} battleSpeed=${battleSpeed} onSpeedChange=${setBattleSpeed} pauseMode=${pauseMode} onPauseModeChange=${setPauseMode} />`;
+    difficulties=${roomMode === 'solo' ? solo : coop} loading=${versionLoading} soloTime=${roomMode === 'solo' && soloTimed ? { on: soloFree, onToggle: setSoloFreePref, text:t(soloTimeMsgid('brief',{timed:soloTimed,unlimited:soloFree})) } : null} queue=${matchQueue} onCancel=${cancelMatchmaking} prepChoice=${prepChoice} onPrepChange=${setPrepChoice} battleSpeed=${battleSpeed} onSpeedChange=${setBattleSpeed} pauseMode=${pauseMode} onPauseModeChange=${setPauseMode} hiddenCoreRule=${hiddenCoreRule} onHiddenCoreRuleChange=${setHiddenCoreChoice} />`;
   return html`<div ref=${lobbyRef} class="screen lobby-screen lobby-hub" data-hub-theme=${backdropTheme(bg)}>
     <${HubBackdrop} bg=${bg} />
     <${PageHeader} onBack=${backToTitle} backTitle=${t('返回标题')} title=${t('开始模拟')} micro="OPERATIONS HUB" />

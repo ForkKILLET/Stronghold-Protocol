@@ -2,15 +2,31 @@ import { LadderOptions } from './ladderOptions.js';
 import { PageHeader } from './pageHeader.js';
 import { html, Fragment, Button, MicroLabel, DifficultyIcon, DifficultyTag, Icon } from './components.js';
 import { PrepTimePicker } from './prepTime.js';
-import { BATTLE_SPEEDS, PAUSE_MODES } from '../../../shared/roomOptions.js';
+import { BATTLE_SPEEDS, HIDDEN_CORE_RULES, PAUSE_MODES } from '../../../shared/roomOptions.js';
 import { DIFFICULTIES, DIFFICULTY_NAMES, DIFFICULTY_COLORS } from '../../../shared/constants.js';
 import { prepTimeLabel } from './prepTime.js';
 import { t, N_ } from '../../../shared/i18n.js';
 
 const PAUSE_LABELS = { vote: N_('投票通过'), veto: N_('一票否决') };
+const HIDDEN_CORE_LABELS = { layers: N_('层数门槛'), peak: N_('临时层数门槛'), none: N_('无门槛') };
+const HIDDEN_CORE_HINTS = {
+  layers: N_('进入最终攻势时，全队已激活的盟约须合计超过 1200 层。'),
+  peak: N_('取每位玩家在最终攻势中已激活盟约的最高总层数（含临时层数），全队峰值之和须超过 1200 层。'),
+  none: N_('本局免除层数要求，仍须赢得最终攻势且队伍生命值大于 1。'),
+};
+
+export function HiddenCoreRulePicker({ value, onChange, difficulty, disabled }) {
+  return html`<section class="prep-setting" aria-label=${t('隐秘核心资格')}>
+    <div class="prep-setting__title"><${Icon} name="rook" /><span>${t('隐秘核心资格')}</span><${MicroLabel}>HIDDEN CORE<//></div>
+    <div class="prep-setting__choices">${HIDDEN_CORE_RULES.map(rule => html`<button type="button" key=${rule}
+      class=${rule === value ? 'is-active' : ''} aria-pressed=${rule === value}
+      disabled=${disabled} onClick=${() => onChange(rule)}>${t(HIDDEN_CORE_LABELS[rule])}</button>`)}</div>
+    <p class="prep-setting__hint">${difficulty === 'FUNNY' ? t('当前难度没有隐秘核心。') : t(HIDDEN_CORE_HINTS[value])}</p>
+  </section>`;
+}
 
 /** A dedicated page; draft values belong to LobbyScreen and survive going back. */
-export function RoomOptionsPage({mode, prepChoice, onPrepChange, onBack, disabled=false, children, battleSpeed=2, onSpeedChange=()=>{}, pauseMode='veto', onPauseModeChange=()=>{}, difficulty='NORMAL', onDifficultyChange=()=>{}, onSave=onBack, readOnly=false, tab='basic', onTabChange=null, pluginContent=null,difficulties=DIFFICULTIES,soloTimeLabel=null,ladder=null,modeId=null,onMode=()=>{}}) {
+export function RoomOptionsPage({mode, prepChoice, onPrepChange, onBack, disabled=false, children, battleSpeed=2, onSpeedChange=()=>{}, pauseMode='veto', onPauseModeChange=()=>{}, hiddenCoreRule=null, onHiddenCoreRuleChange=()=>{}, difficulty='NORMAL', onDifficultyChange=()=>{}, onSave=onBack, readOnly=false, tab='basic', onTabChange=null, pluginContent=null,difficulties=DIFFICULTIES,soloTimeLabel=null,ladder=null,modeId=null,onMode=()=>{}}) {
  return html`<div class="screen room-options-screen">
   <${PageHeader} onBack=${onBack} title=${t('模拟配置')} micro="ROOM CONFIGURATION" />
   ${onTabChange?html`<nav class="room-options__tabs" aria-label=${t('模拟配置')}>
@@ -23,6 +39,7 @@ export function RoomOptionsPage({mode, prepChoice, onPrepChange, onBack, disable
     ${ladder ? html`<${LadderOptions} ladder=${ladder} modeId=${modeId} onMode=${onMode} disabled=${disabled || readOnly} />` : html`<div class="prep-setting__choices prep-setting__choices--speed">${difficulties.map(d => html`<button type="button" key=${d} disabled=${disabled || readOnly} class=${d===difficulty?'is-active':''} aria-pressed=${d===difficulty} style=${`--d-color:${DIFFICULTY_COLORS[d]}`} onClick=${()=>onDifficultyChange(d)}><${DifficultyIcon} difficulty=${d} />${t(DIFFICULTY_NAMES[d])}</button>`)}</div>`}
    </section>
    <${RoomPacingControls} soloTimeLabel=${soloTimeLabel} mode=${mode} prepChoice=${prepChoice} onPrepChange=${onPrepChange} battleSpeed=${battleSpeed} onSpeedChange=${onSpeedChange} pauseMode=${pauseMode} onPauseModeChange=${onPauseModeChange} disabled=${disabled || readOnly} />
+   ${hiddenCoreRule ? html`<${HiddenCoreRulePicker} value=${hiddenCoreRule} onChange=${onHiddenCoreRuleChange} difficulty=${difficulty} disabled=${disabled || readOnly} />` : null}
    <//>`}
    ${children}
   </div><footer class="room-options__actions">
@@ -33,12 +50,13 @@ export function RoomOptionsPage({mode, prepChoice, onPrepChange, onBack, disable
 import { validPrepChoice as valid } from './prepTime.js';
 
 
-export function RoomConfigSummary({mode, difficulty, prepMultiplier=null, prepSeconds=null, battleSpeed=2, pauseMode='vote', onOpen, editable=true, disabled=false, contentLabel=null,soloTimeLabel=null,modeName=null}) {
+export function RoomConfigSummary({mode, difficulty, prepMultiplier=null, prepSeconds=null, battleSpeed=2, pauseMode='vote', hiddenCoreRule=null, onOpen, editable=true, disabled=false, contentLabel=null,soloTimeLabel=null,modeName=null}) {
  return html`<div class="room-config-summary setup-action-group">
   <div class="room-config-summary__values"><${DifficultyTag} difficulty=${difficulty} name=${modeName} size="sm" />
    <span>${t('休整期')} ${mode==='solo'?(soloTimeLabel||t('不限时')):prepSeconds!=null?t('每回合 {seconds} 秒',{seconds:prepSeconds}):prepTimeLabel(prepMultiplier)}</span>
    <span>${t('战斗倍速')} ${battleSpeed}×</span>
    ${mode==='coop'?html`<span>${t('暂停模式')} ${t(PAUSE_LABELS[pauseMode] || PAUSE_LABELS.vote)}</span>`:null}
+   ${hiddenCoreRule && hiddenCoreRule !== 'layers' && difficulty !== 'FUNNY' ? html`<span>${t('隐秘核心资格')} · ${t(HIDDEN_CORE_LABELS[hiddenCoreRule])}</span>` : null}
    ${contentLabel?html`<span>${contentLabel}</span>`:null}</div>
   <${Button} variant="secondary" size="lg" icon="edit" disabled=${disabled} onClick=${onOpen}>${editable?t('调整配置'):t('查看配置')}<//>
  </div>`;

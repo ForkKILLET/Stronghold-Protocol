@@ -55,6 +55,7 @@ export class BattlePlayers {
         .map(([id, n]) => [id, Math.min(1e4, Math.floor(n))]).filter(([, n]) => n > 0);
       if (entries.length) (this._temporaryLayers ||= new Map()).set(ps.playerId, new Map(entries));
     }
+    if (this.flags.trackActivatedLayerPeak) this._recordActivatedLayerPeak(ps);
     const late = [];
     for (const u of [...(p.units ?? []), ...(p.commandReserves ?? [])]) {
       try {

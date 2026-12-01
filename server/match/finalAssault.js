@@ -23,8 +23,8 @@
 //     the browser could never deal (user playtest #6 item 5).
 //   * IN_BATTLE layer gains follow config.finalAssault.layerGainsEnabled (bossLayerGainsEnabled): 盟约 false, 规程
 //     true for both the Final Assault and the Hidden Core. 联防 is a different switch and stays off. Gains the battle
-//     reports are kept in _finishFinal with the same 999 cap as SETTLE. Hidden-core eligibility stays the layer sum
-//     frozen at the end of the boss round's prep; it is not recomputed from layers gained during the fight.
+//     reports are kept in _finishFinal with the same 999 cap as SETTLE. The default Hidden Core rule reads the layer sum
+//     frozen at the end of Final Assault prep. Regulation co-op rooms may sum the players' effective peaks or waive the layer check.
 //   * BOSS_HIT tickers (BOSS_HIT_STEPS 20 / 50 / 80 %): a player's damage to the round's pool (SharedBossPool.byPlayer)
 //     over its size, each threshold once per boss round — the Hidden Core never counts the Final Assault's damage
 //     (player report after 0.1.0: "隐藏boss还没打就出了造成50%伤害播报").
@@ -135,13 +135,13 @@ export class SharedBossPool {
 /**
  * Hidden-core eligibility.
  * @param {import('./gamedata.js').GameData} gd
- * @param {{ layerSum: number, teamLp: number }} s
+ * @param {{ layerSum: number, teamLp: number, rule?: string }} s
  */
-export function hiddenEligible(gd, { layerSum, teamLp }) {
+export function hiddenEligible(gd, { layerSum, teamLp, rule = 'layers' }) {
   const hc = gd.hiddenCore;
   if (!gd.hiddenRound || !hc.difficulties.includes(gd.difficulty)) return false;
   const threshold = gd.isSolo ? hc.single : hc.multi;
-  return layerSum > threshold && teamLp > hc.minTeamLpExclusive;
+  return (rule === 'none' || layerSum > threshold) && teamLp > hc.minTeamLpExclusive;
 }
 
 /**
