@@ -254,7 +254,7 @@ export class MatchBoss {
   }
 
   /**
-   * The public top 3. Server-run fields are folded here so a tick that dealt damage shows up even when no
+   * The public operator ranking. Server-run fields are folded here so a tick that dealt damage shows up even when no
    * client report arrived. The cursor makes a second read add nothing.
    */
   _leaderTopView() {

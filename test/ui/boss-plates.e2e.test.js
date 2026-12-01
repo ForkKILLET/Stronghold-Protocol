@@ -23,9 +23,9 @@ describe('leader plates and endings (headless Chrome)', { skip: !ENABLED && 'set
   before(async () => {
     const { startServer } = await import('../../server/index.js');
     const puppeteer = (await import('puppeteer-core')).default;
-    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true });
+    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, clientBuild: false });
     base = `http://127.0.0.1:${srv.port}`;
-    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--force-device-scale-factor=1'] });
+    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio', '--force-device-scale-factor=1'] });
   });
 
   after(async () => {
@@ -148,19 +148,21 @@ describe('leader plates and endings (headless Chrome)', { skip: !ENABLED && 'set
     await context.close();
   });
 
-  test('leader ranking tool: three rows, transparent rest state, phone HUD clearance and reopening', async () => {
+  test('leader ranking tool: four rows, transparent rest state, phone HUD clearance and reopening', async () => {
     const { page, problems, context } = await open();
     await setPhase(page, 'FINAL_ASSAULT');
     await page.waitForSelector('[data-testid="final-plate"]', { timeout: 3000 });
     await page.waitForFunction(() => !document.querySelector('[data-testid="final-plate"]'), { timeout: 4000 });
     await mutate(page, `
-      s.pub.bossHp = { hp: 68, max: 100 };
-      const a = s.pub.players[0].playerId, b = s.pub.players[1].playerId;
+      s.pub.bossHp = { hp: 66, max: 100 };
+      const [a, b, c] = s.pub.players.map(p => p.playerId);
       s.pub.leaderTop = [
         { pid: a, uid: 1, chess: 'op_a', tier: 5, dmg: 22 },
         { pid: b, uid: 2, chess: 'op_b', tier: 4, dmg: 6 },
         { pid: a, uid: 3, chess: 'op_c', tier: 6, dmg: 4 },
+        { pid: c, uid: 4, chess: 'op_d', tier: 3, dmg: 2 },
       ];
+      s.pub.leaderPlayers = [{ pid: a, dmg: 26 }, { pid: b, dmg: 6 }, { pid: c, dmg: 2 }];
     `);
     await page.waitForSelector('.ldmg__row', { timeout: 3000 });
     const read = () => page.evaluate(() => {
@@ -177,6 +179,7 @@ describe('leader plates and endings (headless Chrome)', { skip: !ENABLED && 'set
       };
       const hit = (a, b) => !!(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
       const panel = box('.ldmg');
+      const viewport = document.querySelector('.ldmg__viewport');
       const overlaps = {};
       for (const sel of ['.team', '.gm__effects', '.dpbox', '.ticker', '.gm__corner', '.chud__bottom', '.gm__ui-slot']) {
         overlaps[sel] = hit(panel, box(sel));
@@ -185,23 +188,27 @@ describe('leader plates and endings (headless Chrome)', { skip: !ENABLED && 'set
         rows: document.querySelectorAll('.ldmg__row').length,
         background: getComputedStyle(document.querySelector('.ldmg')).backgroundColor,
         shares: [...document.querySelectorAll('.ldmg__share')].map((el) => el.textContent),
-        overlaps,
+        allVisible: viewport.scrollHeight <= viewport.clientHeight + 1,
+        overlaps, panel, slot: box('.gm__ui-slot'),
         boss: document.querySelector('.gm')?.classList.contains('is-boss'),
         clicks: getComputedStyle(document.querySelector('.ldmg')).pointerEvents,
       };
     });
     for (const [w, h] of [[844, 390], [667, 375]]) {
       await page.setViewport({ width: w, height: h });
-      await sleep(50);
+      await page.waitForFunction(() => [...document.querySelectorAll('.ldmg__row')].every(row => row.getAnimations().length === 0));
       const s = await read();
       assert.equal(s.boss, true, `${w}×${h}`);
-      assert.equal(s.rows, 3, `${w}×${h}`);
+      assert.equal(s.rows, 4, `${w}×${h}`);
+      assert.equal(s.allVisible, true, `${w}×${h} all four rows fit: ${JSON.stringify(s)}`);
       assert.equal(s.clicks, 'auto', `${w}×${h}`);
       assert.equal(s.background, 'rgba(0, 0, 0, 0)');
-      assert.deepEqual(s.shares, ['22%', '6%', '4%']);
-      for (const [sel, over] of Object.entries(s.overlaps)) assert.equal(over, false, `${w}×${h} overlaps ${sel}`);
+      assert.deepEqual(s.shares, ['22%', '6%', '4%', '2%']);
+      for (const [sel, over] of Object.entries(s.overlaps)) assert.equal(over, false, `${w}×${h} overlaps ${sel}: ${JSON.stringify(s)}`);
     }
     await page.hover('.ldmg');
+    await page.click('.ldmg__modes button:nth-child(2)');
+    assert.deepEqual((await read()).shares, ['26%', '6%', '2%', '0%']);
     await page.click('.ldmg__close');
     await page.waitForFunction(() => !document.querySelector('.ldmg'));
     await mutate(page, 's.pub.bossHp.hp = 67;');

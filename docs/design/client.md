@@ -1360,12 +1360,10 @@ or mode changes reopening it. Pinning and mode selection are local. Spectators g
 participant-only tools. The chart may coexist with the detailed combat meter or card counter.
 
 Its transparent resting state shows portraits, player names, bars and percentages; hover, keyboard focus or touch
-reveals the frame, mode controls, auto-open checkbox and close button. Operator mode retains the server's top three
-individual units. Player mode uses the current shared pool's complete `byPlayer` credit via `m.public.leaderPlayers`,
-not the truncated operator list or lifetime result statistics. A player's best attributed operator supplies the portrait;
-without attribution the player avatar is used. Old servers / replay frames without player totals show unavailable data,
-never an invented sum. This adds a bounded public presentation field; battle credit, LP, simulation and checkpoint
-formats stay unchanged. Existing public-frame recording captures the new field normally.
+reveals the frame, mode controls, auto-open checkbox and close button. In battle and at settlement, operator mode
+displays up to four units, and player mode uses the shared pool's complete player tally. Each participant is listed,
+including those at 0%. A player's best attributed operator supplies the portrait. Otherwise the chart uses their
+player avatar. Old frames without a player tally show unavailable data in player mode.
 
 Percentages retain the existing damage / Boss max-HP rounding (positive hits show at least 1%, ASSUMED display rule).
 Bars are normalized to the chart leader; the explanation is available on hover. Stable player or owner+unit keys keep

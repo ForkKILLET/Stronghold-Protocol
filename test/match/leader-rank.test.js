@@ -1,4 +1,4 @@
-// The leader ranking: per-operator damage from the reports the fields already send, clamped like the pool, top 3 on
+// The leader ranking: per-operator damage from the reports the fields already send, clamped like the pool, top 4 on
 // m.public during the fight — every version (§37.149; 规程 only from §37.124).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +44,7 @@ function report(m, f, rows) {
   assert.deepEqual(res, { ok: true });
 }
 
-test('two pair fields: top 3 from the reports, the same player twice, a second read does not double', () => {
+test('two pair fields: top 4 from the reports, the same player twice, a second read does not double', () => {
   const h = regulation();
   const m = openBoss(h, false);
   try {
@@ -66,14 +66,14 @@ test('two pair fields: top 3 from the reports, the same player twice, a second r
     report(m, b1, [row(a, 1, 5000, 'op_a', 5), row(a, 2, 1000, 'op_b', 4), row(b, 3, 800, 'op_c', 3)]);
     report(m, b2, [row(c, 4, 9000, 'op_d', 6), row(d, 5, 100, 'op_e', 2)]);
     const playerRows = m.publicView().leaderPlayers;
-    assert.equal(playerRows.length, 4, 'all four players, including the fourth-place operator');
+    assert.equal(playerRows.length, 4, 'all four players, including the owner of the fifth-place operator');
     for (const r of playerRows) assert.equal(r.dmg, Math.max(1, Math.round(m.bossPool.byPlayer.get(r.pid))));
     assert.equal(playerRows.find(r => r.pid === a).chess, 'op_a');
     const totals = playerRows.map(r => r.dmg);
     assert.deepEqual(totals, [...totals].sort((a, b) => b - a));
     const top = m.publicView().leaderTop;
-    assert.deepEqual(top.map((r) => [r.pid, r.uid, r.dmg]), [[c, 4, 9000], [a, 1, 5000], [a, 2, 1000]]);
-    assert.equal(top.filter((r) => r.pid === a).length, 2, 'one player can hold two of the three rows');
+    assert.deepEqual(top.map((r) => [r.pid, r.uid, r.dmg]), [[c, 4, 9000], [a, 1, 5000], [a, 2, 1000], [b, 3, 800]]);
+    assert.equal(top.filter((r) => r.pid === a).length, 2, 'one player can hold two of the four rows');
     assert.equal(top[0].chess, 'op_d');
     assert.equal(top[0].tier, 6);
     assert.deepEqual(m.publicView().leaderTop, top, 'reading the view again adds nothing');
@@ -144,7 +144,7 @@ test('a short clock clamps a huge report, a duplicate uid keeps the max, and a s
   } finally { m.dispose(); }
 });
 
-test('盟约 ranks too (every version, §37.149): the pool keeps the operator map, m.public its top 3', () => {
+test('盟约 ranks too (every version, §37.149): the pool keeps the operator map, m.public its highest rows', () => {
   const h = makeMatch({ humans: 4, difficulty: 'HARD', clientCombat: true, fake: true, instant: false, clients: false }).start();
   h.toPrep(1);
   const m = h.m;
@@ -196,7 +196,7 @@ test('a server-run field folds leaderHits once; a new battle adds only its own h
   } finally { m.dispose(); }
 });
 
-test('top 3 orders by float damage, then seat, then uid', () => {
+test('top 4 orders by float damage, then seat, then uid', () => {
   const pool = { ops: new Map() };
   const add = (pid, uid, dmg) => {
     pool.ops.set(`${pid}\0${uid}`, { pid, uid, chess: 'op_a', tier: 4, dmg, client: new Map(), server: dmg });
@@ -205,9 +205,10 @@ test('top 3 orders by float damage, then seat, then uid', () => {
   add('p2', 1, 10);
   add('p1', 1, 10);
   add('p3', 9, 10);
+  add('p3', 8, 9.9);
   const seats = { p1: 0, p2: 1, p3: 5 };
   const top = leaderTopRows(pool, (pid) => (Number.isInteger(seats[pid]) ? seats[pid] : 1e9));
-  assert.deepEqual(top.map((r) => [r.pid, r.uid]), [['p1', 1], ['p1', 2], ['p2', 1]]);
+  assert.deepEqual(top.map((r) => [r.pid, r.uid]), [['p1', 1], ['p1', 2], ['p2', 1], ['p3', 9]]);
   pool.ops.clear();
   add('a', 1, 10.6);
   add('b', 2, 10.4);
@@ -261,7 +262,7 @@ test('b.progress ops is optional and strict', () => {
   ]) assert.notEqual(validateC2S({ ...base, ops: bad }), null, JSON.stringify(bad).slice(0, 80));
 });
 
-test('player view includes unattributed damage and picks a stable portrait without summing the top three', () => {
+test('player view includes unattributed damage and picks a stable portrait from the full tally', () => {
   const pool = { byPlayer: new Map([['a', 90.4], ['b', 90.4], ['c', 10], ['zero', 0]]), ops: new Map([
     [1, { pid: 'a', uid: 5, dmg: 40, chess: 'later', tier: 4 }],
     [2, { pid: 'a', uid: 2, dmg: 40, chess: 'earlier', tier: 5 }],

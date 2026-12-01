@@ -4,6 +4,7 @@ import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { html, Icon } from './components.js';
 import { PlayerAvatar, UnitThumb } from './gameComponents.js';
 import { t } from '../../../shared/i18n.js';
+import { LEADER_RANK_SIZE } from '../../../shared/leaderOps.js';
 import { loadPref, savePref } from '../store.js';
 
 /** Percent of the original shared Boss HP, not a share of damage dealt so far. */
@@ -29,12 +30,22 @@ export function useLeaderRankTool(pub) {
   };
 }
 
-/** Stable identities keep existing DOM rows alive while their ranks move. Do not manufacture
- * player totals from legacy top-three frames: older servers/replays have no complete total. */
-export function leaderChartRows(rows, playerRows, mode) {
-  return (mode === 'players' ? playerRows : rows)?.filter(r => r && typeof r.pid === 'string' && Number.isFinite(r.dmg) && r.dmg > 0)
-    .map(r => ({ ...r, key: mode === 'players' ? `player:${r.pid}` : `unit:${r.pid}:${r.uid}` }))
-    .sort((a, b) => b.dmg - a.dmg) || [];
+/** With a complete player tally, an unlisted participant has zero damage. Older frames may lack the tally. */
+export function leaderChartRows(rows, playerRows, mode, players = []) {
+  const byPlayer = mode === 'players';
+  const source = byPlayer ? playerRows : rows;
+  if (!Array.isArray(source)) return [];
+  const list = source.filter(r => r && typeof r.pid === 'string' && Number.isFinite(r.dmg) && (byPlayer ? r.dmg >= 0 : r.dmg > 0));
+  if (byPlayer) {
+    const listed = new Set(list.map(r => r.pid));
+    for (const { playerId } of players) {
+      if (!playerId || listed.has(playerId)) continue;
+      list.push({ pid: playerId, dmg: 0 });
+      listed.add(playerId);
+    }
+  }
+  return list.sort((a, b) => b.dmg - a.dmg).slice(0, LEADER_RANK_SIZE)
+    .map(r => ({ ...r, key: byPlayer ? `player:${r.pid}` : `unit:${r.pid}:${r.uid}` }));
 }
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
@@ -116,7 +127,7 @@ export function useLeaderRankSpot(active) {
 /** A quiet chart in the existing HUD slot. Controls reveal on hover, keyboard focus or touch. */
 export function LeaderRank({ rows, playerRows, players, maxHp, mode = 'operators', onMode, auto = true, onAuto,
   onClose, boss = true, spot = null, historical = false, header = null, panelRef = null, closeRef = null }) {
-  const list = boss ? leaderChartRows(rows, playerRows, mode) : [];
+  const list = boss ? leaderChartRows(rows, playerRows, mode, players || []) : [];
   const names = new Map((players || []).map(p => [p.playerId, p]));
   const maximum = Math.max(1, ...list.map(r => r.dmg));
   return html`<aside ref=${panelRef} id="leader-rank-panel" class=${`ldmg${spot ? ' is-moved' : ''}${historical ? ' ldmg--result' : ''}`} aria-label=${t('领袖伤害排行')}

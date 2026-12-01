@@ -5,7 +5,7 @@
 // [ASSUMED] ties keep both operators: damage desc, then seat, then uid. Mis-attribution inside one player's credited
 // total is the limit of the check — the boss path does not re-simulate who dealt it.
 
-import { leaderOpsRows } from '../../shared/leaderOps.js';
+import { LEADER_RANK_SIZE, leaderOpsRows } from '../../shared/leaderOps.js';
 
 const DUST = 1e-6;
 
@@ -149,7 +149,7 @@ export function foldServerLeaderHits(pool, f) {
 }
 
 /**
- * Top 3 of the current pool. Order uses the float damage, then seat, then uid. The published `dmg` is rounded
+ * Top operators of the current pool. Order uses the float damage, then seat, then uid. The published `dmg` is rounded
  * and at least 1, so a hit smaller than half a point is not a 0% row. [ASSUMED] display rounding.
  * @param {{ ops: Map<string, any>|null|undefined }} pool
  * @param {(pid: string) => number} seatOf
@@ -165,8 +165,7 @@ export function leaderTopRows(pool, seatOf) {
     if (sa !== sb) return sa - sb;
     return a.uid - b.uid;
   });
-  const top = rows.length > 3 ? rows.slice(0, 3) : rows;
-  return top.map((r) => ({
+  return rows.slice(0, LEADER_RANK_SIZE).map((r) => ({
     pid: r.pid,
     uid: r.uid,
     chess: r.chess,
@@ -175,7 +174,7 @@ export function leaderTopRows(pool, seatOf) {
   }));
 }
 
-/** Player totals come from the credited pool, never the truncated operator top three.
+/** Player totals come from the credited pool.
  * The best attributed operator supplies the portrait only; missing attribution keeps the total.
  * @param {any} pool
  * @param {(pid: string) => number} seatOf

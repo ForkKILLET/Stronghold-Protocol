@@ -1,7 +1,8 @@
 // Per-operator leader-pool rows carried on b.progress `ops` (DESIGN §14). The sim stays free of this module.
 
-/** At most this many rows on one field's report. A field's global top 3 cannot fall past the cut. */
+/** At most this many rows on one field's report. */
 export const LEADER_OPS_MAX = 48;
+export const LEADER_RANK_SIZE = 4;
 
 const ID_RE = /^[A-Za-z0-9_\-.:]+$/;
 const UID_MAX = 2 ** 31;
@@ -58,9 +59,9 @@ export function leaderHistoryRows(value) {
       .filter(p => p && okId(p.playerId)).map(p => ({ playerId: p.playerId,
         name: typeof p.name === 'string' ? p.name.slice(0, 64) : p.playerId,
         ...(okId(p.avatarId) ? { avatarId: p.avatarId } : {}) }));
-    const rows = (leaderOpsRows(Array.isArray(r.rows) ? r.rows.slice(0, 3) : null) || []);
+    const rows = leaderOpsRows(Array.isArray(r.rows) ? r.rows.slice(0, LEADER_RANK_SIZE) : null) || [];
     const entry = { kind, bossId: okId(r.bossId) ? r.bossId : null, maxHp: r.maxHp, rows, players };
-    const playerRows = Array.isArray(r.playerRows) ? r.playerRows.slice(0, 4)
+    const playerRows = Array.isArray(r.playerRows) ? r.playerRows.slice(0, LEADER_RANK_SIZE)
       .filter(p => p && okId(p.pid) && Number.isFinite(p.dmg) && p.dmg >= 0)
       .map(p => ({ pid: p.pid, dmg: p.dmg, ...(leaderOpsRows([p])?.[0] || {}) })) : null;
     out.push({ ...entry, ...(playerRows ? { playerRows } : {}) });

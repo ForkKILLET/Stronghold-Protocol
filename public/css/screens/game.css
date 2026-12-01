@@ -1191,6 +1191,9 @@
 .ldmg__empty { margin: .1rem 0; font-size: max(10px, calc(.13 * var(--t))); color: var(--text-md); text-shadow: 0 1px 3px #000; }
 .ldmg__hint { display: none; }
 .ldmg:hover .ldmg__hint, .ldmg:focus-within .ldmg__hint { display: block; position: absolute; right: -1px; top: 100%; width: calc(100% + 2px); padding: .06rem .09rem; font-size: max(9px, calc(.1 * var(--t))); color: var(--text-md); background: rgba(8, 15, 13, .94); border: 1px solid var(--line-2); }
+@media (max-height: 450px) {
+  .gm .ldmg { --ldmg-step: max(24px, .48rem); }
+}
 @media (prefers-reduced-motion: reduce) {
   .ldmg, .ldmg__row, .ldmg__bar { transition: none; }
 }

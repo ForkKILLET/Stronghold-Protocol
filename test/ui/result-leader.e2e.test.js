@@ -19,8 +19,8 @@ function resultFixture(){
   const report=(hidden)=>{
    h.sched.advance(4000);
    for(const[i,f]of m.fields.entries()){
-    const fractions=hidden?[.4-i*.1,.12-i*.02]:[.23-i*.1,.14-i*.05],by={},rows=[];
-    f.players.forEach((pid,j)=>{const dmg=Math.round(m.bossPool.maxHp*fractions[j]);by[pid]=dmg;
+    const fractions=hidden?[.4-i*.1,i===0?.12:0]:[.23-i*.1,.14-i*.05],by={},rows=[];
+    f.players.forEach((pid,j)=>{const dmg=Math.round(m.bossPool.maxHp*fractions[j]);if(dmg===0)return;by[pid]=dmg;
      rows.push({pid,uid:1+i*2+j,chess:ops[i*2+j].chessId,tier:ops[i*2+j].tier,dmg});});
     assert.deepEqual(m.handle(f.authority,{t:'b.progress',battleId:f.battleId,gt:4,killed:0,total:0,
      bossDmg:Object.values(by).reduce((a,b)=>a+b,0),by,ops:rows}),{ok:true});
@@ -46,7 +46,7 @@ for(const[engine,executablePath]of[
  try{
   browser=await puppeteer.launch({browser:engine,executablePath,headless:true,
    args:engine==='chrome'?['--no-sandbox','--mute-audio','--no-proxy-server']:['-remote-allow-system-access'],
-   ...(engine==='firefox'?{extraPrefsFirefox:{'dom.ipc.processCount':2,'dom.ipc.processCount.webIsolated':1,'dom.ipc.processPrelaunch.enabled':false,'fission.autostart':false}}:{})});
+   ...(engine==='firefox'?{extraPrefsFirefox:{'media.volume_scale':'0.0','dom.ipc.processCount':2,'dom.ipc.processCount.webIsolated':1,'dom.ipc.processPrelaunch.enabled':false,'fission.autostart':false}}:{})});
   const page=await browser.newPage();page.setDefaultTimeout(20000);
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)http.push([r.status(),new URL(r.url()).pathname]);});
   await page.setViewport({width:1440,height:900});
@@ -67,6 +67,8 @@ for(const[engine,executablePath]of[
    assert.ok(box.left>=0&&box.right<=box.width+1&&box.top>=0&&box.bottom<=box.height+1,JSON.stringify(box));assert.ok(box.overflow<=1,JSON.stringify(box));assert.ok(box.viewportHeight>=box.rowHeight,JSON.stringify(box));
    observations.push({label,...box});await page.screenshot({path:path.join(out,`${engine}-${label}.png`)});
   };
+  const shares=()=>page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent));
+  const fourVisible=()=>page.$eval('.ldmg__viewport',v=>v.scrollHeight<=v.clientHeight+1);
   const checkBadges=async()=>{
    const insets=await page.$eval('.ldmg__viewport',viewport=>{
     const clip=viewport.getBoundingClientRect();
@@ -80,12 +82,18 @@ for(const[engine,executablePath]of[
   };
   await page.click('.result__leader-toggle');await page.waitForSelector('.ldmg--result');
   assert.equal(await page.$('.ldmg__auto'),null);
-  assert.deepEqual(await page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent)),['23%','14%','13%']);
+  assert.deepEqual(await shares(),['23%','14%','13%','9%']);
   await geometry('boss-1440');
+  assert.ok(await fourVisible(), 'all four operators fit on desktop');
   await checkBadges();
   await page.click('.ldmg__rounds button:nth-child(2)');await page.click('.ldmg__modes button:nth-child(2)');
-  assert.deepEqual(await page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent)),['40%','30%','12%','10%']);
+  assert.deepEqual(await shares(),['40%','30%','12%','0%']);
+  await geometry('hidden-players-1440');
+  assert.ok(await fourVisible(), 'all four players fit on desktop');
   for(const[width,height]of[[844,390],[390,844],[640,360]]){await page.setViewport({width,height});await geometry(`hidden-players-${width}`);}
+  await page.$eval('.ldmg__viewport',v=>{v.scrollTop=v.scrollHeight;});
+  assert.ok(await page.$eval('.ldmg__row:last-child',row=>row.getBoundingClientRect().bottom<=row.closest('.ldmg__viewport').getBoundingClientRect().bottom+1),
+   'the last player can be scrolled into view on a short screen');
   await page.keyboard.press('Escape');await page.waitForSelector('.ldmg',{hidden:true});
   assert.equal(await page.evaluate(()=>document.activeElement?.matches('.result__leader-toggle')),true);
   await page.setViewport({width:1440,height:900});await settle();
@@ -98,6 +106,7 @@ for(const[engine,executablePath]of[
   await page.waitForSelector('.lobby-hub');await page.click('.lobby-hub .stats-entry');await page.waitForSelector('.st-tab[data-tab="history"]');await page.click('.st-tab[data-tab="history"]');
   await page.waitForSelector('.st-table--history tr.is-clickable');await page.click('.st-table--history tr.is-clickable');
   await page.waitForSelector('.st--replay .result__leader-toggle');await page.click('.st--replay .result__leader-toggle');await geometry('history-640');
+  assert.deepEqual(await shares(),['23%','14%','13%','9%']);
   await checkBadges();
   await page.click('.ldmg__rounds button:nth-child(2)');assert.equal(await page.$eval('.ldmg__rounds button:nth-child(2)',e=>e.getAttribute('aria-pressed')),'true');
   await page.evaluate(async()=>{await(await import('/js/ui/lang.js')).switchLang('en');document.documentElement.dataset.text='xl';});

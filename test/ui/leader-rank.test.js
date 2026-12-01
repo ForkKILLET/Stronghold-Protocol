@@ -23,8 +23,10 @@ const ROWS = [
   { pid: 'p1', uid: 1, chess: 'op_a', tier: 5, dmg: 22 },
   { pid: 'p2', uid: 2, chess: 'op_b', tier: 4, dmg: 6 },
   { pid: 'p1', uid: 3, chess: 'op_c', tier: 6, dmg: 4 },
+  { pid: 'p3', uid: 4, chess: 'op_d', tier: 3, dmg: 2 },
 ];
-const PLAYERS = [{ playerId: 'p1', name: '博士甲' }, { playerId: 'p2', name: 'DoctorB' }];
+const PLAYERS = [{ playerId: 'p1', name: '博士甲' }, { playerId: 'p2', name: 'DoctorB' },
+  { playerId: 'p3', name: '博士丙' }, { playerId: 'p4', name: '博士丁' }];
 
 test('the share is the operator\'s damage over the pool max, at least 1% for a real hit', () => {
   assert.equal(leaderSharePct(22, 100), 22);
@@ -44,7 +46,7 @@ test('operator rows keep identity across rank changes and use player labels with
   const shown = LeaderRank({ rows: ROWS, players: PLAYERS, maxHp: 100, onClose: () => { closed = true; }, onMode: value => { mode = value; } });
   const nodes = [...walk(shown)];
   assert.ok(textOf(shown).includes('22%'));
-  assert.deepEqual(nodes.filter(v => v.type?.name === 'UnitThumb').map(v => v.props.id), ['op_a', 'op_b', 'op_c']);
+  assert.deepEqual(nodes.filter(v => v.type?.name === 'UnitThumb').map(v => v.props.id), ['op_a', 'op_b', 'op_c', 'op_d']);
   const rows = nodes.filter(v => v.type === 'li');
   assert.equal(rows[1].props.style.transform, 'translateY(calc(1 * var(--ldmg-step)))');
   assert.equal(nodes.filter(v => v.props?.class === 'ldmg__bar')[1].props.style.width, `${6 / 22 * 100}%`);
@@ -57,10 +59,13 @@ test('operator rows keep identity across rank changes and use player labels with
 test('player totals use the separate complete server tally; missing old replay totals are never guessed', () => {
   const playerRows = [{ pid: 'p2', dmg: 60 }, { pid: 'p1', dmg: 32, chess: 'op_a', tier: 5 }];
   assert.equal(leaderChartRows(ROWS, playerRows, 'players')[0].key, 'player:p2');
-  assert.deepEqual(leaderChartRows(ROWS, undefined, 'players'), []);
+  assert.deepEqual(leaderChartRows(ROWS, undefined, 'players', PLAYERS), []);
+  assert.deepEqual(leaderChartRows(ROWS, [], 'players', PLAYERS.slice(0, 1)).map(r => [r.pid, r.dmg]), [['p1', 0]]);
   const shown = LeaderRank({ rows: ROWS, playerRows, players: PLAYERS, mode: 'players', maxHp: 100 });
-  assert.ok(textOf(shown).includes('60%'));
-  assert.equal([...walk(shown)].filter(v => v.type?.name === 'PlayerAvatar').length, 1, 'unattributed total retains a player portrait');
+  const nodes = [...walk(shown)];
+  assert.deepEqual(nodes.filter(v => v.props?.class === 'ldmg__name').map(textOf), ['DoctorB', '博士甲', '博士丙', '博士丁']);
+  assert.deepEqual(nodes.filter(v => v.props?.class === 'ldmg__share').map(textOf), ['60%', '32%', '0%', '0%']);
+  assert.equal(nodes.filter(v => v.type?.name === 'PlayerAvatar').length, 3, 'rows without operator attribution show player avatars');
   assert.ok(textOf(LeaderRank({ rows: ROWS, players: PLAYERS, mode: 'players', maxHp: 100 })).includes('当前记录未提供玩家总伤害'));
   assert.ok(textOf(LeaderRank({ rows: ROWS, players: PLAYERS, boss: false, maxHp: 100 })).includes('领袖回合开始后显示'));
 });
@@ -107,6 +112,7 @@ test('archived charts keep both fight denominators and optional player totals, w
     {kind:'boss',bossId:'fake',maxHp:999,rows:[]},
   ]);
   assert.deepEqual(history.map(r=>r.kind),['boss','hidden']);
+  assert.deepEqual(history[0].rows, ROWS);
   assert.equal(history[0].playerRows,undefined);
   assert.equal(leaderSharePct(history[0].rows[0].dmg,history[0].maxHp),22);
   assert.equal(leaderSharePct(history[1].playerRows[0].dmg,history[1].maxHp),30);
