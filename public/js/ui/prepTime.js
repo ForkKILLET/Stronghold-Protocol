@@ -2,6 +2,9 @@
 import { html, Icon, MicroLabel } from './components.js';
 import { PREP_MIN_MULTIPLIER, PREP_MAX_MULTIPLIER, isPrepMultiplier } from '../../../shared/prepTime.js';
 import { t } from '../../../shared/i18n.js';
+export function prepMultiplierChoice(multiplier) {
+  return multiplier == null || multiplier === 0 ? multiplier ?? null : String(multiplier);
+}
 export function prepChoiceMultiplier(value) {
   return typeof value === 'string' ? (value.trim() ? Number(value) : NaN) : value;
 }

@@ -4,7 +4,7 @@ import {useData as useAvatarData} from '../data.js';
 import { CommunicationDock, CommunicationBubble } from '../ui/communication.js';
 import { PreparationReady } from '../ui/preparationReady.js';
 import { RoomOptionsPage, RoomConfigSummary } from '../ui/roomOptions.js';
-import { prepChoiceMultiplier } from '../ui/prepTime.js';
+import { prepChoiceMultiplier, prepMultiplierChoice } from '../ui/prepTime.js';
 // Room screen (同盟等待室): 4 seat cards (avatar frame, name, ready state, AI badge, host crown),
 // host controls (difficulty picker, add/remove AI in co-op, optional teammate matchmaking), invite code with copy
 // code / copy link, ready toggle and leave.
@@ -61,6 +61,7 @@ import { DEFAULT_VERSION, ladderModes, lobbyVersion, needsContent, offeredDiffic
 import { hasScriptConsent, rememberScriptConsent, pageVersion } from '../content.js';
 import { net } from '../net.js';
 import { store, useStore, shallowEqual, emptyMatch, isSpectating, savePref } from '../store.js';
+import { rememberRoomConfig } from '../roomConfigPrefs.js';
 import { AI_LAST_PREF, difficultyInfo, modeInfo, ProtocolSelect } from './lobby.js';
 import { data, useData, getConfig } from '../data.js';
 import { cardOperators, seatPortrait } from '../ui/seatArt.js';
@@ -599,7 +600,10 @@ export function RoomScreen() {
   });
   const cancelConsole = () => setConsoleOpen(false);
   const setDifficulty = (difficulty) => run('diff', () => net.request('room.setDifficulty', { difficulty }));
-  const setAiTakeover = (on) => run('aihandover', () => net.request('room.setAiTakeover', { on }));
+  const setAiTakeover = async (on) => {
+    const sent = await run('aihandover', () => net.request('room.setAiTakeover', { on }));
+    if (sent) rememberRoomConfig('coop', { aiTakeoverEnabled: on });
+  };
   const setAiLast = async (on) => {
     const sent = await run('ailast', () => net.request('room.setAiPicksLast', { on }));
     if (sent) savePref(AI_LAST_PREF, on === true);
@@ -696,15 +700,22 @@ export function RoomScreen() {
     note=${[bannerText, versionEditable ? versionWhy || (facts.humans.length > 1 ? t('其他博士同意后才会切换；切换后需要重新准备。') : null) : t('由创建者发起')].filter(Boolean).join(' ')}
     onPick=${proposeVersion} onClose=${() => setVersionOpen(false)} />` : null;
 
-  const currentDraft=(tab='basic')=>({difficulty:room.difficulty,modeId:room.modeId,prepChoice:room.prepMultiplier==null?null:room.prepMultiplier===0?0:String(room.prepMultiplier),battleSpeed:room.battleSpeed??2,pauseMode:room.pauseMode??'vote',hiddenCoreRule:room.hiddenCoreRule??null,tab});
+  const currentDraft=(tab='basic')=>({difficulty:room.difficulty,modeId:room.modeId,prepChoice:prepMultiplierChoice(room.prepMultiplier),battleSpeed:room.battleSpeed??2,pauseMode:room.pauseMode??'vote',hiddenCoreRule:room.hiddenCoreRule??null,tab});
   if (configDraft) {
     const readOnly = !facts.isHost || !!room.matching;
     const change = (key, value) => setConfigDraft(d => ({...d, [key]:value}));
-    const saveOptions = () => net.request('room.setOptions', {
-      difficulty: configDraft.difficulty, ...(configDraft.modeId ? { modeId: configDraft.modeId } : {}),
-      prepMultiplier: prepChoiceMultiplier(configDraft.prepChoice), battleSpeed: configDraft.battleSpeed, pauseMode: configDraft.pauseMode,
-      ...(configDraft.hiddenCoreRule ? { hiddenCoreRule: configDraft.hiddenCoreRule } : {}),
-    });
+    const saveOptions = async () => {
+      const options = {
+        prepMultiplier: prepChoiceMultiplier(configDraft.prepChoice), battleSpeed: configDraft.battleSpeed, pauseMode: configDraft.pauseMode,
+        ...(configDraft.hiddenCoreRule ? { hiddenCoreRule: configDraft.hiddenCoreRule } : {}),
+      };
+      await net.request('room.setOptions', {
+        difficulty: configDraft.difficulty, ...(configDraft.modeId ? { modeId: configDraft.modeId } : {}), ...options,
+      });
+      rememberRoomConfig(room.mode, options);
+      if (configDraft.difficulty !== room.difficulty) savePref('lobby.difficulty', configDraft.difficulty);
+      if (configDraft.modeId && configDraft.modeId !== room.modeId) savePref('lobby.ladderMode', configDraft.modeId);
+    };
     const switchTab=tab=>{
       if(tab===(configDraft.tab||'basic'))return;
       if(tab==='plugins'&&!readOnly)return run('config',async()=>{await saveOptions();setConfigDraft(d=>({...d,tab}));});
@@ -712,7 +723,7 @@ export function RoomScreen() {
     };
     return html`<${RoomOptionsPage} ladder=${ladderModes(getConfig(),room.mode)} modeId=${readOnly?room.modeId:configDraft.modeId} onMode=${id=>{const m=getConfig()?.modes?.[id];change('modeId',id);change('difficulty',DIFFICULTIES.includes(m?.difficulty)?m.difficulty:'FUNNY');}} soloTimeLabel=${t(soloBrief)} difficulties=${offeredDifficulties(getConfig(),room.mode)} tab=${configDraft.tab||'basic'} onTabChange=${switchTab}
       pluginContent=${PluginView?html`<${PluginView} open=${true} room=${room} myId=${me.playerId} embedded=${true} />`:html`<p>${t('正在读取插件列表…')}</p>`} mode=${room.mode} difficulty=${readOnly?room.difficulty:configDraft.difficulty} onDifficultyChange=${v=>change('difficulty',v)}
-      prepChoice=${readOnly?(room.prepMultiplier==null?null:room.prepMultiplier===0?0:String(room.prepMultiplier)):configDraft.prepChoice} onPrepChange=${v=>change('prepChoice',v)}
+      prepChoice=${readOnly?prepMultiplierChoice(room.prepMultiplier):configDraft.prepChoice} onPrepChange=${v=>change('prepChoice',v)}
       battleSpeed=${readOnly?room.battleSpeed:configDraft.battleSpeed} onSpeedChange=${v=>change('battleSpeed',v)} pauseMode=${readOnly?room.pauseMode:configDraft.pauseMode} onPauseModeChange=${v=>change('pauseMode',v)} readOnly=${readOnly} disabled=${!!busy || !online}
       hiddenCoreRule=${readOnly ? room.hiddenCoreRule : configDraft.hiddenCoreRule} onHiddenCoreRuleChange=${v => change('hiddenCoreRule', v)}
       onBack=${()=>setConfigDraft(null)} onSave=${()=>run('config',async()=>{await saveOptions();setConfigDraft(null);})}>

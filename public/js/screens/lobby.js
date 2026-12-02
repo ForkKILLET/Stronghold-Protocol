@@ -1,7 +1,8 @@
 import { allowsHiddenCoreRule } from '../../../shared/roomOptions.js';
 import { LadderOptions } from '../ui/ladderOptions.js';
 import { PageHeader, PageHeading } from '../ui/pageHeader.js';
-import { prepChoiceMultiplier, validPrepChoice } from '../ui/prepTime.js';
+import { prepChoiceMultiplier, prepMultiplierChoice, validPrepChoice } from '../ui/prepTime.js';
+import { loadRoomConfig, rememberRoomConfig } from '../roomConfigPrefs.js';
 import { Emblem } from './title.js';
 import { useMyCard } from '../ui/playerCard.js';
 import { HubBackdrop, HubRadar } from '../ui/hubBackdrop.js';
@@ -604,11 +605,14 @@ export function LobbyScreen() {
     const d = loadPref('lobby.difficulty', 'FUNNY');
     return DIFFICULTIES.includes(d) ? d : 'FUNNY';
   });
-  const [prepChoice, setPrepChoice] = useState(null);
+  const [prepChoice, setPrepChoice] = useState(() => prepMultiplierChoice(loadRoomConfig('coop').prepMultiplier));
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [battleSpeed, setBattleSpeed] = useState(2);
-  const [pauseMode, setPauseMode] = useState('veto');
-  const [hiddenCoreChoice, setHiddenCoreChoice] = useState('layers');
+  const [soloSpeed, setSoloSpeed] = useState(() => loadRoomConfig('solo').battleSpeed);
+  const [coopSpeed, setCoopSpeed] = useState(() => loadRoomConfig('coop').battleSpeed);
+  const battleSpeed = roomMode === 'solo' ? soloSpeed : roomMode === 'coop' ? coopSpeed : 2;
+  const setBattleSpeed = roomMode === 'solo' ? setSoloSpeed : setCoopSpeed;
+  const [pauseMode, setPauseMode] = useState(() => loadRoomConfig('coop').pauseMode);
+  const [hiddenCoreChoice, setHiddenCoreChoice] = useState(() => loadRoomConfig('coop').hiddenCoreRule);
   const [panel, setPanel] = useState(null); // protocol | join | achievements | sweep; existing server actions only
   useLayoutEffect(() => {
     setResourceCheckBlocker('lobby-panel', !!panel);
@@ -700,7 +704,30 @@ export function LobbyScreen() {
   const lobbyRoomPlugins = activeLobbyPlugins(versions ? version : DEFAULT_VERSION);
   const create = () => {
     if (roomMode === 'coop' && !validPrepChoice(prepChoice)) return;
-    return run('create', () => net.request('room.create', { mode: roomMode, difficulty: roomMode === 'solo' ? shownSolo : shownCoop, ...(versions ? { version } : {}), ...(roomMode === 'solo' && shownMode ? { modeId: shownMode } : {}), ...(testMode && asTest ? { test: true } : {}), ...(roomMode === 'solo' && soloFree && soloTimed ? { soloUnlimited: true } : {}), prepMultiplier: roomMode === 'coop' ? prepChoiceMultiplier(prepChoice) : null, battleSpeed, ...(roomMode === 'coop' ? { pauseMode } : {}), ...(hiddenCoreRule ? { hiddenCoreRule } : {}), ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}) }).then(() => sendRememberedAiLast(roomMode, (type, fields) => net.request(type, fields))));
+    const options = {
+      battleSpeed,
+      ...(roomMode === 'coop' ? { prepMultiplier: prepChoiceMultiplier(prepChoice), pauseMode } : {}),
+      ...(hiddenCoreRule ? { hiddenCoreRule } : {}),
+    };
+    return run('create', async () => {
+      await net.request('room.create', {
+        mode: roomMode, difficulty: roomMode === 'solo' ? shownSolo : shownCoop,
+        ...(versions ? { version } : {}),
+        ...(roomMode === 'solo' && shownMode ? { modeId: shownMode } : {}),
+        ...(testMode && asTest ? { test: true } : {}),
+        ...(roomMode === 'solo' && soloFree && soloTimed ? { soloUnlimited: true } : {}),
+        ...options,
+        ...(lobbyRoomPlugins !== undefined ? { plugins: lobbyRoomPlugins } : {}),
+      });
+      rememberRoomConfig(roomMode, options);
+      const { room, me } = store.get();
+      const takeover = roomMode === 'coop' ? loadRoomConfig('coop').aiTakeoverEnabled : null;
+      if (typeof takeover === 'boolean' && room?.mode === 'coop' && room.hostId === me.playerId
+        && room.content?.vanilla !== false && takeover !== (room.aiTakeoverEnabled === true)) {
+        await net.request('room.setAiTakeover', { on: takeover }).catch(() => {});
+      }
+      await sendRememberedAiLast(roomMode, (type, fields) => net.request(type, fields));
+    });
   };
   const matchmaking = () => run('match', () => net.request('match.join', { mode: 'coop', difficulty }));
   const cancelMatchmaking = () => run('cancel-match', () => net.request('match.leave', {}));

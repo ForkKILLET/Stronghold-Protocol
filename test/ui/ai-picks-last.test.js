@@ -99,8 +99,9 @@ test('#995 wiring: the room saves only a switch the server took; 创建同盟 se
   assert.match(SRC, /import \{ AI_LAST_PREF, [^}]*\} from '\.\/lobby\.js';/);
   // lobby.js: chained after room.create resolved (a refused create leaves the player's old room untouched), for the mode
   // just created; room.create itself carries no new key
-  assert.match(LOBBY, /\}\)\.then\(\(\) => sendRememberedAiLast\(roomMode, \(type, fields\) => net\.request\(type, fields\)\)\)\);/);
-  const createCall = LOBBY.slice(LOBBY.indexOf("net.request('room.create', {"), LOBBY.indexOf('}).then(() => sendRememberedAiLast'));
+  const createHandler = LOBBY.slice(LOBBY.indexOf('const create = () =>'), LOBBY.indexOf('const matchmaking ='));
+  assert.match(createHandler, /await net\.request\('room\.create', \{[\s\S]*?\}\);[\s\S]*await sendRememberedAiLast\(roomMode/);
+  const createCall = createHandler.slice(createHandler.indexOf("net.request('room.create', {"), createHandler.indexOf('rememberRoomConfig'));
   assert.ok(createCall.includes('mode: roomMode, difficulty:') && !createCall.includes('aiPicksLast'), 'no aiPicksLast key in room.create');
   assert.equal((LOBBY.match(/sendRememberedAiLast\(/g) || []).length, 2, 'defined once, called once (创建同盟 only, never on join)');
 });

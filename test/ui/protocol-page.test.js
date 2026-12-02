@@ -6,6 +6,8 @@ import postcss from 'postcss';
 import { ProtocolSelect, ProtoCard, protocolEscapeAction } from '../../public/js/screens/lobby.js';
 import { PageHeader } from '../../public/js/ui/pageHeader.js';
 import { Modal } from '../../public/js/ui/components.js';
+import { loadRoomConfig, rememberRoomConfig } from '../../public/js/roomConfigPrefs.js';
+import { prepMultiplierChoice } from '../../public/js/ui/prepTime.js';
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 function* walk(v) {
@@ -18,6 +20,35 @@ const cls = (v, name) => String(v.props?.class || '').split(/\s+/).includes(name
 const find = (v, predicate) => [...walk(v)].find(predicate);
 const text = (v) => v == null || typeof v === 'boolean' ? '' : typeof v !== 'object' ? String(v)
   : Array.isArray(v) ? v.map(text).join('') : text(v.props?.children);
+
+test('room configuration remembers explicit defaults, zero and false separately from solo pacing', t => {
+  const storage = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  } });
+  const defaults = { battleSpeed: 2, prepMultiplier: null, pauseMode: 'veto', hiddenCoreRule: 'layers', aiTakeoverEnabled: null };
+  assert.deepEqual(loadRoomConfig('coop'), defaults);
+  rememberRoomConfig('coop', { battleSpeed: 3, prepMultiplier: 0, pauseMode: 'vote', hiddenCoreRule: 'peak', aiTakeoverEnabled: false });
+  rememberRoomConfig('solo', { battleSpeed: 4 });
+  rememberRoomConfig('coop', { prepMultiplier: 1.75 });
+  assert.deepEqual(loadRoomConfig('coop'), { battleSpeed: 3, prepMultiplier: 1.75, pauseMode: 'vote', hiddenCoreRule: 'peak', aiTakeoverEnabled: false });
+  assert.deepEqual(loadRoomConfig('solo'), { battleSpeed: 4 });
+  assert.deepEqual([null, 0, 1.75].map(prepMultiplierChoice), [null, 0, '1.75']);
+  rememberRoomConfig('coop', { prepMultiplier: 0 });
+  assert.equal(loadRoomConfig('coop').prepMultiplier, 0);
+
+  const key = 'sp.pref.lobby.roomConfig.coop';
+  storage.set(key, '{"battleSpeed":"3","prepMultiplier":0.75,"pauseMode":"junk","hiddenCoreRule":17,"aiTakeoverEnabled":"false"}');
+  assert.deepEqual(loadRoomConfig('coop'), { ...defaults, prepMultiplier: 0.75 });
+  storage.set(key, '{');
+  assert.deepEqual(loadRoomConfig('coop'), defaults);
+});
 
 for (const [mode, name, start] of [
   ['coop', '同盟模拟', '创建同盟'],
