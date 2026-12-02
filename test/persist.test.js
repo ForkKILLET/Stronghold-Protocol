@@ -206,6 +206,53 @@ test('a restart keeps players on their seats (tokens resolve, room state resumes
 // live server: a running match comes back
 // ---------------------------------------------------------------------------------------------------
 
+for (const matchWorkers of [0, 1]) {
+  test(`running room restores returning and ordinary observers as read-only (matchWorkers=${matchWorkers})`, async (t) => {
+    const store = new MemoryStore();
+    const open = async () => {
+      const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, matchWorkers, store, log: quietLog });
+      t.after(() => srv.close());
+      return srv;
+    };
+    const requestOk = async (client, msg) => assert.equal((await client.request(msg, 8000)).t, 'ok', msg.t);
+    const before = await open();
+    const [host, former, ordinary] = await Promise.all(['Host', 'Former', 'Watcher'].map(name => player(before.port, name)));
+    await requestOk(host, { t: 'room.create', mode: 'coop', difficulty: 'NORMAL' });
+    const { code } = await host.waitFor('room.state');
+    await requestOk(former, { t: 'room.join', code });
+    // Save a checkpoint before the former player leaves, as can happen during combat.
+    await requestOk(former, { t: 'room.ready', ready: true });
+    await requestOk(host, { t: 'room.start' });
+    await host.waitFor('m.public', msg => msg.phase === PHASE.INFO_CHECK, 6000);
+    assert.equal(await before.persister.flush('test'), true);
+    const checkpoint = store.doc.matches[code];
+    assert.equal(checkpoint.players.find(p => p.playerId === former.id).left, false);
+    await requestOk(former, { t: 'g.leave' });
+    await requestOk(former, { t: 'room.spectate', code });
+    await requestOk(ordinary, { t: 'room.spectate', code });
+    await before.close();
+    assert.deepEqual(store.doc.rooms[0].spectators, [former.id, ordinary.id]);
+    assert.equal(store.doc.sessions.find(s => s.playerId === former.id).activeMatchKey, null);
+    store.doc.matches[code] = checkpoint;
+    // Ignore a repeated record, a current player, and an ID without a restored session.
+    store.doc.rooms[0].spectators.push(former.id, host.id, 'missing');
+    const after = await open();
+    const room = after.lobby.getRoom(code);
+    assert.equal(room.seatOf(former.id).left, true);
+    assert.deepEqual(room.spectators.map(s => s.playerId), [former.id, ordinary.id]);
+    for (const observer of [former, ordinary]) {
+      const returned = await player(after.port, 'Observer', observer.token);
+      assert.equal(returned.id, observer.id);
+      await returned.waitFor('room.state', msg => msg.inMatch && msg.spectators.some(s => s.playerId === observer.id));
+      await returned.waitFor('m.public', msg => msg.players.some(p => p.playerId === former.id && p.status === 'left'));
+      await returned.expectNone('m.private');
+      assert.equal((await returned.request({ t: 'g.infoReady' })).code, 'SPECTATOR');
+      await requestOk(returned, { t: 'g.leave' });
+      assert.equal(room.spectatorOf(observer.id), null);
+    }
+  });
+}
+
 test('a running match resumes from its last checkpoint (round, board, phase)', async (t) => {
   const store = new MemoryStore();
   const servers = [];

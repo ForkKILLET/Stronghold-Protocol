@@ -249,7 +249,8 @@ function create(matchId, opts) {
   matches.set(matchId, match);
   try {
     if (opts.checkpoint) {
-      if (!restoreMatch(match, opts.checkpoint, { createRngFromState, log, bestEffort: true, departedPlayerIds: opts.departedPlayerIds || [] })) throw new Error('plugin checkpoint refused');
+      if (!restoreMatch(match, opts.checkpoint, { createRngFromState, log, bestEffort: true,
+        departedPlayerIds: opts.departedPlayerIds || [], spectators: opts.spectators })) throw new Error('plugin checkpoint refused');
       match.flush?.(true);
     } else match.start();
   } catch (e) {

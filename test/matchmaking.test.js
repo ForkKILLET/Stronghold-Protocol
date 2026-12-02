@@ -13,7 +13,9 @@ let srv;
 async function player(name, server = srv, pool = clients) {
   const c = await TestClient.connect(`ws://127.0.0.1:${server.port}/ws`);
   pool.push(c);
-  c.id = (await c.hello(name)).playerId;
+  const welcome = await c.hello(name);
+  c.id = welcome.playerId;
+  c.token = welcome.token;
   return c;
 }
 
@@ -105,6 +107,48 @@ for (const matchWorkers of [0, 1]) for (const fillBots of [undefined, false, tru
       await c.waitFor('m.private', () => true, 10000);
     }
     assert.equal(server.lobby.queueByPlayer.size, 0);
+  });
+}
+
+for (const matchWorkers of [0, 1]) {
+  test(`room matchmaking serves read-only spectator seats and releases them on game leave (matchWorkers=${matchWorkers})`, async (t) => {
+    const peers = [];
+    const server = await startServer({ port: 0, host: '127.0.0.1', quiet: true, workers: 0, matchWorkers, store: null });
+    t.after(async () => {
+      for (const c of peers) await c.terminate().catch(() => {});
+      await server.close();
+    });
+    const players = await Promise.all(['Host', 'Guest', 'Solo A', 'Solo B'].map(name => player(name, server, peers)));
+    const [host, guest, soloA, soloB] = players;
+    const code = await party(host, guest);
+    const early = await player('Early', server, peers);
+    await ok(early, { t: 'room.spectate', code });
+    for (const c of [host, soloA, soloB]) await ok(c, { t: 'match.join', mode: 'coop', difficulty: 'NORMAL' });
+    humanTeam(await early.waitFor('m.public', m => m.phase === 'INFO_CHECK', 6000), players);
+    await ok(early, { t: 'g.watch', fieldId: `n:${host.id}` });
+    await early.waitFor('m.field', m => m.fieldId === `n:${host.id}`);
+    await early.expectNone('m.private');
+
+    const late = await player('Late', server, peers);
+    await ok(late, { t: 'room.spectate', code });
+    await late.waitFor('m.public');
+    await ok(late, { t: 'g.leave' });
+    const room = server.lobby.getRoom(code);
+    assert.equal(room.spectatorOf(late.id), null);
+    assert.equal(server.registry.byId(late.id).roomCode, null);
+
+    await ok(guest, { t: 'g.leave' });
+    guest.clearInbox();
+    await ok(guest, { t: 'room.spectate', code });
+    await guest.waitFor('m.public', m => m.players.some(p => p.playerId === guest.id && p.status === 'left'));
+    assert.equal((await guest.request({ t: 'g.infoReady' })).code, ERR.SPECTATOR);
+    await guest.terminate();
+    const resumed = await TestClient.connect(`ws://127.0.0.1:${server.port}/ws`);
+    peers.push(resumed);
+    assert.equal((await resumed.hello('Guest', guest.token)).playerId, guest.id);
+    await resumed.waitFor('m.public');
+    await resumed.expectNone('m.private');
+    assert.deepEqual(room.spectators.map(s => s.playerId), [early.id, guest.id]);
   });
 }
 

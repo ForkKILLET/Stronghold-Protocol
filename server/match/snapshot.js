@@ -303,7 +303,7 @@ export function encodeMatchCapture(capture) {
  * @param {{ createRngFromState: (state: number) => any, log?: object }} deps
  * @returns {boolean} false when the document does not fit this match (version/phase/player mismatch)
  */
-export function restoreMatch(m, doc, { createRngFromState, log = console, bestEffort = false, departedPlayerIds = [] } = {}) {
+export function restoreMatch(m, doc, { createRngFromState, log = console, bestEffort = false, departedPlayerIds = [], spectators = [] } = {}) {
   if (!m || !doc || typeof doc !== 'object') return false;
   if (!m.sched || typeof m.sched.now !== 'function' || !m.pool || !(m.pool.entries instanceof Map)) return false;
   if (doc.v !== SNAPSHOT_VERSION) {
@@ -464,6 +464,8 @@ export function restoreMatch(m, doc, { createRngFromState, log = console, bestEf
       }
     }
   }
+  // A returning spectator may share an ID with a seat that only became departed during recovery.
+  for (const id of spectators) m._spectator(id);
   if (m.ended) return true;
   try { enterPhase(m, { ...doc, phase: m.phase }, now); }
   catch (e) {

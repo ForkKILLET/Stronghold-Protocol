@@ -192,7 +192,7 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 //   * Spectator seats (community report #26, owner's decision 2026-10-04 — a remake feature, the official room has none):
 //     room.spectate { code } takes one of a co-op room's spectator seats (default MAX_SPECTATORS = 2; SP_MAX_SPECTATORS
 //     sets 1–8, option maxSpectators — 0 does not turn spectating off), in its lobby or while its
-//     match runs (▸ solo rooms: ROOM_FULL). A spectator is not a player: never in `seats`, never counted for the 1–4 players
+//     match runs (▸ solo rooms: ROOM_FULL). A spectator seat never counts for the 1–4 active players
 //     or the start gate, never host, never keeps a room alive (a room whose last human leaves closes with room.closed
 //     {empty} for its spectators). It receives room.state (`spectators: [{ playerId, name, connected }]`) and every match
 //     broadcast (m.public, m.ticker, m.emote, b.pool — public data); the match registers it (opts.spectators /
@@ -206,8 +206,8 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 //     solo room stays ROOM_FULL 'solo room'. The spectator record keeps that seat's content and contentGen, so a
 //     needsContent room still stamps a loadout sent while watching with the room's cs. The
 //     host migrates, a version vote is cancelled, and the session keeps its preferences (#76). Readiness and plugin
-//     consent reset on the new seat. Disconnect / grace / reconnect / expiry work as for
-//     a player seat (the seat is kept and given back on resume).
+//     consent reset on the new seat. Disconnect, reconnect and checkpoint recovery preserve the current spectator seat.
+//     A departed player can return as a spectator while its former player seat remains marked left.
 //   * Official versions (DESIGN §35.23, M1; shared/versions.js, server/versions.js): a room plays one official version,
 //     `room.version` — room.create { version? } (omitted: the server's default version; refused VERSION_UNKNOWN when this
 //     server does not enable it, VERSION_UNSUPPORTED when it does not offer the room mode, its data failed to load
@@ -249,7 +249,7 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 
 import { aiTakeover, resetAiTakeover, reconcileAiTakeover } from './aiTakeover.js';
 import { randomBytes, randomInt } from 'node:crypto';
-import { EMOTES, EMOTE_COOLDOWN_MS, ERR, MAX_SEATS, MAX_SPECTATORS, ROOM_CODE_LEN, DIFFICULTIES, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
+import { EMOTES, EMOTE_COOLDOWN_MS, ERR, MAX_SEATS, MAX_SPECTATORS, SPECTATOR_SEATS_CAP, ROOM_CODE_LEN, DIFFICULTIES, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, checkDiyPicks, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../shared/protocol.js';
 import { encode, isDroppable, isErrCode, sendRaw, sendSession } from './net.js';
 import { resetStateDelta } from './stateTransport.js';
@@ -1145,12 +1145,23 @@ export class Lobby {
         stats.seats++;
       }
       if (room.activeHumans().length === 0 && !allowEmpty) { stats.droppedSeats += room.seats.filter(Boolean).length; continue; }
+      if (mode === 'coop' && Array.isArray(d.spectators)) {
+        for (const id of new Set(d.spectators)) {
+          if (room.spectators.length >= SPECTATOR_SEATS_CAP) break;
+          if (typeof id !== 'string') continue;
+          const session = this.registry.byId(id);
+          const seat = room.seatOf(id);
+          if (session?.roomCode !== room.code || (seat && (!seat.left || seat.isBot))) continue;
+          room.spectators.push({ playerId: id, name: session.name, connected: false });
+        }
+      }
       const host = room.seatOf(d.hostId);
       room.hostId = host && !host.isBot && !host.left ? d.hostId : null;
       if (!room.hostId) this.migrateHost(room);
       this.rooms.set(room.code, room);
       stats.rooms++;
       for (const s of room.seats) if (s && !s.isBot && !s.left && !s.connected) this.startGrace(room, s);
+      for (const s of room.spectators) this.startGrace(room, s);
     }
     if (stats.rooms) this.log.info(`[lobby] restored ${stats.rooms} room(s), ${stats.seats} seat(s)${stats.droppedSeats ? `, ${stats.droppedSeats} seat(s) dropped` : ''}`);
     return stats;
@@ -1274,7 +1285,8 @@ export class Lobby {
         onEnd: (summary) => this.onQueuedMatchEnd(ctx, summary),
       });
       ctx.match = match;
-      if (!applyMatchCheckpoint(match, checkpoint, { createRngFromState, log: this.log, bestEffort: true, departedPlayerIds: [...departed] })) {
+      if (!applyMatchCheckpoint(match, checkpoint, { createRngFromState, log: this.log, bestEffort: true,
+        departedPlayerIds: [...departed], spectators: room?.spectators.map(s => s.playerId) })) {
         this.disposeMatchCtx(ctx);
         return false;
       }
@@ -1318,7 +1330,8 @@ export class Lobby {
       members: seats, lastPublic: null, sharedResult: null, results: new Map(), profileUsers:Object.fromEntries(seats.map(s=>[s.playerId,s.userId || this.registry.byId(s.playerId)?.userId || null])) };
     try {
       const match = await this.matchWorkerPool.create(roomCode, {
-        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode, mode, difficulty, modeId: checkpoint.modeId || modeIdFor(mode, difficulty), seats, consoleEnabled: false, aiPicksLast: !!checkpoint.aiPicksLast,
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode, mode, difficulty, modeId: checkpoint.modeId || modeIdFor(mode, difficulty),
+        seats, spectators: room?.spectators.map(s => s.playerId), consoleEnabled: false, aiPicksLast: !!checkpoint.aiPicksLast,
         seed: Number(checkpoint.seed) >>> 0, matchNo: room ? Math.max(1, room.matchCount) : 1,
       }, {
         created: (match) => this.attachQueuedWorker(ctx, room, match),
@@ -1353,6 +1366,9 @@ export class Lobby {
       const result = match.lastResultMsg ? encode({ ...match.lastResultMsg, playerId: p.playerId }) : null;
       if (result) ctx.results.set(p.playerId, result);
       if (session) session.pendingResult = [ctx.lastPublic, result].filter(Boolean);
+    }
+    if (room && match.lastResultMsg) for (const { playerId } of room.spectators) {
+      ctx.results.set(playerId, encode({ ...match.lastResultMsg, playerId }));
     }
     if (ctx.queue) this.onQueuedMatchEnd(ctx, match.lastResultMsg);
     else this.onMatchEnd(room, ctx, match.lastResultMsg);
@@ -3132,7 +3148,8 @@ export class Lobby {
         });
       }
       if (checkpoint) {
-        if (!applyMatchCheckpoint(match, checkpoint, { createRngFromState, log: this.log, bestEffort: true, departedPlayerIds })) {
+        if (!applyMatchCheckpoint(match, checkpoint, { createRngFromState, log: this.log, bestEffort: true,
+          departedPlayerIds, spectators: opts.spectators })) {
           this.log.warn(`[lobby] ${room.code} match checkpoint refused — the room stays in the lobby`);
           this.disposeMatchCtx(ctx);
           this.broadcastState(room);
@@ -3213,7 +3230,7 @@ export class Lobby {
     try {
       const match = await this.matchWorkerPool.create(matchCode, {
         userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode: matchCode, mode: owner.mode, difficulty: owner.difficulty, modeId: modeIdFor(owner.mode, owner.difficulty),
-        seats, pauseMode: 'vote', consoleEnabled: !!room?.consoleEnabled, aiPicksLast: !!room?.aiPicksLast, seed, matchNo: room ? room.matchCount + 1 : 1,
+        seats, spectators: room?.spectators.map(s => s.playerId), pauseMode: 'vote', consoleEnabled: !!room?.consoleEnabled, aiPicksLast: !!room?.aiPicksLast, seed, matchNo: room ? room.matchCount + 1 : 1,
       }, {
         created: (match) => {
           this.attachQueuedWorker(ctx, room, match);
@@ -3279,6 +3296,7 @@ export class Lobby {
         difficulty: owner.difficulty,
         modeId: modeIdFor(owner.mode, owner.difficulty),
         seats,
+        spectators: room?.spectators.map(s => s.playerId),
         consoleEnabled: !!room?.consoleEnabled,
         aiPicksLast: !!room?.aiPicksLast,
         seed,
@@ -3357,6 +3375,8 @@ export class Lobby {
 
   queueMatchSend(ctx, playerId, msg, encoded = null) {
     if (!ctx || ctx.disposed) return false;
+    const room = ctx.room;
+    if (room?.spectatorOf(playerId)) return this.matchSend(room, ctx, playerId, msg, encoded);
     const p = ctx.members.find((x) => x.playerId === playerId);
     if (!p || p.isBot || p.left) return false;
     // Settlement belongs to an offline teammate too; keep their encoded result before checking the socket.
@@ -3376,6 +3396,7 @@ export class Lobby {
       const session = this.registry.byId(p.playerId);
       if (session?.connected && session.activeMatchCtx === ctx) sendSession(session, msg, data);
     }
+    if (ctx.room) for (const { playerId } of ctx.room.spectators) this.sendToPlayer(ctx.room, playerId, msg, data);
     return data;
   }
 
@@ -3523,7 +3544,7 @@ export class Lobby {
     resetStateDelta(session.ws);
     const room = this.roomOf(session);
     const active = this.activeMatchOf(session);
-    if (active?.match && (!room || active.queue)) {
+    if (active?.match && (!room || (active.queue && !room.spectatorOf(session.playerId)))) {
       session.resyncAt = this.now();
       this.callMatchContext(active, 'onReconnect', session.playerId);
       return;
@@ -3627,7 +3648,8 @@ export class Lobby {
       if (!room?.test) return fail(ERR.TEST_FORBIDDEN);
     }
     if (msg.t === 'g.leave') {
-      if (active?.queue && !active.room?.seatOf(session.playerId)) this.leaveQueuedMatchPlayer(active, session.playerId);
+      if (room?.spectatorOf(session.playerId)) this.removeMember(room, session.playerId);
+      else if (active?.queue && !active.room?.seatOf(session.playerId)) this.leaveQueuedMatchPlayer(active, session.playerId);
       else if (active?.queue) this.removeMember(active.room, session.playerId);
       else this.removeMember(room, session.playerId);
       return OK;
@@ -3948,7 +3970,7 @@ export class Lobby {
     room.matchKey = null;
     room.replay = null;
     for (const s of room.seats) {
-      if (!s || s.isBot) continue;
+      if (!s || s.isBot || (s.left && room.spectatorOf(s.playerId))) continue;
       this.clearGrace(s.playerId);
       const session = this.registry.byId(s.playerId);
       if (!session || session.roomCode !== room.code) continue;

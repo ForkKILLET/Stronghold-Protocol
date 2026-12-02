@@ -174,6 +174,7 @@ parentPort.on('message', async (message) => {
         if (message.checkpoint) {
           const ok = restoreMatch(match, message.checkpoint, {
             createRngFromState, log: quiet, bestEffort: true, departedPlayerIds: message.departedPlayerIds || [],
+            spectators: message.options?.spectators,
           });
           if (!ok) throw new Error('match checkpoint refused');
         }

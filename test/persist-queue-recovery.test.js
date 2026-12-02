@@ -80,6 +80,24 @@ test('a room queue restores public teammates who have no seat in its owning room
   assert.equal(room.match.players.get(guest.playerId).autoplay, true);
 });
 
+test('a room queue restores a departed public teammate who returned to watch, before reconnect', (t) => {
+  const env = runningRoom(t, { queue: true });
+  const checkpoint = snapshotMatch(env.ctx.match);
+  assert.deepEqual(env.lobby.routeGame(env.b, { t: 'g.leave' }), { ok: true });
+  assert.deepEqual(env.lobby.spectate(env.b, { code: env.key }), { ok: true });
+  const doc = snapshotServer({ ...env, matchDocs: new Map([[env.key, checkpoint]]) });
+
+  const back = restore(t, doc);
+  const room = back.lobby.getRoom(env.key);
+  assert.equal(back.stats.matches, 1);
+  assert.equal(room.match.players.get(env.b.playerId).left, true);
+  assert.equal(room.match.spectators.has(env.b.playerId), true);
+  assert.equal(back.registry.byId(env.b.playerId).activeMatchCtx ?? null, null);
+  assert.deepEqual(room.spectators.map(s => s.playerId), [env.b.playerId]);
+  assert.deepEqual(back.lobby.routeGame(back.registry.byId(env.b.playerId), { t: 'g.leave' }), { ok: true });
+  assert.equal(room.spectators.length, 0);
+});
+
 test('a room departure after its safe checkpoint is reapplied from the current room seat', (t) => {
   const env = runningRoom(t);
   const doc = document(env);

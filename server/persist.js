@@ -3,7 +3,7 @@
 // WHAT SURVIVES A RESTART
 //   * Sessions — playerId, secret token, nickname, operator loadout, the room they are in and their reconnect window.
 //     A client that reconnects with its token after a restart is the same player, with the same seat.
-//   * Rooms — code, mode, difficulty, host, seats (humans + AI), who is ready, the room's match counter.
+//   * Rooms — code, mode, difficulty, host, seats (humans + AI), spectators, readiness, the room's match counter.
 //   * Running matches (including standalone and room-bound matchmaking matches) — via server/match/snapshot.js: the
 //     *last checkpoint*, which is only taken in the phases whose
 //     state is fully serializable (INFO_CHECK / BAND_DRAFT / SP_DRAFT / ROUND_START / PREP). A match interrupted during
@@ -99,6 +99,7 @@ export function roomDoc(room) {
     queueMatch: !!room.matchCtx?.queue,
     matchCount: room.matchCount | 0,
     seats: room.seats.filter(Boolean).map(seatDoc),
+    ...(room.spectators?.length ? { spectators: room.spectators.map(s => s.playerId) } : {}),
   };
 }
 
@@ -132,7 +133,8 @@ export function snapshotServer({ registry, lobby, matchDocs = null, now = Date.n
     snapshot: SNAPSHOT_VERSION,
     savedAt: now,
     sessions: [...registry.all()].map((s) => {
-      const ctx = lobby.activeMatchOf?.(s);
+      const spectator = lobby.rooms.get(s.roomCode)?.spectatorOf(s.playerId);
+      const ctx = spectator ? null : lobby.activeMatchOf?.(s);
       const key = ctx?.match && !ctx.ended && !ctx.disposed ? ctx.queue && !ctx.room ? `queue:${ctx.match.roomCode}` : ctx.room?.code || s.roomCode : null;
       return sessionDoc(s, now, key);
     }),

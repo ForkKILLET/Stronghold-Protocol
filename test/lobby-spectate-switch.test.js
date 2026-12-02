@@ -132,6 +132,22 @@ test('spectators can take a free player seat after the running match finishes',t
  assert.equal(room.hostId,host.playerId);
 });
 
+test('closing a running room notifies a returning spectator once, even with a departed player seat', t => {
+  const { lobby, room, players: [host, guest] } = setup(t);
+  ok(lobby.join(guest, { code: room.code }));
+  ok(lobby.ready(guest, { ready: true }));
+  ok(lobby.start(host));
+  ok(lobby.leave(guest));
+  ok(lobby.spectate(guest, { code: room.code }));
+  const frames = [];
+  guest.ws = { readyState: 1, bufferedAmount: 0, send(data) { frames.push(JSON.parse(data)); } };
+
+  lobby.disposeRoom(room, 'shutdown');
+
+  assert.deepEqual(frames.filter(m => m.t === 'room.closed'), [{ t: 'room.closed', reason: 'shutdown' }]);
+  assert.equal(guest.roomCode, null);
+});
+
 test('becomeSpectator respects a configured cap of 4', (t) => {
   const { lobby, room, players: [, guest, extra], player } = setup(t, 'coop', { maxSpectators: 4 });
   assert.equal(room.maxSpectators, 4);
