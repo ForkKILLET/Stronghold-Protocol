@@ -1,7 +1,6 @@
 // The shared 机变 draft in the official 悬赏决策 look (the event's video 9:59 – 10:16; ui/choiceOverlay.js,
 // ui/teamPanel.js, css/screens/game-panels.css):
-//   - the pick order is no list in the overlay: the team panel's portraits carry it — ✓ who has picked, ••• who is
-//     deciding (spMarks); solo and the personal 教鞭 pick have none
+//   - the team panel's status column shows each player's decision progress
 //   - the header names the player deciding over 正在决策… (or 当前轮到你决策 / 已完成选择) beside the countdown
 //   - the armed card's strip is ☑ 确认选择 · 再次点击
 //   - the match's top bar stays on screen during the draft (round, funds and timer stay readable)
@@ -26,7 +25,7 @@ globalThis.fetch = async (url) => {
   }
 };
 
-const { ChoiceView, spMarks } = await import('../../public/js/ui/choiceOverlay.js');
+const { ChoiceView } = await import('../../public/js/ui/choiceOverlay.js');
 
 function* walk(v) {
   if (Array.isArray(v)) { for (const x of v) yield* walk(x); return; }
@@ -48,15 +47,6 @@ const sp = (o = {}) => ({
   ...o,
 });
 const players = [{ playerId: 'p1', seat: 0, name: 'Amiya' }, { playerId: 'me', seat: 1, name: 'Me' }, { playerId: 'p3', seat: 2, name: 'Kal\'tsit' }];
-
-test('spMarks: ✓ for who has picked, ••• for who is deciding, nothing for who waits; none in solo or without an order', () => {
-  assert.deepEqual([...spMarks(sp(), { solo: false })], [['p1', 'done'], ['me', 'turn']]);
-  assert.deepEqual([...spMarks(sp({ turnPid: 'p3', pickOf: new Map([['p1', 0], ['me', 1]]) }), { solo: false })],
-    [['p1', 'done'], ['me', 'done'], ['p3', 'turn']]);
-  assert.equal(spMarks(sp(), { solo: true }).size, 0);
-  assert.equal(spMarks(sp({ order: null }), { solo: false }).size, 0);
-  assert.equal(spMarks(null, { solo: false }).size, 0);
-});
 
 test('ChoiceView: no order list in the overlay; the player deciding is named over 正在决策…', () => {
   const v = ChoiceView({ pub: { players, deadline: Date.now() + 9000 }, sp: sp({ turnPid: 'p3', pickOf: new Map([['p1', 0], ['me', 1]]) }),
@@ -80,15 +70,6 @@ test('the armed card\'s strip is ☑ 确认选择 · 再次点击', () => {
   assert.ok(strip);
   assert.ok([...walk(strip)].some((n) => hasClass(n, 'spcard__cbox')), 'the check box');
   assert.equal(textOf(strip), '确认选择再次点击');
-});
-
-test('the team panel draws the marks; the match screen passes them only for the shared draft (source contract)', () => {
-  const panel = read('public/js/ui/teamPanel.js');
-  assert.match(panel, /spMarks\?\.get\(p\.playerId\) === 'done' \? html`<span class="team__spmark is-done"/);
-  assert.match(panel, /spMarks\?\.get\(p\.playerId\) === 'turn' \? html`<span class="team__spmark is-turn"/);
-  const game = read('public/js/screens/game.js');
-  assert.match(game, /spMarks=\$\{sp \? spMarks\(sp, \{ solo \}\) : null\}/);
-  assert.match(read('public/css/screens/game.css'), /\.team__spmark\.is-turn i \{/);
 });
 
 test('the top bar stays on screen during the shared draft', () => {

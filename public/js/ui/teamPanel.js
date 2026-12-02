@@ -461,7 +461,7 @@ function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, fly
  *     它的干员列只显示屏上的战场）
  *   online: 连接是否在线 —— false → true 的边沿会收起浮窗（服务端此时已丢弃订阅）
  */
-export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, spMarks = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null }) {
+export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null }) {
   const [openPid, setOpenPid] = useState(null);
   const bondsOpen = openPid !== null;
   const [flyMounted, flyLeaving] = usePresence(bondsOpen, 200);
@@ -653,8 +653,6 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
           ${p.isBot ? html`<span class="team__ai">AI</span>` : null}
           ${self ? html`<span class=${cx('team__you', streakLevel > 0 && 'is-low')}><${Icon} name="user" /></span>` : null}
           ${streakLevel > 0 ? html`<${WinStreakBadge} pack=${badges?.pack || null} level=${streakLevel} streak=${p.winStreak} still=${!!badges?.still} />` : null}
-          ${spMarks?.get(p.playerId) === 'done' ? html`<span class="team__spmark is-done" title=${t('已完成选择')}><${Icon} name="check" /></span>`
-            : spMarks?.get(p.playerId) === 'turn' ? html`<span class="team__spmark is-turn" title=${t('正在决策…')}><i></i><i></i><i></i></span>` : null}
           ${returning || viewing ? html`<span class=${cx('team__avatar-action', returning ? 'is-return' : 'is-view')} aria-hidden="true">
             <${Icon} name=${returning ? 'return' : 'eye'} /></span>` : null}
         </button>

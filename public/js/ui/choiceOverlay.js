@@ -1,8 +1,7 @@
 // 机变 draft overlay (research 06 §4.4 / §11.5): family title | description over "倒计时结束后仍未选定将自动分配",
-// whose turn ("当前轮到你决策" / name over "正在决策…") with countdown — the pick order as ✓ / ••• on the team panel's
-// portraits (spMarks) — and a 3×2 grid (solo: 3 cards) of cards in the official layout (the official 悬赏 / 机密商店 / 战术 screenshots): a
-// framed icon at the top-left with the bold name beside it (tags under the name), the effect text across the card under
-// both, left-aligned; the tier chip on the icon's corner and the taker's round avatar alone at the top-right (their
+// whose turn ("当前轮到你决策" / name over "正在决策…") with countdown, and a 3×2 grid (solo: 3 cards) of cards in
+// the official 悬赏 / 机密商店 / 战术 layout. The framed icon and the name sit above the left-aligned effect text, with
+// tags under the name, a tier chip on the icon's corner, and the taker's round avatar at the top-right (their
 // name is its tooltip and part of the card's accessible name; a taken card's name wraps before it). The effect text
 // is the official rich text of the item / effect (items.json / effects.json `descRaw` — the detail card's text — while it
 // says what the server card's plain `desc` says: cardText), clamped by lines, and it fits the card on phones too (user
@@ -179,30 +178,6 @@ export function turnPopupDue(sp, { myId, solo, personal = false }) {
 }
 
 /**
- * The pick order as the team panel shows it during a shared draft (the official 悬赏决策: ✓ beside who has picked, •••
- * beside who is deciding): playerId → 'done' | 'turn'. Empty for solo and personal picks.
- * @param {any} sp normalizeSp(...) @param {{ solo: boolean }} o
- * @returns {Map<string, 'done'|'turn'>}
- */
-export function spMarks(sp, { solo }) {
-  const out = new Map();
-  if (!sp || solo || !Array.isArray(sp.order)) return out;
-  for (const pid of sp.order) {
-    if (sp.pickOf.has(pid)) out.set(pid, 'done');
-    else if (sp.turnPid === pid) out.set(pid, 'turn');
-  }
-  return out;
-}
-
-/**
- * The pick order as the team panel shows it during a shared draft (the official 悬赏决策: ✓ beside who has picked, •••
- * beside who is deciding): playerId → 'done' | 'turn'. Empty for solo and personal picks.
- * @param {any} sp normalizeSp(...) @param {{ solo: boolean }} o
- * @returns {Map<string, 'done'|'turn'>}
- */
-
-
-/**
  * The overlay's view (pure: no hooks — test/ui renders it as a function).
  * @param {{ pub:any, sp:any, myId:string, solo:boolean, personal?:boolean, busyIdx?:number|null, total?:number|null, armed?:number|null,
  *   onTap?:(idx:number)=>void, onConfirm?:()=>void, onDisarm?:()=>void,
@@ -239,7 +214,7 @@ export function ChoiceView({ pub, sp, myId, solo, personal = false, busyIdx = nu
   };
   // the official header (the event's 悬赏决策, video 9:59): 「悬赏决策 |」 with the description and the timing line stacked
   // beside the bar; on the right the player deciding (name over 正在决策…, an hourglass) or 当前轮到你决策, then the
-  // countdown. The pick order lives on the team panel (✓ / ••• on the portraits, ui/teamPanel.js spMarks).
+  // countdown. The team panel's status column shows each player's decision progress.
   return html`<div class=${cx('spov', armed != null && 'has-armed', personal && 'spov--personal')} role="dialog" aria-label=${personal ? t('教鞭选择') : t('机变阶段')} onPointerDown=${onDown}>
     <div class="spov__veil" aria-hidden="true"></div>
     <div class="spov__inner">

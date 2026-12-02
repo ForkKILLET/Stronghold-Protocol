@@ -49,7 +49,7 @@ describe('in-match UI (mock harness, headless Chrome)', { skip: !ENABLED && 'set
     const puppeteer = (await import('puppeteer-core')).default;
     srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true });
     base = `http://127.0.0.1:${srv.port}`;
-    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio'] });
     mkdirSync(OUT, { recursive: true });
   });
 
@@ -490,6 +490,9 @@ describe('in-match UI (mock harness, headless Chrome)', { skip: !ENABLED && 'set
 
   test('机变 pick (two taps, user playtest #4 item 2), band pick, briefing ready', async () => {
     let { page, problems } = await open('phase=SP_DRAFT&variant=bounty');
+    const statuses = (page) => page.$$eval('.team__info .team__status', (els) => els.map((el) => el.getAttribute('aria-label')));
+    assert.deepEqual(await statuses(page), ['决策中', '行动中', '行动中', '已就绪']);
+    assert.equal(await page.$('.team__btn .team__spmark'), null, 'decision progress is only in the status column');
     await page.click('.spcard.is-pickable');
     await sleep(200);
     // the first tap only selects: the card lifts with its 确认选择 strip, the header offers 确认选择, nothing was sent
@@ -511,6 +514,8 @@ describe('in-match UI (mock harness, headless Chrome)', { skip: !ENABLED && 'set
     await page.click('.spcard.is-armed');
     await sleep(300);
     assert.ok(await page.$('.spcard.is-mine'), 'picked card marked');
+    assert.deepEqual(await statuses(page), ['已就绪', '决策中', '行动中', '已就绪']);
+    assert.deepEqual(problems, []);
     // the header's 确认选择 confirms as well
     await page.close();
     ({ page, problems } = await open('phase=SP_DRAFT&variant=supply'));

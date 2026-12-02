@@ -123,8 +123,16 @@ function refreshPrivate() {
   pushPublic();
 }
 function pushPublic() {
-  S.pub.serverNow = Date.now();
-  store.patch('match', { public: JSON.parse(JSON.stringify(S.pub)) });
+  const { pub } = S;
+  if (pub.phase === PHASE.SP_DRAFT) {
+    for (const player of pub.players) {
+      if (player.alive === false) continue;
+      if (pub.sp?.picks[player.playerId] != null) player.status = 'ready';
+      else player.status = pub.sp?.turn === player.playerId ? 'deciding' : 'acting';
+    }
+  }
+  pub.serverNow = Date.now();
+  store.patch('match', { public: JSON.parse(JSON.stringify(pub)) });
 }
 
 function buildState() {
@@ -364,7 +372,6 @@ function setPhase(phase, variant) {
       else cards = shuffle(ch.cards.bounty.filter((b) => b.draft !== false)).slice(0, 6).map((b) => ({ effectId: b.effectId }));
       if (solo) { cards = cards.slice(0, 3); pub.deadline = 0; }
       pub.sp = { family: fam, cards, order: solo ? ['p1'] : ['p4', 'p1', 'ai_2', 'p3'], turn: solo ? 'p1' : 'p1', picks: solo ? {} : { p4: 2 }, untimed: solo };
-      pub.players.forEach((p) => { p.status = p.playerId === 'p4' ? 'ready' : 'deciding'; });
       break;
     }
     case PHASE.COMBAT: case PHASE.UNITE: case PHASE.SETTLE: case PHASE.FINAL_ASSAULT: case PHASE.HIDDEN_CORE:

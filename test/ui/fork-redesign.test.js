@@ -11,7 +11,7 @@ import { SeatCardView, roomFacts, normalizeSeats, inviteLink } from '../../publi
 import { DoctorName } from '../../public/js/ui/doctorLinks.js';
 import { cardOperators, seatPortrait } from '../../public/js/ui/seatArt.js';
 import { aceOf, rowCleared, fmtDuration } from '../../public/js/screens/settle.js';
-import { spMarks, turnPopupDue } from '../../public/js/ui/choiceOverlay.js';
+import { turnPopupDue } from '../../public/js/ui/choiceOverlay.js';
 import { finalPlateRows, endPlateOf } from '../../public/js/ui/matchPlates.js';
 import { capsuleFxKind } from '../../public/js/ui/hud.js';
 import { roundsToBoss } from '../../public/js/ui/matchPopups.js';
@@ -152,7 +152,6 @@ test('battle/settlement decoration reads authoritative facts and does not invent
   assert.equal(capsuleFxKind(PHASE.UNITE, PHASE.COMBAT), 'unite');
   assert.equal(roundsToBoss({ round: 12, bossRound: 14 }), 2);
   const sp = { order: ['a', 'b'], pickOf: new Map([['a', 0]]), turnPid: 'b' };
-  assert.deepEqual([...spMarks(sp, { solo: false })], [['a', 'done'], ['b', 'turn']]);
   assert.equal(turnPopupDue(sp, { myId: 'b', solo: false }), true);
   for (const file of ['public/js/screens/lobby.js', 'public/js/screens/room.js', 'public/js/screens/settle.js']) {
     const src = read(file);
