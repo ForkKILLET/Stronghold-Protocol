@@ -48,12 +48,12 @@ function timed(sk, fire, extra = {}) {
   return null;
 }
 
-function replaceLater(b, e, key, delay, { count = 1, countInTotal } = {}) {
+function replaceLater(b, e, key, delay, count = 1) {
   if (!key || !(count > 0)) return;
   const pos = [e.y, e.x];
   const route = remainingRoute(e);
-  // Runtime spawns stay outside the wave counter. Leave LP accounting to the child's data unless overridden.
-  const spawn = () => spawnChildren(b, e, key, count, { countInTotal, pos, route });
+  // The child's data controls LP accounting. Runtime spawns stay outside the wave counter.
+  const spawn = () => spawnChildren(b, e, key, count, { pos, route });
   if (!(delay > 0)) { spawn(); return; }
   // Keep an otherwise empty field alive until its replacement arrives; ordinary visual timers must not do so.
   b.after(delay, spawn, { holdsBattle: true });
@@ -695,7 +695,7 @@ function kitHarchn(ab) {
   return [
     {
       sil: true,
-      death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, { count: cnt, countInTotal: false }); },
+      death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, delay, cnt); },
     },
     timed(sk, (b, e) => {
       const k = sv(sk.bs, 'enemy_key') || key;

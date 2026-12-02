@@ -21,13 +21,13 @@
       "time": 90,
       "ticks": 2700,
       "reason": "timeout",
-      "killed": 33,
+      "killed": 35,
       "total": 44,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 32,
       "errors": {"count":0,"kinds":[]},
-      "players": {"p1":{"killed":33,"total":44,"perfect":false,"leaks":11,"leaksUncounted":0,"coins":8,"dmg":139196,"bossDmg":0,"heal":12940,"deaths":3,"layerGains":{}}},
+      "players": {"p1":{"killed":35,"total":44,"perfect":false,"leaks":11,"leaksUncounted":0,"coins":8,"dmg":139196,"bossDmg":0,"heal":12940,"deaths":3,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_1_01_a",1,null,3265.24,1,7,1,3278,2069,617,11,1],
         ["p1",2,"op","chess_char_1_06_a",1,null,0,0,10,0,1238,4969,0,11,1],
@@ -67,7 +67,7 @@
       "hooks": [1,62,2700,452,452,777,835,850,38,38,11,10,0,14525,41,39,46,0,1,39,0,0,0],
       "events": {"atk":508,"bounty":4,"cast":5,"deploy":13,"die":38,"dmg":826,"engage":9,"fx":31,"heal":392,"rate":12,"skill":21,"spawn":62,"status":34},
       "fx": {"aoe":1,"drone":1,"ember":1,"explode":24,"summon":2,"varkisShield":1,"varkisShieldEnd":1},
-      "snaps": "7a954275 8b2e396d 3e5c4562 f432d0ca 56583416 a40b8deb 4b16ffa5 2e5b5a9d 886cdeed"
+      "snaps": "7a954275 8b2e396d 3e5c4562 5f98e2d4 c586824d ceb5bbf6 8810e2b7 2ea8bbaf c82947f8"
     },
     "roster-002": {
       "about": "pass 0 band 2: chess_char_1_14_a chess_char_1_01_b chess_char_1_02_b chess_char_1_03_b chess_char_1_13_a chess_char_1_16_a chess_char_1_18_a chess_char_1_04_b chess_char_1_05_b chess_char_1_15_a chess_char_1_17_a chess_char_1_19_a",
@@ -81,13 +81,13 @@
       "time": 110,
       "ticks": 3300,
       "reason": "timeout",
-      "killed": 10,
+      "killed": 11,
       "total": 26,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 21,
       "errors": {"count":0,"kinds":[]},
-      "players": {"p1":{"killed":10,"total":26,"perfect":false,"leaks":21,"leaksUncounted":1,"coins":2,"dmg":98391,"bossDmg":0,"heal":19200,"deaths":15,"layerGains":{}}},
+      "players": {"p1":{"killed":11,"total":26,"perfect":false,"leaks":22,"leaksUncounted":0,"coins":2,"dmg":98391,"bossDmg":0,"heal":19200,"deaths":15,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_1_14_a",0,null,0,0,48,1,3367,5271,0,15,1],
         ["p1",2,"op","chess_char_1_01_b",1,"uniequip_002_branch",1185.14,1,1,0,0,4306,1285,0,2],
@@ -126,7 +126,7 @@
       "hooks": [1,51,3300,377,377,482,520,1120,26,45,14,12,0,10098,53,18,33,19,1,26,0,2,0],
       "events": {"atk":402,"bounty":1,"deploy":18,"die":26,"dmg":520,"engage":8,"fx":80,"heal":31,"leak":19,"rate":3,"skill":26,"spawn":45,"status":69},
       "fx": {"aoe":2,"burst":2,"explode":35,"summon":6,"telegraph":35},
-      "snaps": "a0253b1f 9f62e65a 56923571 a1e5d99f 30cf5f8d 34fac3f8 9ed1aa4e 0791543b 2bbf26b4 c8f40ec0 3c7a9445"
+      "snaps": "a0253b1f 9f62e65a 56923571 a1e5d99f 30cf5f8d 8a709ca5 3dbfd313 9ee6a31e 60853ef3 c9d6461a 8eb84979"
     },
     "roster-003": {
       "about": "pass 0 band 2: chess_char_1_06_b chess_char_1_10_b chess_char_1_14_b chess_char_1_13_b chess_char_1_16_b chess_char_1_12_b chess_char_1_07_b chess_char_1_08_b chess_char_1_09_b chess_char_1_11_b chess_char_1_15_b chess_char_1_17_b",
@@ -140,13 +140,13 @@
       "time": 100.27,
       "ticks": 3008,
       "reason": "cleared",
-      "killed": 54,
+      "killed": 57,
       "total": 53,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 101,
       "errors": {"count":0,"kinds":[]},
-      "players": {"p1":{"killed":54,"total":53,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":14,"dmg":264705,"bossDmg":0,"heal":2047,"deaths":2,"layerGains":{}}},
+      "players": {"p1":{"killed":57,"total":53,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":14,"dmg":264705,"bossDmg":0,"heal":2047,"deaths":2,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_1_06_b",1,"uniequip_002_yak",5129.83,1,5,0,0,0,0,0,0],
         ["p1",2,"op","chess_char_1_10_b",1,"uniequip_002_varkis",3756.95,1,7,0,0,0,0,0,0],
@@ -188,7 +188,7 @@
       "hooks": [1,72,3008,311,311,660,656,256,59,59,42,41,0,9449,87,14,57,0,1,61,0,0,5],
       "events": {"atk":339,"bounty":7,"deploy":12,"die":59,"dmg":656,"engage":7,"fx":10,"heal":256,"rate":88,"skill":83,"spawn":72,"status":124},
       "fx": {"dodge":5,"ember":1,"revive":1,"stone":1,"summon":2},
-      "snaps": "289b2ca8 b16042c0 8ade4291 c241e138 e378b263 8f0fb245 beee81ca c8de0b5b f1dcd7bc d7d338ec"
+      "snaps": "289b2ca8 b16042c0 dfaa8c99 0c424085 b3bc5ae2 cf561202 07e9454b cc9cc638 97d07baf e6a938b7"
     },
     "roster-004": {
       "about": "pass 0 band 2: chess_char_2_03_a chess_char_1_18_b chess_char_2_06_a chess_char_1_19_b chess_char_2_01_a chess_char_2_02_a chess_char_2_04_a chess_char_2_05_a chess_char_2_07_a chess_char_2_08_a chess_char_2_09_a chess_char_2_10_a",
@@ -202,7 +202,7 @@
       "time": 110,
       "ticks": 3300,
       "reason": "timeout",
-      "killed": 30,
+      "killed": 33,
       "total": 35,
       "unspawned": 0,
       "bossHpLeft": null,
@@ -210,7 +210,7 @@
       "errors": {"count":0,"kinds":[]},
       "players": {
         "p1": {
-          "killed": 30,
+          "killed": 33,
           "total": 35,
           "perfect": false,
           "leaks": 7,
@@ -298,7 +298,7 @@
       "hooks": [1,95,3300,476,475,1305,1508,268,78,83,27,26,0,15299,89,64,40,5,1,82,1,0,0],
       "events": {"atk":551,"bounty":6,"cast":2,"deploy":52,"die":78,"dmg":1508,"engage":42,"fx":29,"heal":35,"layer":1,"leak":5,"rate":65,"skill":53,"spawn":88,"status":191},
       "fx": {"buff":2,"counter":3,"explode":1,"liberate":1,"phase":6,"revive":1,"stone":1,"strike":4,"summon":3,"telegraph":1,"undying":1,"volley":4,"zone":1},
-      "snaps": "d7825df4 d50f7fa2 0bba32a6 14962573 b4f9d458 498011ae 257df00b 35f3c0b5 988a52b2 5a89bb84 cf5c1859"
+      "snaps": "d7825df4 d50f7fa2 0bba32a6 029d3321 b56e71d3 53a02c42 6b477cdd 0b6438e5 55ce7f9c 890e681c 7f785ead"
     },
     "roster-005": {
       "about": "pass 0 band 2: chess_char_2_12_a chess_char_2_11_a chess_char_2_16_a chess_char_2_19_a chess_char_2_22_a chess_char_2_13_a chess_char_2_14_a chess_char_2_15_a chess_char_2_17_a chess_char_2_18_a chess_char_2_20_a chess_char_2_21_a token_10037_mitm_trshrb",
@@ -375,14 +375,14 @@
       "time": 140,
       "ticks": 4200,
       "reason": "timeout",
-      "killed": 131,
+      "killed": 133,
       "total": 65,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 325,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {"killed":131,"total":65,"perfect":false,"leaks":44,"leaksUncounted":2,"coins":8,"dmg":310910,"bossDmg":0,"heal":15472,"deaths":3,"layerGains":{"deputShip":9}}
+        "p1": {"killed":133,"total":65,"perfect":false,"leaks":46,"leaksUncounted":0,"coins":8,"dmg":310910,"bossDmg":0,"heal":15472,"deaths":3,"layerGains":{"deputShip":9}}
       },
       "units": [
         ["p1",1,"op","chess_char_2_03_b",1,"uniequip_002_bubble",2596.86,1,3,10,16293,4661,130,40,2],
@@ -424,7 +424,7 @@
       "hooks": [1,202,4200,576,576,949,946,234,143,186,92,91,0,23405,21,31,186,43,1,143,3,0,0],
       "events": {"atk":665,"bounty":4,"cast":14,"deploy":14,"die":143,"dmg":874,"engage":10,"fx":293,"heal":153,"layer":3,"leak":43,"rate":82,"skill":183,"spawn":200,"status":114},
       "fx": {"appear":8,"buff":1,"counter":38,"disappear":8,"domain":144,"garrison":3,"phase":6,"strike":13,"summon":56,"telegraph":1,"volley":13,"zone":2},
-      "snaps": "0dd1b431 816b85af 6fda6d03 a7733e87 5f2934f9 61037ed6 26f6ee2a c5b104c1 7b372010 0123b6f1 5d036f1c 11f0092f 3d42efae 554fe38e"
+      "snaps": "0dd1b431 816b85af 6fda6d03 a7733e87 5f2934f9 61037ed6 775494e7 2a86cb12 762299ae 802ff038 98fe683e 69974ef8 c4e364f8 0c97a555"
     },
     "roster-007": {
       "about": "pass 0 band 3: chess_char_2_12_b chess_char_2_11_b chess_char_2_16_b chess_char_2_19_b chess_char_2_22_b chess_char_2_13_b chess_char_2_14_b chess_char_2_15_b chess_char_2_17_b chess_char_2_18_b chess_char_2_20_b chess_char_2_21_b",
@@ -1829,13 +1829,13 @@
       "time": 100.5,
       "ticks": 3015,
       "reason": "cleared",
-      "killed": 63,
+      "killed": 66,
       "total": 62,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 189,
       "errors": {"count":0,"kinds":[]},
-      "players": {"p1":{"killed":63,"total":62,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":218928,"bossDmg":0,"heal":15277,"deaths":2,"layerGains":{}}},
+      "players": {"p1":{"killed":66,"total":62,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":218928,"bossDmg":0,"heal":15277,"deaths":2,"layerGains":{}}},
       "units": [
         ["p1",1,"op","chess_char_1_06_b",0,"none",4490.09,1,5,0,0,0,0,0,0],
         ["p1",2,"op","chess_char_1_10_b",0,"none",3325.52,1,3,0,0,0,0,0,0],
@@ -1870,7 +1870,7 @@
       "hooks": [1,82,3015,321,319,448,558,38,68,68,54,51,0,12606,52,9,66,0,1,68,0,0,6],
       "events": {"atk":318,"bounty":4,"cast":3,"deploy":14,"die":68,"dmg":556,"engage":6,"fx":51,"heal":38,"rate":19,"skill":105,"spawn":80,"status":67},
       "fx": {"dodge":6,"explode":16,"pulse":12,"shield":3,"summon":2,"telegraph":12},
-      "snaps": "d1e049c8 3f556e11 cecb2bb7 5c01bd3a b854ece5 52e15e77 93c6d8cb 7020a583 f2865d02 e4ad4573"
+      "snaps": "d1e049c8 3f556e11 604a3509 32d9032e 3e93d4ab 07a09caa 8f13dfb0 b7470fe6 9c34c1de 83fe7a00"
     },
     "roster-028": {
       "about": "pass 1 band 2: chess_char_2_03_a chess_char_1_18_b chess_char_2_06_a chess_char_1_19_b chess_char_2_01_a chess_char_2_02_a chess_char_2_04_a chess_char_2_05_a chess_char_2_07_a chess_char_2_08_a chess_char_2_09_a chess_char_2_10_a",
@@ -2286,7 +2286,7 @@
       "time": 170,
       "ticks": 5100,
       "reason": "timeout",
-      "killed": 56,
+      "killed": 59,
       "total": 44,
       "unspawned": 0,
       "bossHpLeft": null,
@@ -2294,7 +2294,7 @@
       "errors": {"count":0,"kinds":[]},
       "players": {
         "p1": {
-          "killed": 56,
+          "killed": 59,
           "total": 44,
           "perfect": false,
           "leaks": 33,
@@ -2342,7 +2342,7 @@
       "hooks": [1,123,5100,1121,1121,2663,2893,5793,80,108,49,45,0,15914,403,72,92,28,1,85,5,6,5],
       "events": {"atk":1469,"bounty":2,"cast":3,"deploy":28,"die":80,"dmg":2880,"engage":10,"fx":135,"heal":434,"layer":5,"leak":28,"rate":109,"skill":94,"spawn":107,"status":210},
       "fx": {"aoe":3,"burst":6,"camouflage":2,"dodge":5,"dollEnd":1,"ember":2,"explode":1,"garrison":5,"pulse":49,"revive":5,"shell":5,"shieldBreak":2,"sp":15,"substitute":3,"summon":16,"swap":1,"takeoff":2,"telegraph":2,"zone":10},
-      "snaps": "c68eebde ee30ed9a 6fcb8fbc c301f631 d16a045f 34860b7a d48073fe 5691e4aa 5744b9b1 916fdffc a2113f3e 97dfa381 c9a482f9 324c890c ba846aa7 02d1a715 a6562a5b"
+      "snaps": "c68eebde ee30ed9a 6fcb8fbc c301f631 17bb852d abe0cf94 d16347f5 57242839 44c8825a 9e1b081f 6ad01d22 d1f11eb8 1efa9645 8c175600 0a4c4214 e733cf31 d8300d56"
     },
     "roster-035": {
       "about": "pass 1 band 4: chess_char_3_10_b chess_char_3_12_b chess_char_3_13_b chess_char_3_19_b chess_char_3_11_b chess_char_3_20_b chess_char_3_18_b chess_char_3_09_b chess_char_3_14_b chess_char_3_15_b chess_char_3_16_b chess_char_3_17_b token_10018_robrta_mach token_10018_robrta_mach",
@@ -3146,14 +3146,14 @@
       "time": 156.2,
       "ticks": 4686,
       "reason": "cleared",
-      "killed": 107,
+      "killed": 111,
       "total": 44,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 18,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {"killed":107,"total":44,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":326973,"bossDmg":0,"heal":1533,"deaths":2,"layerGains":{"raidShip":24}}
+        "p1": {"killed":111,"total":44,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":326973,"bossDmg":0,"heal":1533,"deaths":2,"layerGains":{"raidShip":24}}
       },
       "units": [
         ["p1",1,"op","chess_char_3_12_a",1,null,5006.43,1,26,10,56864,2070,1533,84,3],
@@ -3193,7 +3193,7 @@
       "hooks": [1,138,4686,598,598,901,921,326,116,124,61,61,0,17523,19,46,114,0,1,137,5,0,0],
       "events": {"atk":598,"bounty":4,"cast":1,"deploy":24,"die":124,"dmg":819,"engage":9,"fx":202,"heal":66,"layer":5,"rate":20,"skill":122,"spawn":130,"status":44},
       "fx": {"aoe":21,"blink":7,"bondMilestone":1,"buff":7,"dp":28,"ember":15,"garrison":5,"revive":1,"saltCannonHit":8,"saltCannonShot":8,"shield":3,"shieldBreak":22,"sp":3,"summon":26,"telegraph":15,"volley":30,"wolfShadow":2},
-      "snaps": "2e1690af 7adc571a f8d9fccd 04729c0f 1aa03b54 d93a82a5 e4621e7a d6701e1a 8f6e217d 3fb7b9bb 70b540fb b1d1c6c0 1a5dd50e 15a4a5a9 4821a5f4 b003f6df"
+      "snaps": "2e1690af 7adc571a 88098535 1e625406 0d13e035 02a250ef 6adfd7f4 8afd976c ca398f81 e5289949 a8aebd4d fe4cbd54 20bc0817 e862eea0 1e7ed9c5 9b3ab323"
     },
     "roster-049": {
       "about": "pass 2 band 4: chess_char_4_07_a chess_char_4_10_a chess_char_4_03_a chess_char_4_08_a chess_char_4_11_a chess_char_4_01_a chess_char_4_02_a chess_char_4_04_a chess_char_4_05_a chess_char_4_06_a chess_char_4_09_a chess_char_4_12_a token_10009_weedy_cannon",
@@ -3345,14 +3345,14 @@
       "time": 164.33,
       "ticks": 4930,
       "reason": "cleared",
-      "killed": 68,
+      "killed": 70,
       "total": 65,
       "unspawned": 0,
       "bossHpLeft": null,
       "rngDraws": 3,
       "errors": {"count":0,"kinds":[]},
       "players": {
-        "p1": {"killed":68,"total":65,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":585477,"bossDmg":0,"heal":23055,"deaths":0,"layerGains":{"indomShip":8}}
+        "p1": {"killed":70,"total":65,"perfect":true,"leaks":0,"leaksUncounted":0,"coins":8,"dmg":585477,"bossDmg":0,"heal":23055,"deaths":0,"layerGains":{"indomShip":8}}
       },
       "units": [
         ["p1",1,"op","chess_char_4_07_b",1,"uniequip_002_yu",4772.71,1,7,0,2748,10857,10758,0,1],
@@ -3391,7 +3391,7 @@
       "hooks": [1,89,4930,270,270,675,1018,4391,71,74,65,64,0,22000,883,0,71,0,1,111,1,0,0],
       "events": {"atk":291,"bounty":4,"deploy":15,"die":74,"dmg":1018,"engage":7,"fx":80,"heal":103,"layer":1,"rate":97,"skill":129,"spawn":87,"status":48},
       "fx": {"coldWind":1,"explosion":37,"frostNova":1,"garrison":1,"heal":15,"iceSpike":1,"ripple":2,"summon":3,"veenVolley":19},
-      "snaps": "901af86a 98e107f6 db722763 8fd67c8b 9b7b2206 15ae520f 4d9fe401 98362b8a a3f7c7b0 36d44ff0 c8a84d10 2779f568 958f0dcc 22a39721 d6d36249 ba899aba e32a5a32"
+      "snaps": "901af86a 98e107f6 03dcda10 7d9376f9 2196bc8b 724e643f 89121c0f c166e6d8 e74125c2 981f7d56 cd760195 eab4836d 3591f56a fcc114f7 5e2978cb 1beea1f9 b96b68a1"
     },
     "roster-052": {
       "about": "pass 2 band 5: chess_char_4_13_b chess_char_4_14_b chess_char_4_16_b chess_char_4_15_b chess_char_4_21_b chess_char_4_23_b chess_char_4_19_b chess_char_4_12_b chess_char_4_17_b chess_char_4_18_b chess_char_4_20_b chess_char_4_22_b token_10032_jesca2_jckshd token_10027_ironmn_pile2 token_10027_ironmn_pile2 token_10029_slent2_protrb token_10003_cgbird_bird token_10003_cgbird_bird",
@@ -3791,7 +3791,7 @@
       "time": 214.33,
       "ticks": 6430,
       "reason": "cleared",
-      "killed": 42,
+      "killed": 44,
       "total": 158,
       "unspawned": 0,
       "bossHpLeft": null,
@@ -3799,7 +3799,7 @@
       "errors": {"count":0,"kinds":[]},
       "players": {
         "p1": {
-          "killed": 42,
+          "killed": 44,
           "total": 158,
           "perfect": false,
           "leaks": 120,
@@ -3854,7 +3854,7 @@
       "hooks": [1,198,6430,886,885,4338,5327,2124,72,194,20,20,13,19302,123,74,164,120,1,119,12,50,25],
       "events": {"atk":929,"bounty":3,"cast":4,"deploy":34,"die":74,"dmg":5289,"engage":15,"fx":454,"heal":425,"layer":12,"leak":120,"rate":224,"skill":40,"spawn":185,"status":473},
       "fx": {"aoe":6,"appear":9,"blast":8,"blink":1,"burst":50,"copy":1,"disappear":9,"dodge":25,"downed":2,"dp":1,"ember":2,"explode":13,"heal":48,"levitate":63,"meltdown":43,"mote":50,"reweave":1,"saltCannonHit":11,"saltCannonShot":11,"shield":73,"sp":1,"summon":5,"talent":1,"telegraph":10,"zone":10},
-      "snaps": "0dcb325d 0d2d914c 0435fd24 cd3920ea 35086e10 77b514b2 bc5e63d2 fe962dcc 6a7d4d1a 8f09af46 6cdd5aab 5c5ccfc4 146604bb f6d16783 16d771cd f1e37be5 bd7e45f6 7525da72 f17fb750 0c197ca3 74cceb46 0c8f59cc"
+      "snaps": "0dcb325d 0d2d914c 126ce3ab 8367bf58 b1c63ce7 a68cf752 400c66ba cf983da4 aeba4235 7bd528be 341be1b4 858ca4e4 f68ad4e1 1484a756 e14b68ec 6962acde baf7ac4e 00986f53 f6b695e2 216926ea e063720c ac1c4fae"
     },
     "roster-059": {
       "about": "pass 2 band 7: chess_char_6_04_b chess_char_6_14_b chess_char_6_05_b chess_char_6_13_b chess_char_6_03_b chess_char_6_06_b chess_char_6_07_b chess_char_6_08_b chess_char_6_09_b chess_char_6_10_b chess_char_6_11_b chess_char_6_12_b token_10017_skadi2_dedant token_10054_phatm2_encdool",

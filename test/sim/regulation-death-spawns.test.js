@@ -66,7 +66,7 @@ for (const [key, childKey, delay] of cases) {
   });
 }
 
-function leakReplacement(kind, parentKey) {
+function leakReplacement(kind, parentKey, count = 1) {
   const route = { motion: 'WALK', start: [9, 3], end: [9, 2], steps: [] };
   const sourcePlayerId = kind === 'unite' ? 'p_1' : 'p_0';
   const players = [{ playerId: 'p_0', seat: 0, side: 'L', colOffset: 0, units: [], bonds: {} }];
@@ -78,7 +78,7 @@ function leakReplacement(kind, parentKey) {
   h.step();
   h.b.kill(h.enemies().find(e => e.defId === parentKey), null);
   h.runToEnd(spec.timeLimit);
-  assert.equal(h.eventsOf('leak').length, 1, 'the child walks into the goal');
+  assert.equal(h.eventsOf('leak').length, count, 'all children walk into the goal');
   assert.equal(h.b.errorCount, 0);
   return { b: h.b, result: h.result(), spec };
 }
@@ -124,6 +124,45 @@ test('a Sarkaz child born inside 联防 keeps the runtime LP exemption', () => {
     const checked = validateClientResult(spec, compactResult(result), { gd: match.m.gd });
     assert.equal(checked.ok, true, checked.reason);
     assert.equal(checked.result.perPlayer.p_0.leaked[0].uniteRuntime, true);
+  } finally { match.m.dispose(); }
+});
+
+test('sand beasts and rock spiders bill each death offspring on the normal field', () => {
+  const match = makeMatch({ version, data: raw, mode: 'coop', humans: 2, fake: true, instant: false }).start();
+  try {
+    match.toPrep(1, { band: 'band_amiya' });
+    const m = match.m;
+    for (const [parent, count] of [['enemy_1131_sbeast', 2], ['enemy_1132_sarchn', 3], ['enemy_1133_harchn', 4]]) {
+      for (const [suffix, child] of [['', 'enemy_1137_plasm'], ['_2', 'enemy_1138_tumor']]) {
+        const key = parent + suffix;
+        const { b, result, spec } = leakReplacement('normal', key, count);
+        assert.deepEqual([result.total, result.resolved, battleProgress(b).leaks], [1, 1, count], key);
+        const checked = validateClientResult(spec, compactResult(result), { gd: m.gd });
+        assert.equal(checked.ok, true, checked.reason);
+        const row = checked.result.perPlayer.p_0;
+        assert.equal(row.perfect, false, key);
+        assert.deepEqual(row.leaked.map(l => [l.enemyKey, l.lpr, l.counted]), Array.from({ length: count }, () => [child, 1, true]), key);
+        m.lastResults.set('p_0', row);
+        m.lastResults.set('p_1', { total: 1, killed: 1, leaked: [], perfect: true });
+        const plan = planUnite(m, m.lastResults);
+        assert.deepEqual(plan?.leaked.map(l => [l.enemyKey, l.sourcePlayerId]), Array.from({ length: count }, () => [child, 'p_0']), key);
+      }
+    }
+    const player = m.players.get('p_0');
+    const before = player.lp;
+    m.settle(null, null);
+    assert.equal(player.lp, before - 4, 'four surviving children cost four LP without interception');
+  } finally { match.m.dispose(); }
+});
+
+test('rock spider offspring born inside 联防 do not cost additional LP', () => {
+  const { result, spec } = leakReplacement('unite', 'enemy_1133_harchn_2', 4);
+  const match = makeMatch({ version, data: raw, mode: 'coop', humans: 2, fake: true, instant: false }).start();
+  try {
+    const checked = validateClientResult(spec, compactResult(result), { gd: match.m.gd });
+    assert.equal(checked.ok, true, checked.reason);
+    assert.deepEqual(checked.result.perPlayer.p_0.leaked.map(l => [l.counted, l.uniteRuntime]), Array.from({ length: 4 }, () => [true, true]));
+    assert.deepEqual([...uniteSurvivors({ notReentered: new Map() }, checked.result)], []);
   } finally { match.m.dispose(); }
 });
 
@@ -204,7 +243,7 @@ test('shared delayed replacement also holds the last rock spider until all four 
     const childKey = raw.enemies[key].talents.bbStr['deathrattle.enemy_key'];
     const kids = h.enemies().filter(e => e.defId === childKey);
     assert.equal(kids.length, 4, key);
-    assert.ok(kids.every(e => e.counted === false), 'spider replacements keep their existing accounting');
+    assert.ok(kids.every(e => e.counted && !e.inTotal), 'the children count for settlement and stay outside the wave counter');
     for (const e of kids) h.b.kill(e, null);
     h.step();
     assert.equal(h.b.finished, true);

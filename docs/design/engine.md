@@ -467,7 +467,15 @@ silence does not suppress these death talents. Sources, exact ids and retained p
 
 The four walking Sarkaz replacements use their enemy records for leak accounting. Each costs 1 LP on the
 original field and can re-enter through 联防. They stay outside the scheduled wave counter. Replacements born
-inside 联防 follow its runtime-spawn exemption. The stationary Blood Ambers and rock-spider spawn rules are separate.
+inside 联防 follow its runtime-spawn exemption. The stationary Blood Ambers remain uncounted.
+
+### Regulation rock-spider and sand-beast death splits
+
+变异沙地兽, 变异岩蛛 and 变异巨岩蛛, including their α variants, spawn two, three and four children on death,
+respectively. The Regulation enemy database pinned at `6f63c14e` gives 畸变赘生物 and 畸变恶性瘤
+(`enemy_1137_plasm`, `enemy_1138_tumor`) `lifePointReduce = 1`. The death splits follow those records for normal-field losses
+and 联防 re-entry. They stay outside the scheduled wave counter, and children generated on the 联防 field carry
+its runtime-spawn LP exemption.
 
 ### Regulation companion abilities
 
