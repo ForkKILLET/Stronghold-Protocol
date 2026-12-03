@@ -1,6 +1,6 @@
 // test/http-versions-config.test.js — which official versions a server offers (DESIGN §35.23, M1, §35.23.11;
 // server/http/config.js versionsFrom): the `versions` option, else SP_VERSIONS / SP_VERSION_DEFAULT /
-// SP_MAX_VERSION_HOSTS. Nothing set enables every registry id (default act2autochess); a set list narrows it.
+// SP_MAX_VERSION_HOSTS. Nothing set enables every registry id (lobby default 第三期下半); a set list narrows it.
 // Unknown ids and a default that is not enabled are warned about.
 
 import { test } from 'node:test';
@@ -29,12 +29,12 @@ function run(opts = {}, env = {}) {
 
 const ALL = ['act2autochess', 'act2autochess@V2_1', 'act1autochess', 'act1autochess@V1_1', 'act3autochess@V3_1', 'act3autochess@V3_1_1'];
 
-test('nothing set enables every version in registry order; the default stays act2autochess', () => {
+test('nothing set enables every version in registry order; the lobby starts on 第三期下半', () => {
   const r = run();
   assert.deepEqual(r, run({}, { SP_VERSIONS: 'all' }));
   assert.deepEqual(r, run({ versions: {} }));
   assert.deepEqual(r.enabled, ALL);
-  assert.equal(r.default, 'act2autochess');
+  assert.equal(r.default, 'act3autochess@V3_1_1');
   assert.equal(r.maxHosts, ALL.length - 1);
   assert.deepEqual(r.warnings, []);
 });
@@ -45,10 +45,10 @@ test('SP_VERSIONS=act2autochess, or that one id in the option, narrows to 第二
   assert.deepEqual(run({ versions: { enabled: ['act2autochess'] } }, { SP_VERSIONS: 'all' }), one);
 });
 
-test("SP_VERSIONS=all enables all six versions in registry order, one host each beyond the default", () => {
+test("SP_VERSIONS=all enables all six versions in registry order, one host per version outside 第二期下半", () => {
   const r = run({}, { SP_VERSIONS: 'all' });
   assert.deepEqual(r.enabled, ALL);
-  assert.equal(r.default, 'act2autochess');
+  assert.equal(r.default, 'act3autochess@V3_1_1');
   assert.equal(r.maxHosts, ALL.length - 1);
   assert.deepEqual(r.warnings, []);
 });

@@ -1,4 +1,4 @@
-import { VERSIONS, DEFAULT_VERSION } from '../shared/versions.js';
+import { VERSIONS, lobbyDefaultFor } from '../shared/versions.js';
 import {REPLAY_DEFAULTS} from './users/replays.js';
 // Operator settings only. No gameplay data, credentials, global env mutation or hot reload.
 import fs from 'node:fs';
@@ -48,7 +48,7 @@ export const SERVER_FIELDS=Object.freeze([
  ['replays.perUser','replayLimit','SP_REPLAY_LIMIT',REPLAY_DEFAULTS.perUser,integer(0,100)],
  ['replays.maxBytes','replayMaxBytes','SP_REPLAY_MAX_BYTES',REPLAY_DEFAULTS.maxBytes,integer(65536,64*1024*1024)],
  ['versions.enabled','enabledVersions','SP_VERSIONS','all',v=>v==='all'||(Array.isArray(v)&&v.length>0&&v.every(id=>VERSIONS.some(e=>e.id===id))),v=>v.trim()==='all'?'all':v.split(',').map(x=>x.trim())],
- ['versions.default','defaultVersion','SP_VERSION_DEFAULT',DEFAULT_VERSION,v=>VERSIONS.some(e=>e.id===v),v=>v.trim()],
+ ['versions.default','defaultVersion','SP_VERSION_DEFAULT',opts=>lobbyDefaultFor(opts.enabledVersions),v=>VERSIONS.some(e=>e.id===v),v=>v.trim()],
  ['versions.maxHosts','maxVersionHosts','SP_MAX_VERSION_HOSTS',VERSIONS.length-1,integer(0,32)],
  ['rooms.versionVoteMs','versionVoteMs','SP_VERSION_VOTE_MS',LOBBY_DEFAULTS.versionVoteMs,duration],
  ['rooms.versionRetryMs','versionRetryMs','SP_VERSION_RETRY_MS',LOBBY_DEFAULTS.versionRetryMs,duration],
@@ -97,7 +97,7 @@ export function resolveServerConfig(options={}, {env=process.env,root=ROOT,log=n
  const resolved={...options},values={},sources={};
  for(const [key,option,envKey,fallback,valid,parse=Number] of SERVER_FIELDS){
   const [group,name]=key.split('.');
-  let value=typeof fallback==='function'?fallback():fallback,source='default';
+  let value=typeof fallback==='function'?fallback(resolved):fallback,source='default';
   if(Object.hasOwn(doc[group]||{},name)){value=doc[group][name];source='file';}
   const raw=env[envKey];
   if(raw!=null&&String(raw).trim()!==''){

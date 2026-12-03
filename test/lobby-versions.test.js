@@ -684,7 +684,7 @@ test('startMatch: a version room plays in its version host (version + requireCs)
   ok(h.lobby.start(q));
   assert.equal(hosted.length, 1);
   const keys = Object.keys(Rec.last).sort();
-  assert.deepEqual(keys, ['aiPicksLast', 'broadcast', 'combatSpeed', 'consoleEnabled', 'cs', 'data', 'difficulty', 'hostId', 'log', 'matchNo', 'mode', 'modeId', 'now', 'onEnd', 'pauseMode', 'prepMultiplier', 'prepSeconds', 'replayMaxBytes', 'roomCode', 'seats', 'seed', 'send', 'spectators', 'userPersistence', 'workerPool']);
+  assert.deepEqual(keys, ['aiPicksLast', 'broadcast', 'combatSpeed', 'consoleEnabled', 'cs', 'data', 'difficulty', 'hiddenCoreRule', 'hostId', 'log', 'matchNo', 'mode', 'modeId', 'now', 'onEnd', 'pauseMode', 'prepMultiplier', 'prepSeconds', 'replayMaxBytes', 'roomCode', 'seats', 'seed', 'send', 'spectators', 'userPersistence', 'workerPool']);
   // a version room without a version host, and the real Match class: never in this process
   const lone = new Lobby({ registry: new SessionRegistry(), log: quiet, content: { cs: VANILLA }, getData, versions: versionStub() });
   const s = lone.registry.create('C');

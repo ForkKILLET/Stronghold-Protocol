@@ -20,7 +20,7 @@
 //              versions/<slug>/ — lowercase and safe on every OS (no '@'); a path or a file name uses versionSlug()
 //
 // The default is a code constant, never a server setting: data, rooms and logs without a version mean act2autochess.
-// The lobby's preselected version is a separate constant; this fork keeps 第二期下半. Server configuration may override it.
+// The lobby preselects 第三期下半. Server configuration may override it.
 // tools/versions/<slug>.mjs holds each version's build profile (pins, adapters, expected counts). M0 built the data;
 // M2 tools bootstrap a selected version per process/worker (DESIGN §35.22.7–§35.22.9). Since M1 (DESIGN §35.23) a
 // server serves the versions it enables, plays their rooms in version match hosts, and the page loads their data
@@ -33,8 +33,7 @@ import { modeIdFor } from './constants.js';
 /** The version every record without one means (today's 第二期下半: act2autochess V2_2). */
 export const DEFAULT_VERSION = 'act2autochess';
 
-/** The fork keeps 第二期下半 preselected until the new season is explicitly selected. */
-export const LOBBY_DEFAULT_VERSION = DEFAULT_VERSION;
+export const LOBBY_DEFAULT_VERSION = 'act3autochess@V3_1_1';
 
 /**
  * @typedef {{ id: string, season: string, family: 'covenant' | 'regulation', label: string, roomModes: readonly string[], dir: string }} OfficialVersion
@@ -49,6 +48,13 @@ export const VERSIONS = Object.freeze([
   { id: 'act3autochess@V3_1', season: 'act3autochess', family: 'regulation', label: N_('第三期上半'), roomModes: ['solo', 'coop'], dir: 'versions/act3autochess-v3_1/' },
   { id: 'act3autochess@V3_1_1', season: 'act3autochess', family: 'regulation', label: N_('第三期下半'), roomModes: ['solo', 'coop'], dir: 'versions/act3autochess-v3_1_1/' },
 ].map((v) => /** @type {OfficialVersion} */ (Object.freeze({ ...v, roomModes: Object.freeze(v.roomModes) }))));
+
+/** Pick the implicit lobby default from the enabled versions in registry order. @param {'all' | readonly string[]} enabled */
+export function lobbyDefaultFor(enabled) {
+  if (enabled === 'all' || enabled.includes(LOBBY_DEFAULT_VERSION)) return LOBBY_DEFAULT_VERSION;
+  if (enabled.includes(DEFAULT_VERSION)) return DEFAULT_VERSION;
+  return VERSIONS.find((v) => enabled.includes(v.id))?.id ?? DEFAULT_VERSION;
+}
 
 /**
  * The registry entry of a version id.

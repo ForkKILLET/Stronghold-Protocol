@@ -30,6 +30,18 @@ test('options > env > file > defaults, immutable snapshots and no environment mu
  const b=resolveServerConfig({},{root:f.root,env:{}});assert.equal(b.options.maxRooms,3,'a later startup reads the new file');
  assert.equal(resolveServerConfig({},{root:f.root,env:{SP_MAX_ROOMS:'bad'}}).options.maxRooms,3,'an invalid legacy env falls back to the file');
 });
+test('the implicit lobby default follows enabled versions and yields to explicit settings', t => {
+ const lower = 'act3autochess@V3_1_1';
+ const f = fixture(t);
+ const resolve = (options = {}, env = {}) => resolveServerConfig(options, {root:f.root,env}).options.versions.default;
+ assert.equal(resolve(), lower);
+ assert.equal(resolve({versions:{enabled:['act2autochess','act1autochess']}}), 'act2autochess');
+ assert.equal(resolve({versions:{enabled:['act3autochess@V3_1','act1autochess']}}), 'act1autochess');
+ f.write({versions:{default:'act2autochess'}});
+ assert.equal(resolve(), 'act2autochess');
+ assert.equal(resolve({}, {SP_VERSION_DEFAULT:'act3autochess@V3_1'}), 'act3autochess@V3_1');
+ assert.equal(resolve({versions:{default:lower}}, {SP_VERSION_DEFAULT:'act3autochess@V3_1'}), lower);
+});
 test('default path is optional, explicit paths are required, unknown/invalid settings fail closed',t=>{
  const f=fixture(t);rmSync(f.file);
  assert.equal(resolveServerConfig({},{root:f.root,env:{}}).config.file,null);

@@ -38,14 +38,16 @@ npm start
 
 | UI 名称 | ID | 数据目录 |
 | --- | --- | --- |
-| 第二期下半（默认） | `act2autochess` | `data/` |
+| 第二期下半 | `act2autochess` | `data/` |
 | 第二期上半 | `act2autochess@V2_1` | `data/versions/act2autochess-v2_1/` |
 | 第一期下半 | `act1autochess` | `data/versions/act1autochess/` |
 | 第一期上半 | `act1autochess@V1_1` | `data/versions/act1autochess-v1_1/` |
+| 第三期上半 | `act3autochess@V3_1` | `data/versions/act3autochess-v3_1/` |
+| 第三期下半（默认） | `act3autochess@V3_1_1` | `data/versions/act3autochess-v3_1_1/` |
 
-`versions.enabled` 默认为 `"all"`，也可指定 ID 数组；对应目录缺失或内容无法校验的版本不会提供给玩家。`versions.default` 默认 `act2autochess`，必须选择已启用版本；`versions.maxHosts` 控制历史版本内容 Host 的数量，不是完整 Match Worker 数。三份历史版本仍标为“预览”，选择窗保留其估算规则及文本语言说明。
+`versions.enabled` 默认为 `"all"`，也可指定 ID 数组；对应目录缺失或内容无法校验的版本不会提供给玩家。`versions.default` 默认选启用的第三期下半，其次是启用的第二期下半，再按注册表顺序选择。显式指定的 ID 应在启用列表里；`versions.maxHosts` 控制历史版本内容 Host 的数量，不是完整 Match Worker 数。第二期下半以外的版本标为“预览”，选择窗保留其估算规则及文本语言说明。
 
-玩家入口在首页四个开始操作上方的版本按钮：只保存此浏览器的大厅偏好，新建房间沿用该版本；加入他人房间时自动加载房间版本，离开后恢复偏好。等待室的“调整配置 → 基础配置 → 游戏版本”由创建者发起投票，在座真人全部同意后切换并重新准备，已开始的对局不切版本；本服公共匹配仍只接受默认版本。博士档案的版本下拉仅筛选已有统计和记录，不切换大厅或房间规则。
+玩家入口在首页四个开始操作上方的版本按钮：只保存此浏览器的大厅偏好，新建房间沿用该版本；加入他人房间时自动加载房间版本，离开后恢复偏好。等待室的“调整配置 → 基础配置 → 游戏版本”由创建者发起投票，在座真人全部同意后切换并重新准备，已开始的对局不切版本；本服公共匹配使用第二期下半。博士档案的版本下拉仅筛选已有统计和记录，不切换大厅或房间规则。
 
 修改服务器版本范围后重启生效；新增或替换版本数据还需要重新构建、发布和验证内容指纹、历史回放以及对应版本的客户端模拟。
 

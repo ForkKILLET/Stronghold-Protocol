@@ -278,8 +278,7 @@ export const REGULATION_SEASON = 'act3autochess';
 
 /**
  * The version the start-up screens wear (the entry film, the title backdrop, the title music): this browser's lobby
- * version as stored (`sp.pref.lobby.version`, the list not loaded yet), else the server default (第二期下半) — a first start keeps that default, a later
- * one on the version the lobby was left on (the owner, 2026-11-13).
+ * version as stored (`sp.pref.lobby.version`), else the built-in lobby default (第三期下半).
  * @param {any} s the app store's state
  */
 export function startupVersion(s) {

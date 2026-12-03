@@ -169,11 +169,11 @@ test('versionContentStatus / roomPluginCs: a 规程 room with gameplay plugins c
   assert.equal(V.versionContentStatus(plugins('ready'), REG, null), 'loading', 'outside a plugin room');
 });
 
-test('the match screen and replays wait through versionContentStatus, not for a plain version set only (§37.210)', () => {
+test('the match screen and historical views wait for their content', () => {
   const src = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  for (const rel of ['public/js/screens/game.js', 'public/js/screens/stats.js']) {
-    const s = src(rel);
-    assert.match(s, /versionContentStatus\(c, version, roomCs\)/, `${rel} asks versionContentStatus`);
-    assert.doesNotMatch(s, /c\.kind === 'version' && c\.version === version/, `${rel} no longer requires kind 'version'`);
-  }
+  const game = src('public/js/screens/game.js');
+  assert.match(game, /versionContentStatus\(c, version, roomCs\)/);
+  assert.doesNotMatch(game, /c\.kind === 'version' && c\.version === version/);
+  assert.match(src('public/js/screens/stats.js'), /useReplayVersion\(rec\)/);
+  assert.match(src('public/js/ui/replayVersion.js'), /versionOfData\(\{ config: data\.get\('config'\) \}\) === version/);
 });

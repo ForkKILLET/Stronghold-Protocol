@@ -45,7 +45,7 @@
   },
   "versions": {
     "enabled": "all",
-    "default": "act2autochess",
+    "default": "act3autochess@V3_1_1",
     "maxHosts": 3
   },
   "rooms": {

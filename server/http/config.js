@@ -24,7 +24,7 @@ import { LOBBY_DEFAULTS } from '../lobby.js';
 import { fileURLToPath } from 'node:url';
 import { ROOM_CODE_LEN, SPECTATOR_SEATS_CAP, acceptedSpectatorSeats } from '../../shared/constants.js';
 
-import { DEFAULT_VERSION, VERSIONS, versionById } from '../../shared/versions.js';
+import { DEFAULT_VERSION, VERSIONS, lobbyDefaultFor, versionById } from '../../shared/versions.js';
 
 /** Repository root. */
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -178,7 +178,7 @@ function applyEnvLimits(target, table, log) {
 /**
  * The official versions this server offers (DESIGN §35.23): the `versions` option, else SP_VERSIONS ('all' or a comma
  * list of registry ids), SP_VERSION_DEFAULT and SP_MAX_VERSION_HOSTS. Nothing set enables every registry id (the lobby
- * switch on; the default version stays act2autochess). SP_VERSIONS or `versions.enabled` narrows that list —
+ * switch on; 第三期下半 preselected). SP_VERSIONS or `versions.enabled` narrows that list —
  * SP_VERSIONS=act2autochess is 第二期下半 alone, the switch off. An unknown id is warned about and dropped; nothing left
  * keeps act2autochess alone; a default that is not enabled is warned about and replaced by the first enabled id in
  * registry order. `enabled` comes out in registry order. `maxHosts` caps the version match hosts (server/match/host,
@@ -214,7 +214,7 @@ export function versionsFrom(opts, log = null) {
   const enabled = VERSIONS.map((v) => v.id).filter((id) => ids.includes(id));
   const envDefault = String(process.env.SP_VERSION_DEFAULT ?? '').trim();
   const want = o.default != null ? String(o.default).trim() : (envDefault || null);
-  let def = want ?? (enabled.includes(DEFAULT_VERSION) ? DEFAULT_VERSION : enabled[0]);
+  let def = want ?? lobbyDefaultFor(enabled);
   if (!enabled.includes(def)) {
     log?.warn?.(`[versions] default version "${def}" is not enabled, using ${enabled[0]}`);
     def = enabled[0];

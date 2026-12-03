@@ -20,7 +20,7 @@ import { StubMatch as Match } from '../server/match/StubMatch.js';
 import { Match as RealMatch, parseBotRehearsal, parseCombat } from '../server/match/Match.js';
 import { TestClient } from './helpers/wsClient.js';
 import { ERR, MAX_SEATS, MAX_SPECTATORS, PHASE, EMOTES } from '../shared/constants.js';
-import { DEFAULT_VERSION, VERSIONS } from '../shared/versions.js';
+import { DEFAULT_VERSION, LOBBY_DEFAULT_VERSION, VERSIONS } from '../shared/versions.js';
 
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -69,7 +69,7 @@ function clientPool(getUrl) {
 }
 
 async function createRoom(c, mode = 'coop', difficulty = 'NORMAL') {
-  const r = await c.request({ t: 'room.create', mode, difficulty });
+  const r = await c.request({ t: 'room.create', mode, difficulty, version: DEFAULT_VERSION });
   assert.equal(r.t, 'ok', JSON.stringify(r));
   return c.waitFor('room.state', (s) => s.hostId === c.id && s.mode === mode);
 }
@@ -1338,14 +1338,16 @@ describe('websocket lobby', () => {
 
   test('healthz counts rooms and sockets', async () => {
     const c = await pool.player('Counter');
-    await createRoom(c);
+    await expectOk(c, { t: 'room.create', mode: 'coop', difficulty: 'NORMAL' });
+    const room = await c.waitFor('room.state', (state) => state.hostId === c.id);
+    assert.equal(room.version, LOBBY_DEFAULT_VERSION);
     const r = await httpReq(srv.port, '/healthz');
     const h = JSON.parse(r.body.toString());
     assert.ok(h.rooms >= 1);
     assert.ok(h.sockets >= 1);
     assert.ok(h.sessions >= 1);
     assert.deepEqual(h.versions.enabled, VERSIONS.map((v) => v.id), 'nothing set enables every version (DESIGN §35.23.11)');
-    assert.equal(h.versions.default, DEFAULT_VERSION);
+    assert.equal(h.versions.default, LOBBY_DEFAULT_VERSION);
     assert.equal(h.versions.hosts.workers, 0, 'an idle server has forked no version match host');
     assert.equal(h.versions.hosts.matches, 0);
     assert.equal(srv.versionHosts.stats().workers, 0);

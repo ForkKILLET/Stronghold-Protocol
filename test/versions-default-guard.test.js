@@ -50,13 +50,13 @@ async function withUnsetVersions(fn) {
   }
 }
 
-/** A fresh co-op/NORMAL room's room.state and the host's welcome, on the default data, with nothing narrowing the versions. */
+/** A fresh co-op/NORMAL room on the legacy data, with the stock server welcome. */
 async function freshRoom() {
   const srv = await withUnsetVersions(() => startServer({ port: 0, host: '127.0.0.1', quiet: true }));
   const c = await TestClient.connect(`ws://127.0.0.1:${srv.port}/ws`);
   try {
     const welcome = await c.hello('Guard');
-    const r = await c.request({ t: 'room.create', mode: 'coop', difficulty: 'NORMAL' });
+    const r = await c.request({ t: 'room.create', mode: 'coop', difficulty: 'NORMAL', version: 'act2autochess' });
     assert.equal(r.t, 'ok', JSON.stringify(r));
     const state = await c.waitFor('room.state', (s) => s.hostId === welcome.playerId);
     return { welcome, state };

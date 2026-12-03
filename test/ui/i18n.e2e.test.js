@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHROME, hasChrome, sleep } from '../e2e/client.mjs';
+import { seedReleaseRead } from '../helpers/releaseNotes.js';
 import { NAME_MAX_LEN } from '../../shared/constants.js';
 
 const ENABLED = process.env.SP_E2E === '1' && hasChrome();
@@ -37,9 +38,15 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
     const puppeteer = (await import('puppeteer-core')).default;
     srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, userFile: ':memory:' });
     base = `http://127.0.0.1:${srv.port}`;
-    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--force-device-scale-factor=1'] });
+    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio', '--force-device-scale-factor=1'] });
   });
   after(async () => { removePacks(); await browser?.close(); await srv?.close(); });
+
+  const titlePage = async () => {
+    const page = await browser.newPage();
+    await seedReleaseRead(page);
+    return page;
+  };
 
   const text = (page, sel) => page.$eval(sel, (el) => el.textContent.replace(/\s+/g, ' ').trim());
   /** Read/pick through the themed menu; small language catalogues use radio buttons. */
@@ -83,7 +90,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   const gameText = (code) => { const v = JSON.parse(fs.readFileSync(path.join(ROOT, `data/i18n/${code}.json`), 'utf8')).files.config.modes.mode_multi_abyss.name; return typeof v === 'string' ? v : v._s; };
 
   test('中文 by default; English in place, kept across a reload; ?lang=zh back to Chinese', async () => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     await page.setViewport({ width: 1600, height: 900 });
     const problems = [];
     page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
@@ -91,15 +98,15 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
     page.on('response', (r) => { if (r.status() >= 400 && !/fonts\.(googleapis|gstatic)/.test(r.url())) problems.push(`http ${r.status()}: ${r.url()}`); });
     await page.goto(`${base}/`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('.title-screen [data-testid="lang-toggle"]');
-    // First start keeps the fork default (versions.js startupVersion).
-    assert.equal(await text(page, '.title-cn'), '卫戍协议：盟约');
+    // A fresh browser shows the regulation title.
+    assert.equal(await text(page, '.title-cn'), '卫戍协议：规程');
     assert.equal(await text(page, '.title-login .btn--primary'), '开始');
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-CN');
 
     assert.deepEqual(await menu(page), SHIPPED, 'the shipped languages');
     await pick(page, 'en');
     await page.waitForFunction(() => document.querySelector('.title-cn')?.textContent.includes('Stronghold Protocol'), { timeout: 8000 });
-    assert.equal(await text(page, '.title-cn'), 'Stronghold Protocol: Alliance');
+    assert.equal(await text(page, '.title-cn'), 'Stronghold Protocol: Regulation');
     assert.equal(await text(page, '.title-login .btn--primary'), 'Start');
     assert.match(await text(page, '.title-tag'), /^Allocate Funds and Operators/);
     assert.match(await text(page, '.app-header__connection'), /Connect|Ready to connect/);
@@ -112,20 +119,20 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
 
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('.title-screen .title-cn');
-    assert.equal(await text(page, '.title-cn'), 'Stronghold Protocol: Alliance', 'the choice survives a reload');
+    assert.equal(await text(page, '.title-cn'), 'Stronghold Protocol: Regulation', 'the choice survives a reload');
     assert.equal(await text(page, '.title-login .btn--primary'), 'Start');
 
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('.title-screen .title-cn');
     await sleep(200);
-    assert.equal(await text(page, '.title-cn'), '卫戍协议：盟约');
+    assert.equal(await text(page, '.title-cn'), '卫戍协议：规程');
     assert.equal(await page.evaluate(() => location.search), '', '?lang is removed from the address bar');
     assert.equal(await page.evaluate(() => localStorage.getItem('sp.pref.lang')), '"zh"');
     assert.deepEqual(problems, []);
     await page.close();
   });
   test('a pack dropped into the language folder or into packs/ shows in the menu and switches; English fills its gaps', async () => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     await page.setViewport({ width: 1600, height: 900 });
     const problems = [];
     page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
@@ -143,7 +150,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
 
       await pick(page, 'qaa');
       await page.waitForFunction(() => document.querySelector('.title-login .btn--primary')?.textContent.includes('Los'), { timeout: 8000 });
-      assert.equal(await text(page, '.title-cn'), 'Testprotokoll: Bund', 'an alphabetic title: the display face, an ASCII colon');
+      assert.equal(await text(page, '.title-cn'), 'Testprotokoll: Regel', 'an alphabetic title: the display face, an ASCII colon');
       assert.match(await text(page, '.title-tag'), /^Allocate Funds and Operators/, 'untranslated: English, the pack\'s fallback');
       assert.deepEqual(await page.evaluate(() => ({ lang: document.documentElement.lang, script: document.documentElement.dataset.script, pref: localStorage.getItem('sp.pref.lang') })),
         { lang: 'qaa', script: 'alphabetic', pref: '"qaa"' });
@@ -153,7 +160,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
 
       await pick(page, 'qab');
       await page.waitForFunction(() => document.querySelector('.title-login .btn--primary')?.textContent.includes('Qab-Start'), { timeout: 8000 });
-      assert.equal(await text(page, '.title-cn'), '卫戍协议：盟约', 'no fallback declared: the Chinese msgid');
+      assert.equal(await text(page, '.title-cn'), '卫戍协议：规程', 'no fallback declared: the Chinese msgid');
 
       await pick(page, 'qaa');
       await page.waitForFunction(() => document.querySelector('.title-login .btn--primary')?.textContent.includes('Los'), { timeout: 8000 });
@@ -161,7 +168,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
       await sleep(1100);
       await page.reload({ waitUntil: 'networkidle0' });
       await page.waitForSelector('.title-screen .title-cn');
-      assert.equal(await text(page, '.title-cn'), '卫戍协议：盟约', 'the stored pack is gone: Chinese');
+      assert.equal(await text(page, '.title-cn'), '卫戍协议：规程', 'the stored pack is gone: Chinese');
       assert.deepEqual(await menu(page), SHIPPED);
       assert.deepEqual(problems, []);
     } finally {
@@ -170,7 +177,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
     }
   });
   test('the shipped 日本語 / 한국어 / 繁體中文 packs: the official game texts, their UI strings, the 设置 note of a machine-translated pack', async () => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     await page.setViewport({ width: 1600, height: 900 });
     const problems = [];
     page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
@@ -234,7 +241,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   };
 
   test('a late English pack cannot overwrite a newer Traditional Chinese selection; its cache remains reusable', async (t) => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     t.after(() => page.close());
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await holdPacks(page, ['en']);
@@ -251,7 +258,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   });
 
   test('selecting the displayed default language cancels a pending pack', async (t) => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     t.after(() => page.close());
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await holdPacks(page, ['en']);
@@ -265,7 +272,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   });
 
   test('repeated selections reuse a pending pack and still supersede an intervening selection', async (t) => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     t.after(() => page.close());
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await holdPacks(page, ['en', 'zh-TW']);
@@ -283,7 +290,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   });
 
   test('a failed latest selection keeps the last successful UI and menu; an older pack stays stale', async (t) => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     t.after(() => page.close());
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await holdPacks(page, ['en', 'zh-TW']);
@@ -299,7 +306,7 @@ describe('language switch on the title screen', { skip: !ENABLED && 'set SP_E2E=
   });
 
   test('a stale failure leaves a newer pending dropdown selection intact', async (t) => {
-    const page = await browser.newPage();
+    const page = await titlePage();
     t.after(() => page.close());
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'networkidle0' });
     await holdPacks(page, ['en', 'zh-TW']);
