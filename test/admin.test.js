@@ -5,6 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {startServer} from '../server/index.js';
+import {DEFAULT_VERSION} from '../shared/versions.js';
 import {adminPassword,createAdmin} from '../server/admin/index.js';
 import {createAdminSnapshot} from '../server/admin/snapshot.js';
 import {createAdminUpstream} from '../server/admin/upstream.js';
@@ -126,8 +127,11 @@ test('real Match Worker summaries update without checkpoints and admin reads do 
   assert.equal(srv.registry.size,0);assert.equal(srv.network.connectionCount,0);
   for(const name of ['甲','乙']){const c=await TestClient.connect(srv.url.replace('http:','ws:')+'/ws');await c.hello(name);clients.push(c);}
   const [host,guest]=clients;
-  assert.equal((await host.request({t:'room.create',mode:'coop',difficulty:'HARD'})).t,'ok');
-  const room=await host.waitFor('room.state');await guest.request({t:'room.join',code:room.code});await guest.request({t:'room.ready',ready:true});await host.request({t:'room.start'});
+  assert.equal((await host.request({t:'room.create',mode:'coop',difficulty:'HARD',version:DEFAULT_VERSION})).t,'ok');
+  const room=await host.waitFor('room.state');
+  assert.equal((await guest.request({t:'room.join',code:room.code})).t,'ok');
+  assert.equal((await guest.request({t:'room.ready',ready:true})).t,'ok');
+  assert.equal((await host.request({t:'room.start'})).t,'ok');
   await host.waitFor('m.public',p=>p.phase==='INFO_CHECK');
   const match=srv.lobby.rooms.get(room.code).match;
   assert.equal(match.remote,true);match.snapshot=()=>{throw Error('admin must not checkpoint');};

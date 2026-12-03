@@ -31,11 +31,17 @@ test('collector snapshot is opt-in, separately authenticated, read-only and abse
 
 test('panel restart leaves a live match intact; game restart retains admin login and stale data recovers', {timeout:30000},async t=>{
  let game=await startServer(opts);const port=new URL(game.telemetry.url).port;
+ t.after(()=>game.close());
  const c=await TestClient.connect(game.url.replace('http:','ws:')+'/ws');await c.hello('玩家');
- await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL'});const room=await c.waitFor('room.state');await c.request({t:'room.start'});await c.waitFor('m.public');
+ t.after(()=>c.terminate());
+ assert.equal((await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL'})).t,'ok');
+ const room=await c.waitFor('room.state');
+ if(room.content)assert.equal((await c.request({t:'room.contentReady',cs:room.content.cs})).t,'ok');
+ assert.equal((await c.request({t:'room.start'})).t,'ok');
+ await c.waitFor('m.public');
  const match=game.lobby.rooms.get(room.code).match;
  let panel=await startAdminService({port:0,host:'127.0.0.1',password,token,gameUrl:game.telemetry.url,publicDir});
- t.after(async()=>{await panel.close();await game.close();await c.terminate();});
+ t.after(()=>panel.close());
  await panel.close();assert.equal(game.lobby.rooms.get(room.code).match,match);assert.equal(c.isOpen,true);
  panel=await startAdminService({port:0,host:'127.0.0.1',password,token,gameUrl:game.telemetry.url,publicDir});
  const Cookie=await login(panel.url),headers={Cookie};
