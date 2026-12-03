@@ -13,8 +13,9 @@ import { groupEnemies, factionTypes, briefingBondTip } from './gameLogic.js';
 import { matchInfoModel, DiyBannedLine } from './matchInfo.js';
 import { factionIconUrl } from './assetUrls.js';
 import { data } from '../data.js';
-import { t, tParts, N_ } from '../../../shared/i18n.js';
+import { t, tName, tParts, N_ } from '../../../shared/i18n.js';
 import { StrategyProgress } from './strategyProgress.js';
+import { effectDesc } from './effectsList.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const TAG = { boss: N_('领袖'), bounty: N_('悬赏'), escort: N_('护卫') };
@@ -70,8 +71,10 @@ function InfoTab({ pub, priv, onChess, onBond, bandId = null, bandOwner = null, 
   const { bonds, banned, perBond, stateOf } = model;
   const disabled = new Set(bonds.filter((b) => stateOf(b.bondId)).map((b) => b.bondId));
   // While watching a teammate's prep board or combat, the drawer shows their strategy and captured progress.
-  const band = (bandId || priv?.bandId) ? data.lookup('bands', bandId || priv.bandId) : null;
-  const bandEffect = band && effects?.find(e => e.iconKind === 'band' && e.id === band.effectId);
+  const command = effects?.find(e => e.command === true);
+  const strategyId = command?.descRef?.bandId || bandId || priv?.bandId;
+  const band = strategyId ? data.lookup('bands', strategyId) : null;
+  const bandEffect = command || (band && effects?.find(e => e.iconKind === 'band' && e.id === band.effectId));
   const stage = pub?.stageId ? data.lookup('stages', pub.stageId) : null;
   // only greyed bonds, most banned members first: a lit bond is never listed (perBond holds greyed bonds only; until
   // §37.396 a lit 规程 add-on whose members were banned through their cores came in with a red ring and a count)
@@ -80,8 +83,8 @@ function InfoTab({ pub, priv, onChess, onBond, bandId = null, bandOwner = null, 
   return html`<div class="edrawer__body">
     ${band ? html`<div class="iband">
       <${BandIcon} bandId=${band.bandId} size="md" />
-      <div><span class="sw-sec__name"><i>[</i> STRATEGY // ${bandOwner ? t('{bandOwner} 的策略', { bandOwner }) : t('我的策略')} <i>]</i></span><b>${band.name} <small class="t-lo">${band.effectName}</small></b>
-        <${RichText} text=${band.descRaw || band.desc} class="iband__desc" /><${StrategyProgress} effect=${bandEffect} /></div>
+      <div><span class="sw-sec__name"><i>[</i> STRATEGY // ${bandOwner ? t('{bandOwner} 的策略', { bandOwner }) : t('我的策略')} <i>]</i></span><b>${band.name} <small class="t-lo">${command ? tName(command.name) : band.effectName}</small></b>
+        <${RichText} text=${command ? effectDesc(command) : band.descRaw || band.desc} class="iband__desc" /><${StrategyProgress} effect=${bandEffect} /></div>
     </div>` : null}
     ${stage ? html`<p class="istage"><${Icon} name="rook" />${t('战场：')}<b>${stage.name || stage.id}</b></p>` : null}
     <h4 class="ihead"><span class="sw-sec__name"><i>[</i> ${t('本局禁用干员情况')} <i>]</i></span> <small class="num">${banned.length}</small></h4>

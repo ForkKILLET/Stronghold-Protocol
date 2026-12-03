@@ -49,7 +49,7 @@ export class PlayerViews {
   }
 
   bandProgressView() {
-    return this.command ? {} : bandProgressView(this);
+    return bandProgressView(this);
   }
 
   effectsView() {

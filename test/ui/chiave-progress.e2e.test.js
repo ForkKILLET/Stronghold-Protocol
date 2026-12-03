@@ -20,12 +20,14 @@ for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/g
     }
     h.m.round++;
     const nextRound = structuredClone(ps.effectsView()[0]);
-    const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, userFile: ':memory:', clientBuild: false, assetIndex: false, announcementsFile: null });
+    const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, roomWorkers: 0, matchWorkers: 0,
+      userFile: ':memory:', clientBuild: false, assetIndex: false, announcementsFile: null, serverConfigFile: false });
     const out = new URL('../e2e/out/chiave-progress/', import.meta.url); mkdirSync(out, { recursive: true });
     let browser;
     try {
       browser = await puppeteer.launch({ browser: engine, executablePath, headless: true,
-        args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : [] });
+        args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : ['-remote-allow-system-access'],
+        extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2 } });
       const page = await browser.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
       const settleTip = async text => {
         await page.waitForFunction(text => {
@@ -55,7 +57,7 @@ for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/g
         }, {}, effect);
       }
       const geometry = () => page.$eval('.effect--band', el => {
-        const i = el.getBoundingClientRect(), n = el.querySelector('.effect__progress').getBoundingClientRect();
+        const i = el.getBoundingClientRect(), n = el.closest('.effects__row').querySelector('.effect__progress').getBoundingClientRect();
         return { gap: i.left - n.right, centerError: Math.abs((i.top + i.bottom - n.top - n.bottom) / 2), left: n.left };
       });
       const desktop = await geometry(); assert.ok(desktop.gap >= 2 && desktop.centerError < 1 && desktop.left >= 0);

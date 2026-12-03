@@ -5,8 +5,10 @@ import { t, N_ } from '../../../shared/i18n.js';
 const LABELS = {
   refresh: N_('主动刷新'), spend: N_('累计消费'), 'spend-once': N_('累计消费'),
   'refresh-uses': N_('本回合特殊刷新'), income: N_('下回合追加资金'), exchange: N_('本回合交换'), discount: N_('本回合优惠'),
+  'shop-discount': N_('当前等级获得的干员'), purchase: N_('购买干员'), 'refresh-income': N_('本回合主动刷新'),
+  promotion: N_('本回合晋升精锐'), 'equipment-merge': N_('本回合装备合并'),
 };
-const CONSUMED = new Set(['refresh-uses', 'exchange', 'discount']);
+const CONSUMED = new Set(['refresh-uses', 'exchange', 'discount', 'refresh-income', 'promotion', 'equipment-merge']);
 
 /** One presentation for the sidebar, tooltip and strategy details; all values belong to the shown player. */
 export function strategyProgressModel(effect) {
@@ -26,6 +28,7 @@ export function strategyProgressModel(effect) {
     lines.push([t('奖励状态'), effect.completed ? t('已获得') : t('未获得')]);
   } else if (CONSUMED.has(type) && full) badge = t('本回合已用尽');
   else if (type === 'income' && full) badge = t('本回合已满');
+  else if (type === 'shop-discount' && full) badge = t('本级已生效');
   const rewards = progressLabel(effect.roundProgress);
   if (rewards) {
     lines.push([t('本回合获得'), rewards]);

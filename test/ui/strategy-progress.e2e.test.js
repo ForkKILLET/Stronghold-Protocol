@@ -2,9 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { startServer } from '../../server/index.js';
+import { loadData } from '../../server/data.js';
+import { syncCommand } from '../../server/match/bandCommands.js';
+import { SharedPool } from '../../server/match/pool.js';
 import { makeMatch } from '../match/harness.js';
+import { localFontsOnly } from '../helpers/localFonts.js';
 
 for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/google-chrome-stable'], ['firefox', '/run/current-system/sw/bin/firefox']]) {
   test(`${engine}: prep strategy counters, limits and localized compact layouts`, {
@@ -38,7 +43,8 @@ for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/g
     let browser;
     try {
       browser = await puppeteer.launch({ browser: engine, executablePath, headless: true,
-        args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : [] });
+        args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : ['-remote-allow-system-access'],
+        extraPrefsFirefox: { 'media.volume_scale': '0.0' } });
       const page = await browser.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.setViewport({ width: 1484, height: 864 });
       await page.goto(`${srv.url}/dev/game-mock.html?render=fallback&shot=1&phase=PREP`, { waitUntil: 'domcontentloaded' });
@@ -55,7 +61,7 @@ for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/g
         await page.waitForFunction(badge => document.querySelector('.effect__progress')?.textContent === badge, {}, badge);
       };
       const geometry = () => page.$eval('.effect--band', el => {
-        const icon = el.getBoundingClientRect(), badge = el.querySelector('.effect__progress').getBoundingClientRect();
+        const icon = el.getBoundingClientRect(), badge = el.closest('.effects__row').querySelector('.effect__progress').getBoundingClientRect();
         return { gap: icon.left - badge.right, center: Math.abs((icon.top + icon.bottom - badge.top - badge.bottom) / 2), left: badge.left };
       });
       for (let i = 0; i < cases.length; i++) {
@@ -92,6 +98,89 @@ for (const [engine, executablePath] of [['chrome', '/run/current-system/sw/bin/g
       const compact = await geometry(); assert.ok(compact.gap >= 2 && compact.left >= 0);
       await page.screenshot({ path: new URL(`${engine}-compact-en.png`, out).pathname });
       assert.deepEqual(errors, []);
+    } finally { await browser?.close(); await srv.close(); h.m.dispose(); }
+  });
+
+  test(`${engine}: regulation progress remains visible with a live command and follows a swapped strategy`, {
+    skip: process.env.SP_E2E !== '1' || !existsSync(executablePath), timeout: 90000,
+  }, async () => {
+    const version = 'act3autochess@V3_1_1', slug = 'act3autochess-v3_1_1';
+    const data = loadData(fileURLToPath(new URL(`../../data/versions/${slug}`, import.meta.url)), { log: { warn() {} } });
+    const h = makeMatch({ data, mode: 'coop', humans: 2, fake: true, seed: 137 }).start(); h.toPrep(1);
+    h.m.bannedChess = []; h.m.disabledBonds = []; h.m.pool = new SharedPool(h.m.gd);
+    const ps = h.ps('p_0'); ps.bandId = 'band_bond'; ps.shop.level = 4; ps.funds = 100; syncCommand(ps);
+    for (let i = 0; i < 3; i++) assert.ok(ps.refresh().ok);
+    const before = ps.privateView();
+    assert.ok(ps.refresh().ok);
+    const full = ps.privateView();
+    ps.bandId = 'band_random'; syncCommand(ps);
+    ps.commandDrafts = [{ id: 'swap', choiceId: 'skill_change_2', cards: [data.bands.band_equipment.effectId] }];
+    assert.ok(ps.pickCommand('swap', 0).ok);
+    const swapped = ps.privateView();
+    const out = new URL('../e2e/out/strategy-progress/', import.meta.url); mkdirSync(out, { recursive: true });
+    const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, roomWorkers: 0, matchWorkers: 0,
+      userFile: ':memory:', clientBuild: false, assetIndex: false, announcementsFile: null, serverConfigFile: false });
+    let browser;
+    try {
+      browser = await puppeteer.launch({ browser: engine, executablePath, headless: true,
+        args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : ['-remote-allow-system-access'],
+        extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2 } });
+      const page = await browser.newPage(), errors = [], failed = [];
+      await localFontsOnly(page);
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('response', res => { if (res.status() >= 400) failed.push(res.url()); });
+      await page.setViewport({ width: 1484, height: 864 });
+      await page.goto(`${srv.url}/dev/game-mock.html?shot=1&render=fallback&phase=PREP&version=regulation`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.__MOCK__ && !!window.__SP_VIEW__);
+      await page.evaluate(async ({ version, slug }) => {
+        const { data } = await import('/js/data.js');
+        const values = Object.fromEntries(await Promise.all(['config', 'stages', 'chess', 'bonds', 'bands', 'effects', 'items', 'factions']
+          .map(async name => {
+            const res = await fetch(`/data/versions/${slug}/${name}.json`);
+            if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+            return [name, await res.json()];
+          })));
+        data.setContent({ id: version, values });
+      }, { version, slug });
+      if (await page.$('.echat__close')) await page.click('.echat__close');
+      for (const [name, view, badge, label, progress] of [
+        ['chiave-progress', before, '3 / 4', '本回合获得', '0 / 1'],
+        ['chiave-limit', full, '本回合已满', '本回合获得', '1 / 1'],
+        ['swapped-mechanist', swapped, '0 / 1', '本回合装备合并', '0 / 1'],
+      ]) {
+        if (name === 'swapped-mechanist') await page.setViewport({ width: 844, height: 390 });
+        const { bandId, command, effects } = view;
+        await page.evaluate(values => {
+          const { store } = window.__MOCK__, { match } = store.get();
+          store.set({ match: { ...match, private: { ...match.private, ...values } } });
+        }, { bandId, command, effects });
+        await page.waitForFunction(badge => document.querySelector('.effect__progress')?.textContent === badge, {}, badge);
+        const layout = await page.$eval('.effect__progress', el => {
+          const row = el.closest('.effects__row'), badge = el.getBoundingClientRect();
+          return { beforeIcon: badge.right <= row.querySelector('.effect').getBoundingClientRect().left,
+            afterCommand: badge.left >= row.querySelector('.band-command').getBoundingClientRect().right, onscreen: badge.left >= 0 };
+        });
+        assert.deepEqual(layout, { beforeIcon: true, afterCommand: true, onscreen: true });
+        await page.hover('.effect--band');
+        await page.waitForFunction(({ label, progress }) => {
+          const rows = document.querySelector('.tooltip.is-shown .strategy-progress');
+          return rows?.textContent.includes(label) && rows.textContent.includes(progress)
+            && Number(getComputedStyle(rows.closest('.tooltip')).opacity) > .95;
+        }, {}, { label, progress });
+        await page.screenshot({ path: new URL(`${engine}-regulation-${name}-tooltip.png`, out).pathname });
+        await page.mouse.move(5, 200);
+        await page.click('[data-testid="check-player"]');
+        await page.waitForFunction(({ label, progress, name }) => {
+          const section = document.querySelector('.iband');
+          const rows = section?.querySelector('.strategy-progress');
+          return section?.textContent.includes(name) && rows?.textContent.includes(label) && rows.textContent.includes(progress)
+            && Number(getComputedStyle(section.closest('.edrawer')).opacity) > .98;
+        }, {}, { label, progress, name: effects.find(e => e.command).name });
+        if (name === 'swapped-mechanist') await page.screenshot({ path: new URL(`${engine}-regulation-${name}-details.png`, out).pathname });
+        await page.click('.edrawer__close');
+      }
+      assert.deepEqual(errors, []);
+      assert.deepEqual(failed, []);
     } finally { await browser?.close(); await srv.close(); h.m.dispose(); }
   });
 }
