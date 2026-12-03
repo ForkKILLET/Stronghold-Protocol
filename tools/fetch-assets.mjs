@@ -488,6 +488,8 @@ async function main() {
     extraBonds: all.bonds,
     moduleTypes: all.moduleTypes,
     charModes,
+    // Per version. A season whose versions agree stays audio.seasons[<season>]; a version that differs
+    // (act3autochess@V3_1_1) is its own key. The season key keeps the earlier registry version.
     seasonMusic: seasonMusicSpec(ROOT),
   });
   const skinCount = Object.values(plan.template.chars).reduce((n, c) => n + Object.keys(c.skins || {}).length, 0);

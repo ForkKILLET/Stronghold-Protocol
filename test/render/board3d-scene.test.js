@@ -1138,13 +1138,11 @@ describe('extracted scenes (when scene bundles were extracted here)', { skip: !O
       assert.equal(doc.binBytes, bin.length);
       const chunks = parseSceneChunks(doc, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
       assert.ok(chunks && chunks.length === doc.chunks.length && chunks.length > 0);
-      if (doc.layout === 'pieces') {
-        for (const group of ['sub_01', 'sub_02', 'sub_03']) assert.ok(chunks.some(c => c.group === group), group);
-      } else if (doc.layout === 'regulation-composite-v1') {
-        assert.ok(chunks.every(c => c.group.startsWith('regulation:')), 'explicit composite owners');
-      } else {
-        assert.ok(chunks.some(c => !c.group), 'a base part');
-      }
+      // a 规程 scene (layout 'pieces') is its three prefabs whole, each one group, plus the official device models it
+      // carries (doc.deviceModels: 盐坨子炮's mesh, board3d/scene.js — PR #986); another scene has a base part
+      const deviceGroups = new Set(Object.values(doc.deviceModels || {}));
+      if (doc.layout === 'pieces') assert.ok(chunks.every((c) => doc.pieceGrid?.[c.group] || deviceGroups.has(c.group)), 'every chunk in a piece or a listed device model');
+      else assert.ok(chunks.some((c) => !c.group), 'a base part');
       for (const c of chunks) {
         let max = 0;
         for (const i of c.index) if (i > max) max = i;

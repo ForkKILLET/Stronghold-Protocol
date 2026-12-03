@@ -8,8 +8,8 @@
 import { openZip, normalizePackPath } from './ui/themeZip.js';
 import {
   BUILTIN_ID, OFFICIAL_PACK_EXT, OFFICIAL_PACK_LIMITS, THEME_LIMITS, applyThemeTo, assessTheme, createVoiceGate,
-  emptyCueState, installedOfficialThemes, officialAssetUrl, officialThemeById, setImportedThemeGroup, stepThemeCues,
-  stripThemePrefix, takeVoiceCues, themePathsOf, themeRelPath, themeRootOf, themeViewSnap, themeForShopLayout,
+  derivedVoiceLangs, emptyCueState, installedOfficialThemes, officialAssetUrl, officialThemeById, setImportedThemeGroup,
+  stepThemeCues, stripThemePrefix, takeVoiceCues, themePathsOf, themeRelPath, themeRootOf, themeViewSnap, themeVoiceLines, themeForShopLayout,
 } from '../../shared/uiTheme.js';
 
 const DB_NAME = 'sp-ui-themes';
@@ -39,6 +39,25 @@ function voiceStemOf(path) {
   const base = String(path || '').split('/').pop() || '';
   const dot = base.lastIndexOf('.');
   return (dot < 0 ? base : base.slice(0, dot)).toLowerCase();
+}
+
+/** Every path of a dub map (dub → trigger → paths). @param {Record<string, Record<string, string[]>> | null | undefined} langs */
+function dubPaths(langs) {
+  /** @type {string[]} */
+  const out = [];
+  for (const lines of Object.values(langs || {})) for (const paths of Object.values(lines || {})) out.push(...paths);
+  return out;
+}
+
+/**
+ * The dubs a stored record speaks (dub → trigger → paths): its theme.json `voiceLangs`. An imported official pack
+ * without them (the 可露希尔 packs of 0.4.0 / 0.4.1) keeps voice/<dub>/ beside voice/, so they come from its files.
+ * @param {any} rec
+ * @returns {Record<string, Record<string, string[]>>}
+ */
+function recordVoiceLangs(rec) {
+  if (rec?.voiceLangs && typeof rec.voiceLangs === 'object' && Object.keys(rec.voiceLangs).length) return rec.voiceLangs;
+  return rec?.officialPack ? derivedVoiceLangs(rec.voice, (path) => !!rec.files?.[path]) : {};
 }
 
 function withTimeout(p, ms, msg) {
@@ -196,6 +215,25 @@ export function createThemeLibrary(opts = {}) {
       }
       if (lines.length) voice[key] = lines;
     }
+    // The other dubs (dub → trigger → URLs); a dub keeps the Chinese clip names, so the character's voice
+    // animations (anims.voice, by stem) are the same.
+    /** @type {Record<string, Record<string, string[]>>} */
+    const voiceLangs = {};
+    for (const [dub, triggers] of Object.entries(recordVoiceLangs(rec))) {
+      /** @type {Record<string, string[]>} */
+      const byTrigger = {};
+      for (const [key, paths] of Object.entries(triggers || {})) {
+        const lines = [];
+        for (const path of paths) {
+          const url = urlFor(path);
+          if (!url) continue;
+          voiceStem[url] = voiceStemOf(path);
+          lines.push(url);
+        }
+        if (lines.length) byTrigger[key] = lines;
+      }
+      if (Object.keys(byTrigger).length) voiceLangs[dub] = byTrigger;
+    }
     const thumbnailUrl = rec.thumbnail ? urlFor(rec.thumbnail) : null;
     const previewUrl = rec.preview ? urlFor(rec.preview) : null;
     let character = null;
@@ -260,6 +298,7 @@ export function createThemeLibrary(opts = {}) {
       images,
       banners,
       voice,
+      voiceLangs,
       voiceStem,
       character,
       official: rec.official === true,
@@ -455,6 +494,7 @@ export function createThemeLibrary(opts = {}) {
     if (draft.thumbnail) want.add(draft.thumbnail);
     if (draft.preview) want.add(draft.preview);
     for (const lines of Object.values(draft.voice)) for (const path of lines) want.add(path);
+    for (const path of dubPaths(draft.voiceLangs)) want.add(path);
     const sidecars = new Set(draft.character?.spine ? [draft.character.spine.skel, draft.character.spine.atlas] : []);
     // Every listed file keeps a size entry. Only a file the first pass accepted is decoded (or, for the character's
     // skeleton and atlas, kept as bytes: themeSpine.js builds the model from them, §37.232).
@@ -505,6 +545,7 @@ export function createThemeLibrary(opts = {}) {
       for (const tex of report.character.spine.textures) keep.add(tex);
     }
     for (const lines of Object.values(report.voice)) for (const path of lines) keep.add(path);
+    for (const path of dubPaths(report.voiceLangs)) keep.add(path);
     if (report.thumbnail) keep.add(report.thumbnail);
     if (report.preview) keep.add(report.preview);
     for (const path of keep) if (blobs.has(path)) files[path] = blobs.get(path);
@@ -519,6 +560,7 @@ export function createThemeLibrary(opts = {}) {
       images: report.images,
       banners: report.banners,
       voice: report.voice,
+      voiceLangs: report.voiceLangs,
       character: report.character,
       thumbnail: report.thumbnail,
       preview: report.preview,
@@ -621,6 +663,8 @@ export function createThemeLibrary(opts = {}) {
       images: report.images,
       banners: report.banners,
       voice: report.voice,
+      // empty for a pack extracted before theme.json listed its dubs: runtimeOf finds them in voice/<dub>/ (recordVoiceLangs)
+      voiceLangs: report.voiceLangs,
       character: report.character,
       thumbnail: report.thumbnail,
       preview: report.preview,
@@ -797,6 +841,32 @@ export function createThemeLibrary(opts = {}) {
     const report = assessTheme({ jsonText, files: measured, storedCount: 0, replace: true });
     if (!report.ok || report.id !== row.id) return { ok: false, code: report.ok ? 'broken' : (report.code || 'broken') };
     const urlOf = (rel) => officialAssetUrl(row.group, group[rel]);
+    // The dubs: theme.json `voiceLangs` (fetched above with the files it names), else — a group extracted before the
+    // extractor listed them — the voice/<dub>/ files the group lists beside voice/ (derivedVoiceLangs; listed files
+    // only, a URL is never guessed). Audio files of the usual size only.
+    let voiceLangs = report.voiceLangs;
+    if (!Object.keys(voiceLangs).length) {
+      const derived = derivedVoiceLangs(report.voice, (rel) => !!urlOf(rel));
+      /** @type {Record<string, Record<string, string[]>>} */
+      const got = {};
+      for (const [dub, triggers] of Object.entries(derived)) {
+        for (const [key, paths] of Object.entries(triggers)) {
+          for (const rel of paths) {
+            if (!blobs[rel]) {
+              try {
+                const res = await fetchFn(urlOf(rel), { cache: 'no-cache' });
+                if (!res?.ok) continue;
+                const bytes = new Uint8Array(await res.arrayBuffer());
+                if (!(bytes.byteLength > 0) || bytes.byteLength > THEME_LIMITS.audio) continue;
+                blobs[rel] = new Blob([bytes], { type: MIME[extOf(rel)] || 'application/octet-stream' });
+              } catch { continue; }
+            }
+            ((got[dub] ||= {})[key] ||= []).push(rel);
+          }
+        }
+      }
+      voiceLangs = got;
+    }
     let character = report.character || null;
     if (character?.spine) {
       const skel = urlOf(character.spine.skel);
@@ -814,6 +884,7 @@ export function createThemeLibrary(opts = {}) {
       if (path) keep.add(path);
     }
     for (const lines of Object.values(report.voice)) for (const path of lines) keep.add(path);
+    for (const path of dubPaths(voiceLangs)) keep.add(path);
     if (report.thumbnail) keep.add(report.thumbnail);
     if (report.preview) keep.add(report.preview);
     if (character?.image?.path) keep.add(character.image.path);
@@ -829,6 +900,7 @@ export function createThemeLibrary(opts = {}) {
       images: report.images,
       banners: report.banners,
       voice: report.voice,
+      voiceLangs,
       character,
       thumbnail: report.thumbnail,
       preview: report.preview,
@@ -1009,7 +1081,18 @@ export function applyUiTheme(id) {
   return pack;
 }
 
+/** The theme screen's line (playThemeVoiceLine): its end callback, run once when it ends or anything replaces it. */
+let lineEnd = null;
+function endLine() {
+  const fn = lineEnd;
+  lineEnd = null;
+  if (fn) {
+    try { fn(); } catch { /* the screen's state must not stop the audio */ }
+  }
+}
+
 function stopVoice() {
+  endLine();
   voiceGen += 1;
   gate.finish();
   noteVoiceStem(null);
@@ -1032,6 +1115,7 @@ export function syncThemeVoiceVolume() {
 
 function playUrl(url) {
   if (typeof Audio !== 'function') { gate.finish(); return; }
+  endLine();
   const gen = ++voiceGen;
   if (!voiceEl) {
     voiceEl = new Audio();
@@ -1049,9 +1133,39 @@ function playUrl(url) {
   }
 }
 
+/**
+ * One line of a theme's voice for the theme screen's 卫戍语音 (§37.404), not a match cue: whatever line plays stops,
+ * `url` plays at the voice volume (voice², silent when muted or at 0). `onEnd` runs once, when the line ends, fails, is
+ * stopped or another line (a match cue too) replaces it. Returns the stop function.
+ * @param {string} url @param {(() => void) | null} [onEnd]
+ */
+export function playThemeVoiceLine(url, onEnd = null) {
+  stopVoice();
+  if (typeof Audio !== 'function' || typeof url !== 'string' || !url) {
+    onEnd?.();
+    return () => {};
+  }
+  const gen = ++voiceGen;
+  if (!voiceEl) {
+    voiceEl = new Audio();
+    voiceEl.preload = 'auto';
+  }
+  lineEnd = onEnd;
+  const over = () => { if (gen === voiceGen) endLine(); };
+  voiceEl.onended = over;
+  voiceEl.onerror = over;
+  voiceEl.volume = voiceVolume();
+  voiceEl.src = url;
+  const started = voiceEl.play();
+  if (started && typeof started.catch === 'function') started.catch(over);
+  return () => { if (gen === voiceGen) stopVoice(); };
+}
+
+/** A trigger's lines in the player's 语音语言 (settings.voiceLang), Chinese where the pack has no such dub (themeVoiceLines). */
 function linesOf(id) {
-  const pack = themePack(settingsGet().uiTheme);
-  return pack?.voice?.[id] || [];
+  const s = settingsGet() || {};
+  const pack = themePack(s.uiTheme);
+  return pack ? themeVoiceLines(pack.voice, pack.voiceLangs, id, s.voiceLang) : [];
 }
 
 function playCues(cues) {
@@ -1268,6 +1382,20 @@ export function selectTheme(id) {
   // A selection that succeeded (the built-in terminal included) is not a broken theme any more; the 'session'
   // storage warning is not a theme failure and stays until the storage works again.
   clearBrokenNotice();
+}
+
+/**
+ * Apply a theme chosen in 设置 → 界面主题 or on the theme screen (§37.404): an official pack is loaded first
+ * (prepareTheme), then selected. `broken`: an official pack whose files failed to load — not one that is merely not
+ * installed here (`missing`), which only refreshes the list.
+ * @param {string} id  '' (or BUILTIN_ID) for the built-in look
+ * @returns {Promise<{ ok: boolean, broken: boolean }>}
+ */
+export async function applyThemeChoice(id) {
+  const prepared = await prepareTheme(id);
+  if (!prepared.ok) return { ok: false, broken: prepared.code !== 'missing' };
+  selectTheme(id);
+  return { ok: true, broken: false };
 }
 
 export async function importThemeZip(file) {

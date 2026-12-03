@@ -559,8 +559,7 @@
    this rule stays as a safety net for the old "无倒计时" placeholder ("--" digits + COUNTDOWN label). */
 .countdown[aria-label="无倒计时"] { display: none; }
 
-/* the app screens behind the overlay do not need to animate */
-.sp-loadout-open .app-root > .screen { visibility: hidden; }
+/* the screen under the overlay is not drawn: the overlay registers as a full-screen cover (ui/cover.js, §37.413) */
 
 /* ---- narrow / short viewports ------------------------------------------------------------------------------------------- */
 /* tighter tabs below 1200 px: the co-op briefing's countdown, chips and buttons beside three English tabs */
@@ -781,6 +780,9 @@
     repeating-linear-gradient(0deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px calc(1.2 * var(--ui-unit, 1rem))),
     linear-gradient(180deg, #161918, #0c0e0d 70%, #090b0a);
 }
+/* the index stands at the right from top to bottom (the official column): the bar and the deck leave it its width */
+.lo--deck.has-idx > .lo-top, .lo--deck.has-idx > .lo-deckwrap { margin-right: var(--idx-w); }
+.lo--deck.has-idx-folded > .lo-top, .lo--deck.has-idx-folded > .lo-deckwrap { margin-right: var(--idx-fold-w); }
 
 /* ---- top bar ---- */
 .lo-info { display: grid; place-items: center; width: max(calc(.5 * var(--ui-unit, 1rem)), 32px); height: max(calc(.5 * var(--ui-unit, 1rem)), 32px); padding: 0; color: var(--text-hi);
@@ -814,6 +816,44 @@
 .lo-qseg button { height: max(calc(.4 * var(--ui-unit, 1rem)), 28px); padding: 0 max(calc(.2 * var(--ui-unit, 1rem)), 12px); font: inherit; font-size: max(calc(.16 * var(--utility-text, var(--t))), 12px); font-weight: 800; color: var(--text-md);
   background: none; border: 0; border-radius: 0; cursor: var(--sp-cursor-pointer, pointer); white-space: nowrap; }
 .lo-qseg button.is-on { color: #111614; background: #eef1ef; }
+/* 按盟约 / 按等阶: the official pill (toggle_bg's outline), the lit side white with its icon and name, the other its icon */
+.lo-gtog { flex: none; display: inline-flex; align-items: center; gap: max(.06rem, calc(3px * var(--sp-ui, 1))); height: max(.72rem, 32px, calc(40px * var(--sp-ui, 1))); padding: max(.05rem, calc(3px * var(--sp-ui, 1)));
+  background: rgba(30, 30, 30, .85); border: 2px solid rgba(160, 160, 160, .5); border-radius: 999px; }
+.lo-gtog__side { display: inline-flex; align-items: center; justify-content: center; gap: max(.08rem, calc(4px * var(--sp-ui, 1))); height: 100%; min-width: max(.6rem, 30px); padding: 0 max(.1rem, calc(6px * var(--sp-ui, 1)));
+  font: inherit; color: #9a9a9a; background: none; border: 0; border-radius: 999px; cursor: var(--sp-cursor-pointer, pointer); }
+.lo-gtog__side:hover:not(.is-on) { color: #d8d8d8; }
+.lo-gtog__side.is-on { padding: 0 max(.22rem, calc(10px * var(--sp-ui, 1))) 0 max(.12rem, calc(6px * var(--sp-ui, 1))); color: #1a1a1a; background: #f2f2f2; box-shadow: 0 0 .06rem rgba(255, 255, 255, .35); }
+.lo-gtog__icon { flex: none; width: max(.36rem, 18px); height: max(.36rem, 18px); object-fit: contain; }
+.lo-gtog__side:not(.is-on) img.lo-gtog__icon { opacity: .75; }
+.lo-gtog__side.is-on img.lo-gtog__icon { filter: invert(1); }   /* the lit side's icon dark-on-light, as in the recording */
+.lo-gtog__label { font-size: max(calc(.26 * var(--t)), 12px); font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+
+/* ---- the index (right): 收起, ALL, the tiers or the bonds ---- */
+.lo-idx { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: var(--idx-w); display: flex; flex-direction: column;
+  padding: var(--sa-t, 0px) var(--sa-r, 0px) var(--sa-b, 0px) 0; background: linear-gradient(90deg, rgba(0, 0, 0, .86), #000 18%); border-left: 1px solid rgba(255, 255, 255, .06); }
+.lo-idx__fold { flex: none; display: flex; align-items: center; justify-content: center; gap: max(.06rem, calc(3px * var(--sp-ui, 1))); height: max(1.12rem, 32px, calc(52px * var(--sp-ui, 1)));
+  font: inherit; font-size: max(calc(.24 * var(--t)), 11px); font-weight: 700; color: #3fd6c0; background: none; border: 0; cursor: var(--sp-cursor-pointer, pointer); }
+.lo-idx__fold .icon { width: max(.2rem, 12px); height: max(.2rem, 12px); }
+.lo-idx__item { position: relative; display: flex; align-items: center; gap: max(.12rem, calc(5px * var(--sp-ui, 1))); width: 100%; padding: 0 max(.16rem, calc(6px * var(--sp-ui, 1))) 0 max(.22rem, calc(8px * var(--sp-ui, 1))); font: inherit;
+  font-size: max(calc(.26 * var(--t)), 11px); font-weight: 700; color: #eaeaea; background: none; border: 0; text-align: left; cursor: var(--sp-cursor-pointer, pointer); }
+.lo-idx__item:disabled { opacity: .3; cursor: var(--sp-cursor-default, default); }
+.lo-idx__item:hover:not(:disabled):not(.is-on) { background: rgba(255, 255, 255, .06); }
+/* the lit entry: the official teal band with its glow at the right edge */
+.lo-idx__item.is-on { color: #4ce3cc; background: linear-gradient(90deg, rgba(36, 120, 110, .16), rgba(40, 200, 180, .3)); box-shadow: inset -3px 0 0 #3fe2c8, 0 0 .14rem rgba(63, 226, 200, .25); }
+.lo-idx__all { flex: none; justify-content: center; height: max(1rem, 32px, calc(34px * var(--sp-ui, 1))); padding: 0; font-family: var(--font-display); font-size: max(calc(.26 * var(--t)), 12px); letter-spacing: .06em; }
+.lo-idx__list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-around; padding: max(.1rem, calc(4px * var(--sp-ui, 1))) 0; overflow-y: auto; scrollbar-width: none; }
+.lo-idx--bond .lo-idx__list { justify-content: flex-start; }
+.lo-idx--tier .lo-idx__item { flex: 1 1 0; max-height: 1.6rem; }
+.lo-idx--bond .lo-idx__item { flex: none; min-height: max(.84rem, 30px); }
+.lo-idx__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lo-idx__roman { flex: none; display: grid; place-items: center; min-width: max(.36rem, 18px); height: max(.36rem, 18px); padding: 0 3px; font-family: var(--cjk-faces), sans-serif;
+  font-size: max(calc(.22 * var(--t)), 10px); font-weight: 900; line-height: 1; letter-spacing: -.02em; color: var(--tc); border: 2px solid var(--tc); border-radius: 5px; background: #0d0d0d; }
+.lo-idx__bond { flex: none; width: max(.48rem, 20px); height: max(.48rem, 20px); object-fit: contain; }
+.lo-idx__diy { display: inline-flex; align-items: center; gap: 1px; margin-left: auto; padding: 0 4px; font-size: max(calc(.13 * var(--t)), 9px); color: #f3a838; background: rgba(243, 168, 56, .14); border-radius: 999px; }
+.lo-idx__diy .icon { width: max(.13rem, 9px); height: max(.13rem, 9px); }
+.lo-idx--folded { flex-direction: column; align-items: center; justify-content: center; gap: max(.06rem, calc(3px * var(--sp-ui, 1))); width: var(--idx-fold-w); padding: 0; font: inherit;
+  font-size: max(calc(.18 * var(--t)), 10px); font-weight: 700; color: #3fd6c0; border: 0; border-left: 1px solid rgba(255, 255, 255, .08); cursor: var(--sp-cursor-pointer, pointer); writing-mode: vertical-rl; }
+.lo-idx--folded .icon { width: max(.2rem, 12px); height: max(.2rem, 12px); writing-mode: horizontal-tb; }
 
 /* ---- the deck ---- */
 .lo-deckwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
@@ -835,7 +875,7 @@
   writing-mode: vertical-rl; font-family: var(--font-display); font-size: max(calc(.09 * var(--utility-text, var(--t))), 7px); letter-spacing: .3em; color: rgba(255, 255, 255, .12); white-space: nowrap; }
 .lo-tgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-columns: max-content; gap: calc(.16 * var(--ui-unit, 1rem)) calc(.14 * var(--ui-unit, 1rem)); min-height: 0; }
 
-/* ---- an operator card ---- */
+/* ---- an operator card (the official 物资调配处's): [rail | portrait + stars, name, bonds | skills] ---- */
 .lo-op { --tc: var(--tier-1); position: relative; display: flex; min-height: 0; }
 .lo-op--t2 { --tc: var(--tier-2); } .lo-op--t3 { --tc: var(--tier-3); } .lo-op--t4 { --tc: var(--tier-4); }
 .lo-op--t5 { --tc: var(--tier-5); } .lo-op--t6 { --tc: var(--tier-6); }
@@ -876,6 +916,16 @@
 .lo-op__bond { display: grid; place-items: center; width: max(calc(.26 * var(--ui-unit, 1rem)), 16px); height: max(calc(.26 * var(--ui-unit, 1rem)), 16px); border-radius: 50%; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .22); }
 .lo-op__bond img { width: 70%; height: 70%; object-fit: contain; }
 .lo-op.is-standin .lo-op__art img { filter: saturate(.5); }
+/* the skills (up to three) at the right: tap one to equip it — the equipped one in the official outline */
+.lo-op__skills { grid-row: 1 / 4; grid-column: 3; display: flex; flex-direction: column; gap: calc(var(--h) * .055); padding-top: calc(var(--h) * .064); }
+.lo-op__skills .lo-q { width: calc(var(--h) * .24); height: calc(var(--h) * .24); padding: 0; opacity: 1; }
+.lo-op__skills .lo-q .lo-sicon { width: 100%; height: 100%; }
+.lo-op__skills .lo-q.is-on::after { content: ""; position: absolute; right: -1px; top: -1px; width: 30%; height: 30%; pointer-events: none;
+  background: #1e8fff; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.lo-op__skills .lo-q.is-on::before { content: ""; position: absolute; right: 3%; top: 4%; z-index: 1; width: 12%; height: 7%; pointer-events: none;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg); }
+.lo-op__skills .lo-q--empty { display: grid; place-items: center; background: #202020; border: max(2px, calc(var(--h) * .006)) solid #4a4a4a; }
+.lo-op__skills .lo-q--empty img { width: 100%; height: 100%; object-fit: contain; opacity: .7; }
 /* 快速配置: a column of choices beside the card */
 .lo-op__quick { flex: none; width: var(--qw); --q: calc(var(--qw) - max(calc(.12 * var(--ui-unit, 1rem)), 8px)); --qg: max(calc(.06 * var(--ui-unit, 1rem)), 4px);
   display: flex; flex-direction: column; align-items: center; gap: var(--qg); padding: max(calc(.06 * var(--ui-unit, 1rem)), 4px) 0; overflow-y: auto; scrollbar-width: none;

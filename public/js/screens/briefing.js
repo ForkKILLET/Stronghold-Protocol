@@ -6,6 +6,7 @@ import { StepHeader, ExitModal } from '../ui/matchChrome.js';
 import { MatchInfo, matchInfoModel, MatchBondDialog, regulationCoreAbsent } from '../ui/matchInfo.js';
 import { LoadoutButton } from './loadout.js';
 import { SetupReroll } from '../ui/setupReroll.js';
+import { StagePreview, stagePreviewChoice } from '../ui/stagePreview.js';
 import { PreparationTools } from '../ui/preparationTools.js';
 import { PreparationReady } from '../ui/preparationReady.js';
 import { actions } from '../ui/gameActions.js';
@@ -44,6 +45,7 @@ export function BriefingScreen() {
   const types = factionTypes(pub.factions);
   const factions = gd.factions?.types || {};
   const m = gd.m;
+  const localGroups = data.get('local')?.groups || null;
 
   const ready = async () => {
     if (busy || me?.ready) return;
@@ -53,13 +55,13 @@ export function BriefingScreen() {
   };
 
   const pickGroup = async (idx) => {
-    if (busy || !me || pub.rerollVote) return;
+    if (busy || !me || me.ready || pub.rerollVote) return;
     setBusy(true);
     try { await actions.bondGroup(idx, pub.setupRevision ?? 0); }
     finally { setBusy(false); }
   };
 
-  return html`<div class="screen brief">
+  return html`<div class=${info.regulation ? 'screen brief brief--map-preview' : 'screen brief'}>
     <div class="brief__bg" aria-hidden="true"></div>
     <${StepHeader} step=${pregameStepIndex(gd.config, 'INFO_CHECK')} of=${pregameStepCount(gd.config)} title=${t('确认本局信息')} micro="BRIEFING // INFO CHECK" pub=${pub}
       total=${phaseTotalSeconds(pub, gd.config)} onExit=${() => setExit(true)} />
@@ -84,6 +86,8 @@ export function BriefingScreen() {
         <div class="brief-stage">
           <span class="brief-stage__k"><${MicroLabel}>BATTLEFIELD</${MicroLabel}>${pool ? html`<span class="brief-stage__pool">${pool}</span>` : null}</span>
           <span class="brief-stage__name"><${Icon} name="rook" />${stage?.name || pub.stageId || '—'}</span>
+          ${info.regulation && stage ? html`<${StagePreview} stage=${stage} stageId=${pub.stageId} name=${stage.name} pool=${pool}
+            choice=${stagePreviewChoice({ ui: m?.ui, localGroups }, pub.stageId)} localGroups=${localGroups} seat=${me?.seat ?? null} />` : null}
         </div>
         <div class="brief-factions">
           <h3 class="brief-h"><span>${t('特训敌人')}</span><${MicroLabel}>SPECIAL ENEMIES</${MicroLabel}></h3>

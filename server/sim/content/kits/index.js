@@ -166,6 +166,7 @@ export const OPERATOR_KIT_FILES = Object.freeze([
   'op-tocka.js',
   'op-dminon.js',
   'op-oxi.js',
+  'op-morphs.js',
 ]);
 
 /**
@@ -389,6 +390,7 @@ const KIT_LOADERS = Object.freeze({
   'op-tocka.js': () => import('./ops/op-tocka.js'),
   'op-dminon.js': () => import('./ops/op-dminon.js'),
   'op-oxi.js': () => import('./ops/op-oxi.js'),
+  'op-morphs.js': () => import('./ops/op-morphs.js'),
   'ver-aurora.js': () => import('./ops/ver-aurora.js'),
   'ver-blackd.js': () => import('./ops/ver-blackd.js'),
   'ver-ceylon.js': () => import('./ops/ver-ceylon.js'),
@@ -446,6 +448,8 @@ const KIT_LOADERS = Object.freeze({
   'ver-hbound.js': () => import('./ops/ver-hbound.js'),
   'ver-fang2.js': () => import('./ops/ver-fang2.js'),
   'ver-acrbot.js': () => import('./ops/ver-acrbot.js'),
+  'ver-caledo.js': () => import('./ops/ver-caledo.js'),
+  'ver-bdhkgt.js': () => import('./ops/ver-bdhkgt.js'),
 });
 
 /**
@@ -652,6 +656,8 @@ export const VERSION_KIT_FILES = Object.freeze([
   'ver-hbound.js', // 旅骨
   'ver-fang2.js', // 历阵锐枪芬
   'ver-acrbot.js', // “暴躁铁皮”
+  'ver-caledo.js', // 镜匠
+  'ver-bdhkgt.js', // 截云
 ]);
 
 /**
@@ -717,6 +723,13 @@ export const PENDING_KIT_CHARS = Object.freeze([]);
  * once a listed operator gets a 自选 kit or loses its tier kit.
  */
 export const PENDING_DIY_KIT_CHARS = Object.freeze([]);
+
+/**
+ * 自选 operators who entered a version pool with no kit at all (no tier kit, so they cannot sit in
+ * PENDING_DIY_KIT_CHARS, and not a 预备干员). The kitted gate drops them. Empty: 莫菲丝 (char_4152_morphs)
+ * now has ops/op-morphs.js.
+ */
+export const PENDING_NEW_DIY_CHARS = Object.freeze([]);
 
 async function loadKitFile(file) {
   try {

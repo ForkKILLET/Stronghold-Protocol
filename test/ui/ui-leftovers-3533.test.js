@@ -40,8 +40,7 @@ test('text-fit: ellipsis exceptions stay scoped; only player names may break ins
 
 
 
-test('the draft\'s name cards fall back to the default picture when an outfit\'s fails, as the seat cards do', () => {
+test('the fork draft shows the same player avatar as the other preparation screens', () => {
   const js = readFileSync(path.join(ROOT, 'public/js/screens/bandDraft.js'), 'utf8');
-  assert.match(js, /const art = seatArtSrc\(arts, badArt\);/);
-  assert.match(css('public/css/screens/draft.css'), /\.dorder__art \{[^}]*object-fit: cover; object-position: 50% 16%;/);
+  assert.match(js, /<\$\{PlayerAvatar\} player=\$\{p\} self=\$\{self\} profileLink=\$\{true\}/);
 });

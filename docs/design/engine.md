@@ -446,6 +446,11 @@ until the cast clip ends too. `attackTurnSkill` returns the selected ability or 
 attack range, even at full HP. The official TAKE_DAMAGE row remains rawRule for provenance. The maintainer accepted
 the author video BV1UdAHzNEVj and their recall on 2026-10-24; other guardian skills keep their class rule.
 
+“暴躁铁皮” S1 大丑的愤怒 (规程, `ver-acrbot.js`) is the same exception for a 重装 skill (§37.393): DEFAULT, with an enemy in
+her attack range, not the data's TAKE_DAMAGE row (kept as rawRule). Sources: an official 规程 screenshot on PR #1007 (every
+enemy melee, the 大丑 nobody could reach had cast) and the owner's playtest of 2026-11-30 (in 联防 her full bar never
+dropped). Other 重装 skills keep the class rule, but the six of §21.29.
+
 ### Regulation MAP09 concealment tiles
 
 The existing four-tile L on each normal/joint half and both Boss groups uses `tile_duel_grassland`, not plain floor.
@@ -486,7 +491,9 @@ four line bombs, then speed +0.7 and weight −2), 补给车 / 改装补给车 (
 share per living unsilenced cart, at most 5, on every 重生造物 — 大君之触, 仁慈之触, 大君之赐, 慷慨之赐), 新生血裔 (attack
 scale 1 + 0.2 × the enemies its target blocks, 220 % lifesteal), the bombardiers' shell (it blows up 4 s after landing),
 骸骨卫士长 (its damager loses 40 ASPD for 5 s, not stacked or restarted), 狂暴凶豕兽 (weight 2, rush layers, crash and
-first-hit damage from its current move speed, precomputed), 神勇的帕拉杜利斯 (the initial mode's mark and charge; the 入戏
+first-hit damage from its current move speed, precomputed), 乌萨斯突击者队长 (`enemy_1111_ucommd_2`, weight 2 [ASSUMED] from the
+handbook line 「只能被阻挡数大于等于2的单位阻挡」; the pinned row has no blackboard and `blockCnt` stays 1; the line that
+names 乌萨斯平民 and 斗士塔露拉 has no such unit in this mode), 神勇的帕拉杜利斯 (the initial mode's mark and charge; the 入戏
 branch needs a field state 规程 has not) and 诡核 / 异光体集养者 (one split below half HP). The kits mark their
 assumptions.
 

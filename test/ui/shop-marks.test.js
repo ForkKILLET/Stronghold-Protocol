@@ -177,3 +177,17 @@ test('the overlay elements keep the draw order, classes, tooltips and the pip/ic
   assert.deepEqual(cardMarkElements({ skill: null, pips: null, standIn: null, diy: null, merge: null }), [],
     'an all-off model draws nothing');
 });
+
+test('设置 → 外观: 卡面技能图标展示 is offered with every theme (it drives the DOM bar too); the other marks stay canvas-only', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../public/js/ui/settings.js', import.meta.url), 'utf8');
+  const own = src.indexOf("{ id: 'shopMarkSkill', category: 'appearance'");
+  const gated = src.indexOf("{ id: 'shopMarks', category: 'appearance'");
+  assert.ok(own > 0 && gated > own, 'its own entry, before the canvas-only one');
+  const ownBody = src.slice(own, gated);
+  assert.doesNotMatch(ownBody, /shopCapability/, 'not behind the canvas-shop gate');
+  assert.match(ownBody, /updateSettings\(\{ shopMarkSkill: v \}\)/);
+  const gatedBody = src.slice(gated, src.indexOf("{ id: 'hotkeys'", gated));
+  assert.doesNotMatch(gatedBody, /shopMarkSkill/);
+  assert.match(gatedBody, /shopMarkStandIn/);
+});

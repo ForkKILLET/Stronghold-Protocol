@@ -24,6 +24,7 @@ import { useAvatarImage } from './useAvatarImage.js';
 import { PixBot } from './pixbots.js';
 import { managementLength } from './managementScale.js';
 import { bondPhased } from './gameLogic/bonds.js';
+import { openCover, refreshCover } from './cover.js';
 
 /**
  * h() for htm with its static-subtree cache switched off. htm keeps the vnode it built for a fully static subtree in
@@ -447,15 +448,23 @@ export function Countdown({ deadline, seconds, total, warnAt = 10, label = 'COUN
 
 const modalStack = []; // open modals, topmost last: only the topmost handles keyboard focus / Escape
 
-// Shared focus/stack lifecycle also serves custom-designed dialogs without imposing Modal's visual wrappers.
-export function useModalFocus(open, onClose, boxRef, { restoreFocus = true } = {}) {
+/**
+ * Share keyboard/focus ownership between Modal and custom cards using the same stack. The overlay also registers with
+ * ui/cover.js: `cover` 'dim' (default: a veil the screen shows through — the endless animations under it hold) or
+ * 'full' (it paints the whole screen — what it covers is not drawn), so the GPU tiles go to what is on top (§37.413).
+ * @param {boolean} open @param {Function} onClose @param {{ current: any }} boxRef @param {{ cover?: 'full'|'dim', restoreFocus?: boolean }} [opts]
+ */
+export function useModalFocus(open, onClose, boxRef, { cover = 'dim', restoreFocus = true } = {}) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useLayoutEffect(() => {
     if (!open) return undefined;
     const token = {};
     modalStack.push(token);
+    // the focus is read before the overlay covers anything (a covered opener loses it), and given back only after
+    // the overlay is gone (a covered opener cannot take it)
     const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
+    const uncover = openCover(cover, boxRef);
     const box = boxRef.current;
     // The independent guide can open above SettingsModal (its z-index is higher than --z-modal).
     const topmost = () => modalStack[modalStack.length - 1] === token && !document.querySelector('.guide');
@@ -493,19 +502,24 @@ export function useModalFocus(open, onClose, boxRef, { restoreFocus = true } = {
       window.removeEventListener('focusin', onFocus);
       const i = modalStack.indexOf(token);
       if (i >= 0) modalStack.splice(i, 1);
+      uncover();
       if (restoreFocus) prevFocus?.focus?.();
     };
   }, [open]);
+  // the overlay's element may be replaced while it is open: the cover follows it
+  useLayoutEffect(() => { if (open) refreshCover(); });
 }
 
 /**
  * Modal dialog (declarative). Esc / backdrop click call onClose.
  * @param {{ open: boolean, title?: any, micro?: string, tone?: string, onClose?: Function, actions?: any,
- *   width?: string, closeOnBackdrop?: boolean, utility?: boolean, class?: string, children?: any }} props
+ *   width?: string, closeOnBackdrop?: boolean, utility?: boolean, class?: string, veilClass?: string, cover?: 'full'|'dim', children?: any }} props
+ * `veilClass` styles the backdrop itself (e.g. a dialog that dims the field without blurring it). `cover` 'full' for a
+ * dialog that fills the screen with an opaque veil (what it covers is not drawn, ui/cover.js), else 'dim'.
  */
-export function Modal({ open, title, micro, tone = 'mint', onClose, actions, width, closeOnBackdrop = true, utility = false, class: cls, veilClass, children }) {
+export function Modal({ open, title, micro, tone = 'mint', onClose, actions, width, closeOnBackdrop = true, utility = false, class: cls, veilClass, cover = 'dim', children }) {
   const boxRef = useRef(null);
-  useModalFocus(open, onClose, boxRef);
+  useModalFocus(open, onClose, boxRef, { cover });
   if (!open) return null;
   return html`<div class=${cx('modal', utility && 'modal--utility', veilClass)} role="presentation"
       onMouseDown=${(e) => { if (closeOnBackdrop && e.target === e.currentTarget && onClose) onClose(); }}>
@@ -939,6 +953,7 @@ export function PhaseBanner({ title, sub, micro, tone = 'mint', mode = 'inline',
  * (SETTLE). `pointer-events: none`: it never takes a click.
  * @param {{ title: any, sub?: any, micro?: string, tone?: 'mint'|'orange'|'red', duration?: number, onDone?: Function }} props
  *   duration (ms) > 0 auto-hides then calls onDone. Re-key to replay.
+ *   `perfect` is the 完美作战 box (tone mint). A theme may paint a different picture there; the words stay.
  */
 export function ResultDialog({ title, sub, micro, tone = 'mint', duration = 2800, onDone }) {
   const [leaving, setLeaving] = useState(false);

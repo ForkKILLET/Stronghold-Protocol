@@ -53,11 +53,12 @@ import { toast, toastError } from '../ui/toasts.js';
 import { TestMark } from '../ui/testConsole.js';
 import { copyText } from '../ui/clipboard.js';
 import { openStats } from './stats.js';
+import { SettingsButton } from '../ui/settings.js';
 import { LoadoutButton } from './loadout.js';
 import { PluginTag, VersionTag, isModdedRoom, roomRulesLabel } from '../ui/pluginTag.js';
 import { VersionVote, versionVoteOf } from '../ui/versionVote.js';
 import { VersionPicker } from '../ui/versionPicker.js';
-import { DEFAULT_VERSION, ladderModes, lobbyVersion, needsContent, offeredDifficulties, roomVersion, seasonOf, serverDefaultVersion, soloTimedOf, soloTimeMsgid, versionLabel } from '../versions.js';
+import { DEFAULT_VERSION, REGULATION_SEASON, ladderModes, lobbyVersion, needsContent, offeredDifficulties, roomVersion, seasonOf, serverDefaultVersion, soloTimedOf, soloTimeMsgid, versionLabel } from '../versions.js';
 import { hasScriptConsent, rememberScriptConsent, pageVersion } from '../content.js';
 import { net } from '../net.js';
 import { store, useStore, shallowEqual, emptyMatch, isSpectating, savePref } from '../store.js';
@@ -453,6 +454,7 @@ export function RoomScreen() {
   useAvatarData('assets');
   const room = useStore((s) => s.room);
   const me = useStore((s) => s.me, shallowEqual);
+  // 规程's official 请选择模拟难度 for the difficulty pill, unless 设置「经典界面」 keeps the earlier one (§37.397)
   const conn = useStore((s) => s.connection, shallowEqual);
   const [configDraft, setConfigDraft] = useState(null);
   const [PluginView,setPluginView]=useState(null);

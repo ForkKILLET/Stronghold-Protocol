@@ -339,16 +339,14 @@ export function pauseSpine(host, still) {
  * }} props
  */
 /**
- * The 卡面标记 switches (设置 → 外观) in the shape `filterCardMarks` reads: each group is on unless the player
- * switched it off, and 可晋升 / the owned pips both follow `progress`. Pure, so the settings → filter wiring is
- * testable without a mount.
+ * Shop overlays share the same settings; promotion and owned pips both follow `progress`.
  * @param {{ shopMarkSkill?: boolean, shopMarkStandIn?: boolean, shopMarkProgress?: boolean }|null|undefined} settings
  * @returns {{ skill: boolean, standIn: boolean, progress: boolean }}
  */
 export function cardMarkSwitches(settings) {
   const s = settings || {};
   return {
-    skill: s.shopMarkSkill,
+    skill: s.shopMarkSkill !== false,
     standIn: s.shopMarkStandIn,
     progress: s.shopMarkProgress,
   };

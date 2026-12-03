@@ -258,6 +258,43 @@ export const CLIP_BOUNDS_BUDGET_MS = 2.5;
 const ATT_REGION = 0, ATT_MESH = 2;      // pixi-spine AttachmentType
 const boundsOf = new WeakMap();          // skeleton data → { data, Skeleton, skel, rects: Map<clip, rect|null|false>, todo, job, users, failed }
 const boundsQueue = [];                  // records with clips still to sample, oldest request first
+const downHoldOf = new WeakMap();        // skeleton data → Map(death clip → downHoldTime)
+
+/** Drawn alpha of `skel`'s pose: Σ slot alpha × attachment alpha over its region and mesh slots (poseRect's test). */
+function poseAlpha(skel) {
+  let a = 0;
+  for (const slot of skel.drawOrder) {
+    if (!slot.bone || slot.bone.active === false) continue;
+    const att = typeof slot.getAttachment === 'function' ? slot.getAttachment() : slot.attachment;
+    if (att && (att.type === ATT_REGION || att.type === ATT_MESH)) a += (slot.color ? slot.color.a : 1) * (att.color ? att.color.a : 1);
+  }
+  return a;
+}
+
+/**
+ * The time of death clip `name` a knocked-down operator lies in (SpineActor.holdDown, render/units.js): the clip's end,
+ * unless that frame draws less than 90 % of the clip's first frame — then the last frame (30 Hz, from the end) that still
+ * does. 2 of the 275 death clips fade the whole model out: 暴躁铁皮's robot breaks apart and is gone at 0.93 s of 0.967 s
+ * (held at 0.80 s), 魔王 dissolves after 0.13 s (held there). Measured once per skeleton data on a scratch skeleton of the
+ * runtime (`Skeleton`, as the clip bounds); the end when it cannot be posed. [ASSUMED] the 90 %.
+ */
+export function downHoldTime(data, name, Skeleton) {
+  const anim = data && name && typeof data.findAnimation === 'function' ? data.findAnimation(name) : null;
+  const d = anim && Number.isFinite(anim.duration) ? anim.duration : 0;
+  if (!(d > 0)) return d;
+  let held = downHoldOf.get(data);
+  if (!held) downHoldOf.set(data, (held = new Map()));
+  if (held.has(name)) return held.get(name);
+  let t = d;
+  try {
+    const skel = new Skeleton(data);
+    const alphaAt = (x) => { skel.setToSetupPose(); anim.apply(skel, x, x, false, null, 1, 0, 0); return poseAlpha(skel); };
+    const full = alphaAt(0);
+    if (full > 0 && alphaAt(d) < 0.9 * full) { t = 0; for (let x = d; x > 0; x -= 1 / 30) if (alphaAt(x) >= 0.9 * full) { t = x; break; } }
+  } catch { t = d; }
+  held.set(name, t);
+  return t;
+}
 const nowMs = () => (globalThis.performance ? globalThis.performance.now() : Date.now());
 const emptyRect = () => [Infinity, Infinity, -Infinity, -Infinity];
 const rectOk = (r) => !!r && Number.isFinite(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2]) && Number.isFinite(r[3]) && r[0] <= r[2] && r[1] <= r[3];
@@ -410,6 +447,78 @@ export function stepClipBounds(budgetMs = CLIP_BOUNDS_BUDGET_MS) {
 /** Clips still waiting to be sampled, the one in progress included (dev / tests). */
 export function pendingClipBounds() { return boundsQueue.reduce((s, r) => s + r.todo.length + (r.job ? 1 : 0), 0); }
 
+// Spine 3.8 colour timeline (pixi-spine `_ColorTimeline`): property id high byte 5, frames [time, r, g, b, a].
+const COLOR_TIMELINE = 5;
+const COLOR_ENTRIES = 5;
+
+/**
+ * True when `anim` paints every slot with one colour key, white at alpha 0. False when it does not: a real fade has
+ * two keys, a partly hidden pose does not cover every slot.
+ * @param {any} anim
+ * @param {number} slotCount
+ */
+function flatWhiteHide(anim, slotCount) {
+  const timelines = anim && anim.timelines;
+  if (!timelines || typeof timelines.length !== 'number') return false;
+  let n = 0;
+  const seen = new Set();
+  for (const tl of timelines) {
+    const id = tl && typeof tl.getPropertyId === 'function' ? tl.getPropertyId() : -1;
+    if ((id >> 24) !== COLOR_TIMELINE) continue;
+    n += 1;
+    const slot = tl.slotIndex | 0;
+    if (slot < 0 || slot >= slotCount || seen.has(slot)) return false;
+    seen.add(slot);
+    const frames = tl.frames;
+    if (!frames || frames.length !== COLOR_ENTRIES) return false;
+    if (Math.abs(frames[1] - 1) > 1e-3 || Math.abs(frames[2] - 1) > 1e-3 || Math.abs(frames[3] - 1) > 1e-3) return false;
+    if (!(frames[4] <= 0.004)) return false;
+  }
+  return n === slotCount && seen.size === slotCount;
+}
+
+/**
+ * Put setup alpha back on a clip that hides the whole skeleton with one white key at alpha 0.
+ *
+ * 卡尔顿 (`token_10073_morphs_ghost`) is the one skeleton in the extracted roster whose Idle, Attack, Start and Die
+ * do this on all 31 slots, while the setup pose and the zero-length Default clip stay opaque and the bone curves
+ * still differ between Idle and Attack. The client's `Torappu/Spine/Skeleton-AlphaSplit (Z-Distorted)` writes
+ * `alpha = tex.a * vertex.a` and `rgb = tex.rgb * tex.a * vertex.rgb` (fragment of the `_USEALPHATEX_OFF` +
+ * `_USEBLEED_ON` variant). The Front renderer has `pmaVertexColors` on, so a vertex alpha of 0 also zeros the rgb
+ * the mesh uploads: the body draws no pixels. [ASSUMED] the battle `SpineAnimator` puts the setup alpha back after
+ * that first-frame key (`_ResetSetAlphaInFirstFrame`); the decompiled body of that method is not in the client
+ * assets. A one-slot model is left alone: 战术锚点's Idle hides its only attachment and the manifest plays Default.
+ * A slot that is already transparent in the setup pose is left alone, so a form that fades out (a colour curve, or
+ * one slot born at alpha 0) is not opened.
+ *
+ * Mutates the shared skeleton data once. Returns whether any clip changed. Safe on a test double with no slots.
+ * @param {any} data pixi-spine skeleton data
+ */
+export function restoreFlatHiddenAlpha(data) {
+  const slots = data && data.slots;
+  const anims = data && data.animations;
+  if (!Array.isArray(slots) || slots.length < 2 || !Array.isArray(anims)) return false;
+  for (const slot of slots) {
+    const a = slot && slot.color ? slot.color.a : 1;
+    if (!(a > 0.9)) return false;
+  }
+  const hidden = [];
+  let visible = false;
+  for (const anim of anims) {
+    if (flatWhiteHide(anim, slots.length)) hidden.push(anim);
+    else visible = true;
+  }
+  // A skeleton whose every clip is hidden has no pose that shows it was meant to be seen.
+  if (!visible || hidden.length === 0) return false;
+  for (const anim of hidden) {
+    for (const tl of anim.timelines) {
+      const id = tl && typeof tl.getPropertyId === 'function' ? tl.getPropertyId() : -1;
+      if ((id >> 24) === COLOR_TIMELINE) tl.frames[4] = 1;
+    }
+  }
+  return true;
+}
+
 export class SpineActor {
   /**
    * @param {any} spineData PIXI.spine skeleton data
@@ -417,6 +526,8 @@ export class SpineActor {
    */
   constructor(spineData, entry) {
     const P = globalThis.PIXI;
+    // before the runtime copies slot colours into the mesh (see restoreFlatHiddenAlpha)
+    try { restoreFlatHiddenAlpha(spineData); } catch { /* a test double is not a skeleton */ }
     this.entry = entry;
     this.roles = entry.anims || {};
     this.durations = entry.animations || {};
@@ -998,6 +1109,14 @@ export class SpineActor {
     const e = tracks[0];
     if (!e || e.loop || e.mixingFrom) return false;
     return e.timeScale === 0 || e.trackTime >= e.animationEnd - e.animationStart;
+  }
+
+  /** Knocked down (render/units.js): the death clip stops at downHoldTime instead of its end (no-op once it does). */
+  holdDown() {
+    const e = this.mode === 'die' ? this.spine.state.tracks[0] : null;
+    if (!e || e.loop || !e.animation || e.animation.name !== this.dieClip()) return;
+    const t = downHoldTime(this.spine.spineData, e.animation.name, this.spine.skeleton.constructor);
+    if (t < e.animationEnd - 1e-6) { e.animationEnd = t; this._applied = false; }
   }
 
   /** Revive (redeploy after death). */

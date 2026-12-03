@@ -1,5 +1,6 @@
-// tools/versions/act3autochess-v3_1.mjs — build profile of 规程·序列Ⅰ: 「卫戍协议·规程」 (act3autochess), sequence Ⅰ (V3_1,
-// open since 2026-11-08 16:00; PRTS 卫戍协议·规程: 修订期 from 2026-11-30 04:00, 序列Ⅱ later). The season's tables are
+// tools/versions/act3autochess-v3_1.mjs — build profile of 第三期上半 (formerly labelled 规程·序列Ⅰ): 「卫戍协议·规程」
+// (act3autochess), sequence Ⅰ as it opened (V3_1, 2026-11-08 16:00) until the 2026-12-02 update (V3_1_1, 第三期下半,
+// tools/versions/act3autochess-v3_1_1.mjs). The season's tables are
 // activity.AUTOCHESS.act3autochess.V3_1 (no AUTOCHESS_SEASON entry any more) in the 下半 schema plus new tables (指令
 // skills skillInfoDataDict, modeGroupDataDict, trainingData, seasonShop …).
 // Kengxxiao/ArknightsGameData 6f63c14e (2026-11-09, CN data 79.2.0, change 127796 of 2026-11-05). Until Kengxxiao
@@ -73,8 +74,11 @@ export default Object.freeze({
     // 2026-11-25 (m06 / m11), §37.353. 绝境 / 险境 / 标准: the same public spawn preview
     // (https://www.lubiao.wiki/tools/garrison-spawn-preview, data script https://www.lubiao.wiki/_nuxt/DQTTtovG.js,
     // key seq1). That file's covenant-lower.mode_multi_abyss matches 下半 co-op 终极 in data/config.json (research 01
-    // A3) on ATK, HP and move speed for all 15 rounds. [ASSUMED] each list applies on every battlefield of that
-    // co-op mode. Solo stays on 下半's stack counts: the preview has no solo list. Solo 规程等级15–20 share
+    // A3) on ATK, HP and move speed for all 15 rounds. CN co-op measurements reported 2026-11-29 (§37.376) read the
+    // same ordinary-enemy HP and ATK as these three lists in every round (标准 R1–R14, 险境 and 绝境 R1–R15, 绝境 R15
+    // from a second match whose R1–R14 agree), each round's new factor equal to that suffix's blackboard, and no ASPD
+    // or move speed. [ASSUMED] each list applies on every battlefield of that co-op mode (the measurements do not name
+    // the battlefields). Solo stays on 下半's stack counts: neither source has a solo list. Solo 规程等级15–20 share
     // level_event_1 with co-op 险境/标准, while 绝境 and 终极 both use level_event_2 and still differ, so the event
     // id does not give a solo list. 标准 is 14 rounds in the preview (no hidden round).
     enemyRoundEffects: Object.freeze({

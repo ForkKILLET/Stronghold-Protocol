@@ -26,6 +26,7 @@ globalThis.fetch = async (url) => {
 
 const { matchInfoModel, MatchBondGroups, MatchBondRow, MatchLegend, BannedOperators, MatchInfo, MatchInfoDialog, regulationCoreAbsent, BondLackTag } = await import('../../public/js/ui/matchInfo.js');
 const { BondPopup } = await import('../../public/js/ui/bondStrip.js');
+const { EnemyDrawer } = await import('../../public/js/ui/enemyDrawer.js');
 const { MatchEnemies, factionDescId, leaderBlockOf } = await import('../../public/js/ui/matchEnemies.js');
 const { enemyIconUrl, factionIconUrl } = await import('../../public/js/ui/assetUrls.js');
 const { setLang, setMessages } = await import('../../shared/i18n.js');
@@ -73,9 +74,12 @@ test('matchInfoModel: random and static pool bans both mark incomplete lineups, 
   assert.ok(m.core.every((b) => b.isCore) && m.addon.every((b) => !b.isCore));
   // tiers 1, 1, 3, 5 — ties keep the server's order; the unknown id is dropped
   assert.deepEqual(m.banned, ['chess_char_1_17_a', 'chess_char_1_02_a', 'chess_char_3_09_a', 'chess_char_5_02_a']);
+  // banned members of the greyed bonds only (§37.396): 精准 is lit though 深靛 and 缇缇 are banned (规程's core-priority
+  // ban sends such payloads, §37.211), 炎 is lit with nobody banned — neither is counted
+  assert.deepEqual([...m.perBond.keys()].sort(), ['arcaneShip', 'sargonShip', 'steadShip']);
   assert.equal(m.perBond.get('arcaneShip'), 2, '深靛 + 海霓');
-  assert.equal(m.perBond.get('preciShip'), 2, '深靛 + 缇缇');
-  assert.equal(m.perBond.get('yanShip'), 0);
+  assert.equal(m.perBond.has('preciShip'), false, 'lit bonds have no banned marker');
+  assert.equal(m.perBond.has('yanShip'), false);
   // An older payload without drawnDisabledBonds still includes static pool bans.
   const old = matchInfoModel({ disabledBonds: ['arcaneShip', 'sargonShip'] }, { bonds: data.list('bonds'), chess: (id) => data.lookup('chess', id), mode: MODE });
   assert.deepEqual([...old.sets.drawn], ['arcaneShip', 'sargonShip']);
@@ -84,7 +88,7 @@ test('matchInfoModel: random and static pool bans both mark incomplete lineups, 
   assert.deepEqual([empty.bonds.length, empty.banned.length, empty.sets.drawn.size, empty.sets.off.size], [0, 0, 0, 0]);
 });
 
-test('MatchBondRow: greyed by state (✕ when the mode never activates it, the official 阵容不完整 corner when drawn), the red ring on an enabled bond that lost members, the count in the tip', () => {
+test('MatchBondRow: greyed by state (✕ when the mode never activates it, the official 阵容不完整 corner when drawn), the count in the tip; a lit bond shows nobody banned', () => {
   const m = model();
   const row = MatchBondRow({ title: '附加盟约', micro: 'ADD-ON BONDS', bonds: m.addon, model: m });
   assert.match(textOf(row), /附加盟约ADD-ON BONDS/);
@@ -105,27 +109,32 @@ test('MatchBondRow: greyed by state (✕ when the mode never activates it, the o
   assert.equal(disc('steadShip').props.tag?.type, BondLackTag);
   assert.equal(tipOf('steadShip').props.text, briefingBondTip('坚守', 'drawn', m.perBond.get('steadShip')));
   assert.match(tipOf('steadShip').props.text, /部分盟约所含干员阵容不完整/);
-  // 精准: enabled, but 2 of its members are banned (a payload the server no longer sends since §37.200) — lit disc,
-  // red ring (is-partial), no corner, the count in the tip
-  assert.ok(!hasClass(cell('preciShip'), 'is-off') && hasClass(cell('preciShip'), 'is-partial'));
+  // 精准: lit, though 2 of its members are banned (深靛 through 奥术, 缇缇 through 萨尔贡 — 规程's core-priority ban,
+  // §37.211). The official briefing never marks a lit bond (the owner, 2026-11-30, asked why co-op still showed lit bonds
+  // with banned members — until §37.396 a red ring, 「（2 名干员无法出现）」 and the list): a lit disc, no corner, the
+  // plain name, no list
+  assert.ok(!hasClass(cell('preciShip'), 'is-off') && !hasClass(cell('preciShip'), 'is-partial'));
   assert.deepEqual([disc('preciShip').props.disabled, disc('preciShip').props.active, disc('preciShip').props.cross, disc('preciShip').props.tag], [false, true, false, null]);
-  assert.equal(tipOf('preciShip').props.text, '精准：部分盟约所含干员阵容不完整（2 名干员无法出现）');
+  assert.equal(tipOf('preciShip').props.text, '精准');
+  assert.equal(tipOf('preciShip').props.aside, null);
+  assert.equal([...walk(row)].some((v) => hasClass(v, 'is-partial')), false, 'no lit disc carries a banned mark');
   // 助力: untouched — lit, no mark, the plain name
   assert.ok(!hasClass(cell('deputShip'), 'is-off') && !hasClass(cell('deputShip'), 'is-partial'));
   assert.deepEqual([disc('deputShip').props.cross, disc('deputShip').props.tag], [false, null]);
   assert.equal(tipOf('deputShip').props.text, '助力');
   // no tier is reached before the match (§37.340 review): the disc carries none (the lit disc is the full ring anyway)
   assert.equal(disc('deputShip').props.tier, undefined);
-  // the box beside the tip: one line per banned member (avatar, name, its bonds with this one highlighted); none ⇒ null
-  const aside = tipOf('preciShip').props.aside;
+  // the box beside a greyed bond's tip: one line per banned member (avatar, name, its bonds with this one highlighted)
+  const aside = tipOf('arcaneShip').props.aside;
   const ops = [...walk(aside)].filter((v) => hasClass(v, 'brief-bantip__op'));
-  const bannedPreci = DATA.bonds.preciShip.visibleMembers.filter((id) => PUB.bannedChess.includes(id));
-  assert.deepEqual(ops.map((v) => v.props['data-chess']), bannedPreci);
+  const bannedArcane = DATA.bonds.arcaneShip.visibleMembers.filter((id) => PUB.bannedChess.includes(id));
+  assert.equal(bannedArcane.length, 2);
+  assert.deepEqual(ops.map((v) => v.props['data-chess']), bannedArcane);
   for (const op of ops) {
     const c = DATA.chess[op.props['data-chess']];
     assert.ok([...walk(op)].some((v) => v.type === UnitThumb && v.props.id === c.chessId));
     assert.match(textOf(op), new RegExp('^' + c.name));
-    assert.ok([...walk(op)].some((v) => hasClass(v, 'is-this') && textOf(v) === '精准'));
+    assert.ok([...walk(op)].some((v) => hasClass(v, 'is-this') && textOf(v) === '奥术'));
   }
   assert.equal(tipOf('deputShip').props.aside, null);
 });
@@ -469,8 +478,8 @@ test('a greyed regulation core card explains all-core exclusion; an unpicked gro
   assert.equal(regulationCoreAbsent(before, 'yanShip'), false);
   assert.equal(regulationCoreAbsent(before, 'sargonShip'), false);
   const comparing = card(before, 'yanShip', { count: 0, layers: 0, tier: 0, active: false });
-  assert.match(comparing, /当前效果/);
-  assert.match(comparing, /成员/);
+  assert.match(comparing, /尚未激活/);
+  assert.match(comparing, /惊蛰/);
   assert.doesNotMatch(comparing, /该干员才无法出现/);
   assert.doesNotMatch(comparing, /本模式下该盟约不会激活/);
 
@@ -488,7 +497,7 @@ test('a greyed regulation core card explains all-core exclusion; an unpicked gro
   const addon = card(funny, 'arcaneShip');
   assert.doesNotMatch(addon, /本模式下该盟约不会激活/);
   assert.doesNotMatch(addon, /该干员才无法出现/);
-  assert.match(addon, /当前效果/, 'the fork does not disable an add-on effect when its chess pool is incomplete');
+  assert.match(addon, /在场/, 'a pool restriction keeps the regular bond details');
 
   const after = matchInfoModel({
     bondDraw: 'regulation', bondChoice: { groups: [['yanShip'], ['sargonShip']], picked: 0 },

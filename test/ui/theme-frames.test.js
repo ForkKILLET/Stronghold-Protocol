@@ -158,5 +158,5 @@ test('fork shop layout remains season gated while theme artwork is shared', asyn
   assert.match(shop, /const reg = regulationShopEnabled\(config, settings\)/);
   assert.match(game, /const regShop = regulationShopEnabled\(gd.config, settings\)/);
   assert.match(game, /regShop && 'gm--reg'/);
-  assert.equal((game.match(/panelSlots\(vp, rem, \{ shopOpen, reg: regShop \}\)/g) || []).length, 2);
+  assert.equal((game.match(/panelSlots\(vp, rem, \{ shopOpen, reg: regShop, k \}\)/g) || []).length, 2);
 });

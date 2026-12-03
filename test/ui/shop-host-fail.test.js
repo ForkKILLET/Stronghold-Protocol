@@ -241,14 +241,16 @@ test('orderCardHotspots keeps display order when a slot is recreated', () => {
 });
 
 test('the 卡面标记 settings map to the filter switches and drop the matching marks', () => {
-  assert.deepEqual(cardMarkSwitches({ shopMarkSkill: false, shopMarkStandIn: true, shopMarkProgress: false }),
-    { skill: false, standIn: true, progress: false });
-  assert.deepEqual(cardMarkSwitches({}), { skill: undefined, standIn: undefined, progress: undefined });
-  assert.deepEqual(cardMarkSwitches(null), { skill: undefined, standIn: undefined, progress: undefined });
+  assert.deepEqual(cardMarkSwitches({ shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: false }),
+    { skill: true, standIn: true, progress: false });
+  assert.deepEqual(cardMarkSwitches({}), { skill: true, standIn: undefined, progress: undefined });
+  assert.deepEqual(cardMarkSwitches(null), { skill: true, standIn: undefined, progress: undefined });
+  assert.deepEqual(cardMarkSwitches({ shopMarkSkill: 'false' }).skill, true, 'only boolean false turns it off');
   const marks = { skill: { aria: 's' }, standIn: { aria: 't' }, diy: null, pips: { aria: 'p' }, merge: null };
   const noSkill = filterCardMarks(marks, cardMarkSwitches({ shopMarkSkill: false }));
-  assert.equal(noSkill.skill, null);
+  assert.equal(noSkill.skill, null, 'the switch hides the skill badge');
   assert.ok(noSkill.standIn && noSkill.pips);
+  assert.ok(filterCardMarks(marks, cardMarkSwitches({ shopMarkSkill: true })).skill, 'turned on, the badge is drawn');
   const allOff = filterCardMarks(marks, cardMarkSwitches({ shopMarkSkill: false, shopMarkStandIn: false, shopMarkProgress: false }));
   assert.equal(allOff, null, 'nothing left to draw');
 });

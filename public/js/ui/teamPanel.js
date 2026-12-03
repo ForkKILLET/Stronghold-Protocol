@@ -121,12 +121,33 @@ function charName(id) {
 }
 
 /**
+ * The fused (二合一) item ids of the loaded content: every `canFuse` record's `fuseResult` (server GameData.fusedItemIds).
+ * An on-screen field's units carry their item ids, so the flyout derives the same `eq` flags the server sends in
+ * boardOps / m.peek (0 normal, 1 fused). Cached per item table. Exported for the UI tests.
+ * @param {any} [items] the items table (data.get('items'))
+ * @returns {Set<string>}
+ */
+let fusedCache = { table: undefined, set: new Set() };
+export function fusedItemIds(items = data.get('items')) {
+  if (fusedCache.table !== items) {
+    const set = new Set();
+    for (const it of Object.values(items || {})) if (it && it.canFuse === true && typeof it.fuseResult === 'string') set.add(it.fuseResult);
+    fusedCache = { table: items, set };
+  }
+  return fusedCache.set;
+}
+
+/**
  * Build a chess-shaped record for the thumbnail when `boardOps` sends a char id (not a chess id, which UnitThumb
  * already knows how to look up). Exported for the UI tests.
  */
-export function flyOpRec(u, lookup = (id) => data.lookup('chess', id), nameOf = charName) {
+export function flyOpRec(u, lookup = (id) => data.lookup('chess', id), nameOf = charName, chess = () => data.get('chess')) {
   if (!u?.id || lookup(u.id)) return null;
-  return { charId: u.id, name: nameOf(u.id) || u.id, assets: { avatar: u.id }, isGolden: !!u.golden };
+  // the tier badge every portrait of the official rows carries: the tier of that char's chess record (golden first for a
+  // golden operator, flyOpChessId's rule); none when the table does not know the char
+  const cid = flyOpChessId(u, lookup, chess);
+  const tier = cid ? Number((chess() || {})[cid]?.tier ?? lookup(cid)?.tier) || 0 : 0;
+  return { charId: u.id, name: nameOf(u.id) || u.id, assets: { avatar: u.id }, isGolden: !!u.golden, ...(tier > 0 ? { tier } : {}) };
 }
 
 /**
@@ -160,7 +181,7 @@ export function flyOpChessId(u, lookup = (id) => data.lookup('chess', id), chess
  * the row while that board is plainly on screen). A battle reads the runner's board in client combat, else the meta's.
  * Exported for the tests.
  */
-export function flyOpsFor({ myId, priv = null, field = null, players = null, cc = false, runner = null, lookup = (id) => data.lookup('chess', id) }) {
+export function flyOpsFor({ myId, priv = null, field = null, players = null, cc = false, runner = null, lookup = (id) => data.lookup('chess', id), fused = fusedItemIds() }) {
   const out = {};
   const own = priv?.boardOps;
   if (Array.isArray(own) && own.length) out[myId] = own;
@@ -184,7 +205,9 @@ export function flyOpsFor({ myId, priv = null, field = null, players = null, cc 
       // `golden`: the elite bit is the chess record's, as UnitThumb reads it — without it this on-screen row would win
       // over m.peek's `golden: 1` (mergeFlyOps) and drop the elite frame (PR #922 review)
       const golden = !!u.golden || (typeof u.defId === 'string' && !!lookup(u.defId)?.isGolden);
-      if (id) ops.push({ id, ...(golden ? { golden: 1 } : {}) });
+      // the kinds of its items, as boardOps / m.peek send them (0 normal, 1 fused): the field units carry item ids
+      const eq = Array.isArray(u.items) ? u.items.map((it) => (fused.has(typeof it === 'string' ? it : it?.id) ? 1 : 0)) : [];
+      if (id) ops.push({ id, ...(golden ? { golden: 1 } : {}), ...(eq.length ? { eq } : {}) });
     }
     if (ops.length) out[pid] = ops;
   }
@@ -236,11 +259,12 @@ export function bondPopupNav(open, { stripBonds = null, stripOwnerId = null, pla
   return { ids: [], ownerId: null };
 }
 
-/** The seat's bonds, icon only — no names, no empty-state copy (the reviewer's point against reusing BondStrip).
+/** The seat's bonds with their names under the discs, as the official rows show them (the owner's screenshot of the official
+ * panel, 2026-11-30); no empty-state copy (the reviewer's point against reusing BondStrip).
  * Each disc is the strip's disc for the same entry (bondStrip.js bondDisplay, §37.342): the ring by the version's rule
  * (盟约: N_N of the first threshold once active; 规程: the unbroken 1_1), the k-of-N member ring while inactive, the
  * stack count with the temporary layers (`total`, gold like the strip's: `has-temp-layers`), the tooltip's count over the first threshold (bondCountCap, the
- * popup's denominator). No stage numeral: the row is icon only. `bonds` are the entries the popup a disc opens reads
+ * popup's denominator). No stage numeral (the official rows have none). `bonds` are the entries the popup a disc opens reads
  * (game.js `flyBonds`: watchBonds.js playerBonds with the live / temporary layers), so the disc and the card agree.
  * `layersDisabled` (联防 / boss: layers no longer stack) freezes the pips as the top strip does.
  * Exported for the UI tests. */
@@ -254,24 +278,30 @@ export function FlyBonds({ bonds, ownerId, onBond = null, layersDisabled = false
     const title = `${name} ${count}/${cap ?? '-'}${b.harmony > 0 ? t('（含调和 +{harmony}）', { harmony: b.harmony }) : ''}`;
     return html`<${BondDisc} key=${b.bondId} name=${name} icon=${bondIconUrl(m, b.bondId)}
       layers=${rec?.noStack ? undefined : total} tier=${tier} members=${count} minCount=${th[0] ?? 0}
-      active=${!!b.active} phased=${phased} size="sm" showName=${false} layersDisabled=${layersDisabled} title=${title}
+      active=${!!b.active} phased=${phased} size="sm" layersDisabled=${layersDisabled} title=${title}
       class=${tempLayers > 0 ? 'has-temp-layers' : null} onClick=${onBond ? () => onBond(b.bondId, ownerId) : undefined} />`;
   });
 }
 
 /**
  * The operators a seat has on its field; the cell around this list is the sideways scroller. A click opens that
- * operator's card (`onOp`), the same TeamDetailPanel a bench / hand operator opens.
+ * operator's card (`onOp`), the same TeamDetailPanel a bench / hand operator opens. As in the official row (the owner,
+ * 2026-11-30): an elite operator's portrait glows orange from the bottom (game.css), and one bar per carried item sits
+ * over the portrait — white for a normal item, yellow for a fused (二合一) one (`eq`, boardOps / m.peek / flyOpsFor).
+ * Exported for the UI tests.
  */
-function FlyOps({ ops, onOp = null }) {
+export function FlyOps({ ops, onOp = null }) {
   const list = Array.isArray(ops) ? ops : [];
-  const thumb = (u) => html`<${UnitThumb} kind="chess" id=${u.id} rec=${flyOpRec(u)} size="xs" golden=${!!u.golden} class="team__fly-op" />`;
   return list.map((u, i) => {
-    if (!onOp) return html`<${UnitThumb} key=${`${u.id}:${i}`} kind="chess" id=${u.id} rec=${flyOpRec(u)} size="xs"
-      golden=${!!u.golden} class="team__fly-op" />`;
+    const eq = Array.isArray(u.eq) ? u.eq : [];
+    const bars = eq.length ? html`<span class=${cx('team__fly-eq', eq.length > 3 && 'is-many')} aria-hidden="true">
+      ${eq.map((f, k) => html`<i key=${k} class=${f ? 'is-fused' : null}></i>`)}</span>` : null;
+    const thumb = html`<${UnitThumb} kind="chess" id=${u.id} rec=${flyOpRec(u)} size="xs" golden=${!!u.golden} class="team__fly-op" />`;
+    if (!onOp) return html`<span key=${`${u.id}:${i}`} class="team__fly-opcell">${bars}${thumb}</span>`;
     const name = data.lookup('chess', u.id)?.name || charName(u.id) || u.id;
-    return html`<button type="button" key=${`${u.id}:${i}`} class="team__fly-opbtn" title=${name} aria-label=${name}
-      onClick=${() => onOp(u)}>${thumb(u)}</button>`;
+    const label = [name, u.golden ? t('精锐') : null, eq.length ? `${t('装备')} ${eq.length}` : null].filter(Boolean).join(' · ');
+    return html`<button type="button" key=${`${u.id}:${i}`} class="team__fly-opcell team__fly-opbtn" title=${label} aria-label=${label}
+      onClick=${() => onOp(u)}>${bars}${thumb}</button>`;
   });
 }
 
@@ -622,7 +652,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
     if (action === 'back') { noteAsked(p); observe.onBack(); }
     else if (action === 'watch') { noteAsked(p); onWatch(p); }
   };
-  return html`<aside ref=${aside} class=${cx('team', compact && 'team--compact')} aria-label=${t('同盟成员')}>
+  return html`<aside ref=${aside} class=${cx('team', compact && 'team--compact', bondsOpen && 'has-fly')} aria-label=${t('同盟成员')}>
     ${players.map((p) => {
       const self = p.playerId === myId;
       const status = p.alive === false ? 'dead' : p.status;

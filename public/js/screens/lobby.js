@@ -25,6 +25,7 @@ import { ProtocolScene } from '../ui/protocolScene.js';
 // 第二期上半 have no 终极; the remembered difficulty, when it is not offered, shows as the server's fallback — the highest
 // offered below it — and stays remembered until the player picks one; the cards wait while the version loads), 创建同盟 /
 // 独立模拟 create the room in that version (room.create `version`), and the 成就统计 card counts the records of its season.
+// 协议数据库 and 更换主题 appear beside the other hub utilities outside 经典界面.
 // Texts go through t() (docs/I18N.md); the module-level tables hold msgids (N_) translated where they are shown, the
 // config.json mode texts come localized from data.js.
 
@@ -44,13 +45,16 @@ import { openStats } from './stats.js';
 import { GuideButton, openGuide } from '../ui/guide.js';
 import { RadarScene, CreateArt, JoinArt } from '../ui/allyArt.js';
 import { AchievementDialog, useStatsOpen } from './stats.js';
-import { SettingsButton } from '../ui/settings.js';
+import { SettingsButton, useSettings } from '../ui/settings.js';
+import { ProtocolDatabase } from './protocolDb.js';
+import { openThemeScreen } from './themeScreen.js';
+import { RegModeGlyph, RegCrosshair, ModeChoiceIcon, RegHolo, OUTER } from '../ui/regulationLobby.js';
 import { PwaInstallButton, detectFeatures, useMediaQuery, SHORT_SCREEN_QUERY } from '../ui/device.js';
 import { LoadoutButton } from './loadout.js';
 import { AchievementEntry } from '../ui/achievements.js';
 import { net, identity } from '../net.js';
 import { store, useStore, shallowEqual, loadPref, savePref } from '../store.js';
-import { data, getConfig, getMode, getStage, useData } from '../data.js';
+import { data, getConfig, getMode, getStage, useData, localAsset } from '../data.js';
 import { t, tc, N_ } from '../../../shared/i18n.js';
 import { scriptOf } from '../../../shared/i18nPacks.js';
 import { NoticesButton } from '../ui/notices.js';
@@ -443,8 +447,8 @@ function AchievementPlate({ onOpen }) {
 }
 
 /** A tile of the hub's left column (密钥加入). */
-function HubTile({ icon, label, en, onClick, class: cls = '' }) {
-  return html`<button type="button" class=${`hub-tile ${cls}`} onClick=${onClick}>
+function HubTile({ icon, label, en, onClick, class: cls = '', testId = undefined }) {
+  return html`<button type="button" class=${`hub-tile ${cls}`} onClick=${onClick} data-testid=${testId}>
     <span class="hub-tile__icon" aria-hidden="true"><${Icon} name=${icon} /></span>
     <span class="hub-tile__text"><span class="hub-tile__label">${label}</span><span class="hub-tile__en">${en}</span></span>
   </button>`;
@@ -514,9 +518,162 @@ function BackPlate({ onClick, class: cls = '' }) {
  * trap, Esc, focus restored) styled to fill the screen. The lobby opens it for 独立模拟 only (a co-op room is created
  * from 选择同盟方式 and its difficulty changed in the room); the room (screens/room.js) opens it with `action` / `hint`
  * replacing the button's label and the hint (the host's 确认), or `readOnly` — the cards shown, not chosen, and no
- * button (the other doctors: the host chooses).
+ * button (the other doctors: the host chooses). `official`: 规程 outside 设置「经典界面」 — the official 请选择模拟难度
+ * instead (RegulationProtocol, the same props).
  */
 
+
+/**
+ * The rows of 请选择模拟难度, top-down as the official list runs them: a laddered solo's 规程等级 n from the highest down
+ * to 1, then its modes outside the ladder (极速模拟; the lobby's own 极速模拟 entry passes that row alone); a room mode
+ * with one mode per difficulty (规程's co-op) its offered difficulties 终极 → 标准 — 入门协议 (`mode_training_2`, type
+ * LOCAL, `inScope` false) is no room mode of this remake and has no row. Each row: `id` (the mode id, or the difficulty),
+ * `name`, `color`, `difficulty` (its glyph and battlefield: 极速模拟 keeps its FAST), `code` and `info` (difficultyInfo's
+ * shape, modeInfo's for a laddered mode).
+ * @param {'solo' | 'coop'} roomMode @param {any[] | null} ladder @param {string[]} difficulties
+ */
+export function regRows(roomMode, ladder, difficulties) {
+  if (ladder) {
+    const levels = ladder.filter((m) => DIFFICULTIES.includes(m.difficulty)).sort((a, b) => (b.sortId ?? 0) - (a.sortId ?? 0));
+    const side = ladder.filter((m) => !DIFFICULTIES.includes(m.difficulty));
+    return [...levels, ...side].map((m) => {
+      const info = modeInfo(m.id);
+      return { id: m.id, name: info.name, color: info.color, difficulty: typeof m.difficulty === 'string' ? m.difficulty : info.difficulty, code: info.code, info };
+    });
+  }
+  return DIFFICULTIES.filter((d) => difficulties.includes(d)).reverse().map((d) => {
+    const info = difficultyInfo(roomMode, d);
+    return { id: d, name: t(DIFFICULTY_NAMES[d]), color: DIFFICULTY_COLORS[d], difficulty: d, code: info.code, info };
+  });
+}
+
+/**
+ * Keeps 请选择模拟难度's chosen row in the middle of its list: at once when the dialog opens, smoothly after each choice
+ * (at once under 减少动态效果). The list's spacers (css .rp-list::before / ::after) let the first and last rows reach the
+ * middle, where the official list holds its 「当前选择」.
+ */
+function RegListFocus({ at }) {
+  const ref = useRef(null);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const list = ref.current?.parentElement?.querySelector('.rp-list');
+    const row = list?.querySelectorAll('.rp-row')[at];
+    if (!list || !row) return;
+    const top = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    const still = first.current || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    first.current = false;
+    if (typeof list.scrollTo === 'function') list.scrollTo({ top, behavior: still ? 'auto' : 'smooth' });
+    else list.scrollTop = top;
+  }, [at]);
+  return html`<i ref=${ref} class="rp-focus" hidden></i>`;
+}
+
+/** The official start plate's check box (drawn after the recording). */
+const START_CHECK = html`<svg viewBox="0 0 40 44" aria-hidden="true" focusable="false"><rect x="3" y="3" width="34" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="3.6" />
+  <path d="M11 18l7 7 12-13" fill="none" stroke="currentColor" stroke-width="4.2" /><path d="M6 41h28" stroke="currentColor" stroke-width="3" /></svg>`;
+
+/**
+ * 请选择模拟难度 — 规程's difficulty picker after the official screen (owner recording 2026-11-30, video 1: 3:01–3:16 solo,
+ * 4:44–4:57 co-op), for ProtocolSelect's `official`: the title and its mark at the top right; the battlefield hologram in
+ * the selected row's colour at the left (ui/regulationLobby.js RegHolo); a free-scrolling list at the right, one row per
+ * mode (its glyph, the crosshair pair and its name in its colour, its code under the name), the selected row a wide
+ * banner in its colour with 「当前选择」 beside it and the rows above it — the harder ones — grey, as the recording draws
+ * them; the bottom bar: the selected mode's glyph and name, this remake's facts of it (rounds and 隐秘核心, the
+ * battlefields, its description and the bonds it leaves out; the official 认证获取效率 / 模拟强度 / 奖杯获取效率 are not
+ * numbers of this remake and are left out) and the teal start plate (`confirm_btn_bg` when the local client has it). The
+ * project's Modal (focus trap, Esc, focus restored); the rows are a radio group (↑ / ↓ / Home / End choose — the chosen
+ * row has the focus when the dialog opens —, Tab reaches the plate). ProtocolSelect's props: `ladder` / `modeId` /
+ * `onMode` for a laddered solo, else `difficulties` / `difficulty` / `onDifficulty`; the room's `action` / `hint` /
+ * `readOnly`. [ASSUMED: every size and colour, eyeballed from the recording]
+ */
+export function RegulationProtocol({ roomMode, difficulty, onDifficulty, onClose, onCreate, busy, online, testMode = false, asTest = false, onTest = () => {},
+  action = null, hint = null, readOnly = false, difficulties = DIFFICULTIES, loading = false, failed = false, soloTime = null, ladder = null, modeId = null,
+  onMode = null, season = null }) {
+  const rows = regRows(roomMode, ladder, difficulties);
+  const selId = ladder ? (rows.some((r) => r.id === modeId) ? modeId : rows[0]?.id ?? null) : difficulty;
+  const at = Math.max(0, rows.findIndex((r) => r.id === selId));
+  const sel = rows[at] || null;
+  const info = sel?.info || difficultyInfo(roomMode, difficulty);
+  const glyph = sel?.difficulty || difficulty;
+  const color = sel?.color || DIFFICULTY_COLORS[difficulty] || DIFFICULTY_COLORS.FUNNY;
+  const pick = (id) => { if (ladder) onMode?.(id); else onDifficulty?.(id); };
+  const step = (e, i) => {
+    const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : null;
+    if (to == null) return;
+    e.preventDefault();
+    const next = rows[Math.min(rows.length - 1, Math.max(0, to))];
+    if (!next || next.id === rows[i]?.id) return;
+    pick(next.id);
+    e.currentTarget.parentElement?.querySelector(`.rp-row[data-mode="${next.id}"]`)?.focus();
+  };
+  const label = action || t('开始模拟');
+  const sceneD = DIFFICULTIES.includes(glyph) ? glyph : 'FUNNY';
+  const goArt = localAsset(OUTER, 'confirm_btn_bg');
+  const off = sel?.info?.offBonds || [];
+  return html`<${Modal} open=${true} onClose=${onClose} class="proto proto--reg" veilClass="proto-veil" cover="full">
+    <div class="proto__body rp" style=${`--d-color:${color}`} data-difficulty=${glyph} data-mode=${roomMode} data-season=${season} data-look="official"
+      data-script=${scriptOf(t('卫戍协议'))} data-testid="reg-picker">
+      <div class="rp-bg" aria-hidden="true"><span class="rp-bg__mark">RHODES<br />ISLAND</span></div>
+      <header class="proto-top rp-top">
+        <${BackPlate} onClick=${onClose} class="proto__back" />
+        <div class="rp-title"><h2 class="modal__title">${t('请选择模拟难度')}</h2><${ModeChoiceIcon} /></div>
+      </header>
+      <div class="rp-main">
+        <section class="rp-stage" aria-hidden="true">
+          <div key=${`${glyph}:${color}`} class="rp-stage__pic"><${RegHolo} difficulty=${glyph}
+            fallbackArt=${uiUrl(data.get('assets'), `modeChoice/${PROTOCOL_ART[sceneD]}_rhodes_island`)} /></div>
+        </section>
+        <section class="rp-side">
+          ${failed ? html`<p class="proto-list__wait rp-wait is-failed" data-testid="proto-failed"><${Icon} name="warn" />${t('版本数据校验失败')}
+              <${Button} size="sm" variant="secondary" data-testid="proto-retry" onClick=${retryContentSet}>${t('重试')}<//></p>`
+            : loading ? html`<p class="proto-list__wait rp-wait" data-testid="proto-loading"><${Spinner} size="sm" />${t('正在载入版本数据…')}</p>` : null}
+          <div class="rp-list" role="radiogroup" aria-label=${t('模拟难度')} aria-busy=${loading ? 'true' : 'false'} data-testid="proto-list">
+            ${rows.map((r, i) => html`<button key=${r.id} type="button" role="radio" class=${`rp-row${i === at ? ' is-on' : ''}${i < at ? ' is-above' : ''}`}
+                style=${`--d-color:${r.color}`} data-mode=${r.id} data-difficulty=${r.difficulty} aria-checked=${i === at ? 'true' : 'false'}
+                tabIndex=${i === at ? 0 : -1} disabled=${readOnly || loading} data-autofocus=${i === at ? '' : undefined}
+                title=${r.code ? `${r.name} · ${r.code}` : r.name} onClick=${() => pick(r.id)} onKeyDown=${(e) => step(e, i)}>
+              ${i === at ? html`<span class="rp-row__tag" aria-hidden="true">${t('当前选择')}</span>` : null}
+              <span class="rp-row__icon"><${RegModeGlyph} kind=${r.difficulty} /></span>
+              <${RegCrosshair} />
+              <span class="rp-row__text"><span class="rp-row__name">${r.name}</span>${r.code ? html`<span class="rp-row__code num">${r.code}</span>` : null}</span>
+            </button>`)}
+          </div>
+          <${RegListFocus} at=${at} />
+        </section>
+      </div>
+      <footer class="rp-bar">
+        <div class="rp-bar__mode">
+          <span class="rp-bar__icon"><${RegModeGlyph} kind=${glyph} /></span>
+          <b class="rp-bar__name">${sel ? sel.name : t(DIFFICULTY_NAMES[difficulty] || DIFFICULTY_NAMES.FUNNY)}</b>
+        </div>
+        <div class="rp-bar__info" data-testid="proto-brief-more">
+          <div class="rp-bar__facts">
+            <span class="rp-fact"><b class="rp-fact__num num">${info.rounds}</b><span class="rp-fact__k">${tc('rounds', '回合')}${info.hidden ? html`<em>${t('+ 隐秘核心')}</em>` : null}</span></span>
+            ${info.stageNote ? html`<span class="rp-fact rp-fact--stage"><${Icon} name="rook" /><span class="rp-fact__k">${info.stageNote}</span></span>` : null}
+          </div>
+          ${info.desc ? html`<p class="rp-bar__desc">${info.desc}</p>` : null}
+          ${off.length ? html`<p class="rp-bar__off" data-testid="proto-off-bonds" title=${t('本模式未载入的盟约：{names}', { names: off })}>${t('本模式未载入的盟约：{names}', { names: off })}</p>` : null}
+        </div>
+        ${readOnly ? html`<p class="proto-hint proto-hint--ro rp-bar__ro"><${Icon} name="info" />${hint || t('由创建者选择')}</p>` : html`<div class="rp-bar__go">
+          ${soloTime ? html`<label class="create-box__test rp-bar__opt" data-testid="solo-unlimited">
+            <input type="checkbox" role="switch" checked=${soloTime.on} onChange=${(e) => soloTime.onToggle(e.target.checked)} />
+            <span>${t('不限时')}</span>
+          </label>` : null}
+          ${testMode ? html`<label class="create-box__test rp-bar__opt" data-testid="create-test" title=${t('不计入战绩。房间会标明「测试」，只有房主能使用测试指令。')}>
+            <input type="checkbox" checked=${asTest} onChange=${(e) => onTest(e.target.checked)} />
+            <span>${t('测试房间')}</span>
+          </label>` : null}
+          <p class="proto-hint rp-bar__note">${online ? (hint ?? '') : html`<${Spinner} size="sm" label="CONNECTING" /> ${t('正在连接服务器…')}`}</p>
+          <button type="button" class="proto-start rp-start" disabled=${!online || busy === 'create' || loading} aria-busy=${busy === 'create' ? 'true' : 'false'}
+              onClick=${onCreate} style=${goArt ? `--rp-go-art:url("${goArt}")` : undefined}>
+            <span class="rp-start__check">${busy === 'create' ? html`<${Spinner} size="sm" />` : START_CHECK}</span>
+            <span class="rp-start__label">${label}</span>
+          </button>
+        </div>`}
+      </footer>
+    </div>
+  <//>`;
+}
 
 /**
  * 选择同盟方式 (laid out after the event's screen after 同盟模拟, research 06 §3.2): full screen — a radar at the left with
@@ -536,7 +693,7 @@ export function AllianceSelect({ onClose, onCreate, difficulty = 'FUNNY', code, 
   // welcome.maxSpectators from the lobby (null: an old server, the default MAX_SPECTATORS)
   const spectatorCap = spectatorSeatLimit(maxSpectators);
   const diffName = DIFFICULTY_NAMES[difficulty] ? t(DIFFICULTY_NAMES[difficulty]) : '';
-  return html`<${Modal} open=${true} onClose=${onClose} class="ally" veilClass="proto-veil">
+  return html`<${Modal} open=${true} onClose=${onClose} class="ally" veilClass="proto-veil" cover="full">
     <div class="ally__body">
       <div class="proto__bg ally__bg" aria-hidden="true"></div>
       <header class="proto-top">
@@ -591,6 +748,7 @@ export function AllianceSelect({ onClose, onCreate, difficulty = 'FUNNY', code, 
 
 /** Lobby screen component. */
 export function LobbyScreen() {
+  const classicUi = useSettings().classicUi === true;
   const myCard = useMyCard();
   useData(...(myCard.avatar ? ['assets'] : []));
   const conn = useStore((s) => s.connection, shallowEqual);
@@ -652,6 +810,8 @@ export function LobbyScreen() {
   const [recent] = useState(recentRooms);
   const marks = loadPref('recentTestRooms', []);
   const [achOpen, setAchOpen] = useState(false);
+  // 协议数据库 (§37.403; every version since §37.406): 规程's yellow plate / 盟约's tile under 成就统计
+  const [dbOpen, setDbOpen] = useState(false);
   const [coarse] = useState(() => detectFeatures().coarse);
   const shortScreen = useMediaQuery(SHORT_SCREEN_QUERY);
   const alive = useRef(true);
@@ -683,6 +843,11 @@ export function LobbyScreen() {
   const shownCoop = fallbackDifficulty(coop, difficulty);
   const ladder = ladderModes(versionLoading ? null : cfg, 'solo');
   const shownMode = ladder ? ladderPick(ladder, ladderMode, shownSolo) : null;
+  // the official entries split the ladder: 独立模拟 lists 规程等级 n (at the remembered one), 极速模拟 its own row alone
+  const levels = ladder ? ladder.filter((m) => DIFFICULTIES.includes(m.difficulty)) : null;
+  const quick = ladder ? ladder.filter((m) => !DIFFICULTIES.includes(m.difficulty)) : null;
+  const levelMode = levels?.length ? ladderPick(levels, ladderMode, shownSolo) : null;
+  const quickMode = quick?.[0]?.id ?? null;
 
   const pickDifficulty = (d) => { setDifficulty(d); savePref('lobby.difficulty', d); };
   const pickMode = (id) => { setLadderMode(id); savePref('lobby.ladderMode', id); };
@@ -700,7 +865,8 @@ export function LobbyScreen() {
   };
   // 独立模拟: at the difficulty picked on 选择模拟协议; 创建同盟: at the remembered one, changed in the room by the host
   // (`version`: the lobby's, only when welcome.versions is present — protocol §4; omitted when the server offers 第二期下半 alone);
-  // once the server made a co-op room, the remembered 「AI 队友最后选择」 follows (sendRememberedAiLast, #995)
+  // once the server made a co-op room, the remembered 「AI 队友最后选择」 follows (sendRememberedAiLast, #995). `o.modeId`:
+  // the official entries' own mode (极速模拟, or 独立模拟's 规程等级)
   const lobbyRoomPlugins = activeLobbyPlugins(versions ? version : DEFAULT_VERSION);
   const create = () => {
     if (roomMode === 'coop' && !validPrepChoice(prepChoice)) return;
@@ -788,6 +954,12 @@ export function LobbyScreen() {
           <span class="hub-plate__glyph"><${Icon} name="book" /></span>
           <span class="hub-plate__label">${t('S.W.E.E.P.报告')}</span>
         </button>
+        ${!classicUi ? html`<button type="button" class="hub-plate" data-testid="db-tile" onClick=${() => setDbOpen(true)}>
+          <span class="hub-plate__glyph"><${Icon} name="book" /></span><span class="hub-plate__label">${t('协议数据库')}</span>
+        </button>
+        <button type="button" class="hub-plate" data-testid="theme-screen-open" onClick=${openThemeScreen}>
+          <span class="hub-plate__glyph"><${Icon} name="image" /></span><span class="hub-plate__label">${t('更换主题')}</span>
+        </button>` : null}
         <${LoadoutButton} from="lobby" size="lg" class="lobby-loadout hub-plate hub-plate--loadout" label=${t('干员调配')} />
         <${TipsPanel} />
       </aside>
@@ -804,6 +976,7 @@ export function LobbyScreen() {
     </main>
 
 
+    ${dbOpen ? html`<${ProtocolDatabase} onClose=${() => setDbOpen(false)} />` : null}
     <${Modal} open=${panel === 'join'} utility=${true} class="hub-dialog" title=${t('加入同盟')} micro="ALLIANCE KEY" onClose=${() => setPanel(null)}>
       <div class="join-panel">
         <div class="join-row">

@@ -443,7 +443,7 @@
 @keyframes capfx-out { to { transform: translateY(-100%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .capfx { display: none; }
-  .gtop__cap .capsule > * { animation: none; visibility: visible; }}
+  .gtop__cap .capsule > * { animation: none; visibility: inherit; }} /* inherit, not visible: a covered screen stays hidden (ui/cover.js) */
 .bossbar { position: relative; flex: 1; min-width: 2.2rem; height: .2rem; background: rgba(0, 0, 0, .6); border: 1px solid rgba(255, 122, 51, .5); overflow: hidden; }
 .bossbar__fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #b8340d, var(--orange-hi)); box-shadow: 0 0 .1rem rgba(255, 110, 40, .8); transition: width 300ms var(--ease-out); }
 .bossbar__txt { position: absolute; inset: 0; display: grid; place-items: center; font-size: .14rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
@@ -761,10 +761,41 @@
 .team__fly-cell.is-dragging { cursor: grabbing; user-select: none; }
 .team__fly-track { display: flex; flex: none; align-items: center; gap: .1rem; width: max-content; }
 .team__fly-bonds .bond { --disc: var(--fly-ico); }
+.team__fly-bonds .bond__name { font-size: .13rem; font-weight: 500; text-shadow: 0 1px 3px #000; }
 /* a count with temporary layers reads gold, as on the strip (bond.css .bslot.has-temp-layers) */
 .team__fly-bonds .bond.has-temp-layers .bond__count { color: var(--gold-2); }
-.team__fly-ops .team__fly-track { gap: 6px; }
-.team__fly-ops .uthumb { --ut: var(--fly-ico); flex: none; }
+.team__fly-ops .team__fly-track { gap: .08rem; }
+/* The official portraits (the owner's screenshot and notes, 2026-11-30): square, about three quarters of the cell's
+   height, on a light grey ground; the tier badge in the lower left corner (inside the portrait: the cell clips what
+   sticks out), sized with the portrait, no px floor. An ELITE operator glows orange from the bottom of its portrait
+   (behind the art, whose ground is mostly transparent, plus a soft overlay for the opaque ones) instead of our gold
+   frame. Over the portrait, one bar per carried item: white a normal item, yellow a fused (二合一) one. */
+.team__fly-ops { --fly-op: calc(var(--fly-square, .86rem) * .76); }
+.team__fly-opcell { position: relative; display: block; flex: none; line-height: 0; }
+.team__fly-ops .uthumb { --ut: var(--fly-op); flex: none; }
+.team__fly-ops .uthumb .uthumb__art {
+  clip-path: none; border: 1px solid rgba(255, 255, 255, .32);
+  background: linear-gradient(180deg, #d8dcde, #98a0a4);
+}
+.team__fly-ops .uthumb .uthumb__tier { --tier-h: calc(var(--ut) * .3); top: auto; bottom: 0; left: 0; z-index: 2; }
+.team__fly-ops .uthumb.is-golden .uthumb__art {
+  border-color: rgba(255, 176, 96, .8); box-shadow: none;
+  background: linear-gradient(0deg, #ff7a10 0%, #ff9a3a 34%, #f2c494 66%, #d8dcde 100%);
+}
+.team__fly-ops .uthumb.is-golden::after {
+  inset: 0; z-index: 1; border: 0; clip-path: none; mix-blend-mode: screen;
+  background: linear-gradient(0deg, rgba(255, 122, 16, .6), rgba(255, 122, 16, 0) 45%);
+}
+.team__fly-eq {
+  position: absolute; left: 50%; top: 0; z-index: 3; transform: translate(-50%, -55%);
+  display: flex; gap: calc(var(--fly-op) * .05); pointer-events: none;
+}
+.team__fly-eq i {
+  display: block; flex: none; width: calc(var(--fly-op) * .22); height: calc(var(--fly-op) * .085); border-radius: 999px;
+  background: #f2f4f5; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 1px 2px rgba(0, 0, 0, .45);
+}
+.team__fly-eq i.is-fused { background: #ffcf33; }
+.team__fly-eq.is-many i { width: calc(var(--fly-op) * .16); }
 .team__fly-opbtn {
   flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer;
   border-radius: 0;
@@ -776,11 +807,18 @@
 .team__fly-opbtn:hover .uthumb { outline: 2px solid var(--mint-400); outline-offset: -2px; }
 .team__fly-opbtn:focus-visible { outline: 2px solid var(--mint-400); outline-offset: -2px; }
 .team__fly-band {
-  display: flex; align-items: center; justify-content: center;
+  position: relative; display: flex; align-items: center; justify-content: center;
   width: var(--fly-square, .86rem); height: var(--fly-square, .86rem);
   background: rgba(6, 10, 9, .86); border-radius: 0;
 }
-.team__fly-band .bandicon { --bi: calc(var(--fly-square, .86rem) - max(8px, .1rem)); background: transparent; }
+.team__fly-band .bandicon { --bi: calc(var(--fly-square, .86rem) * .88); background: transparent; }
+/* the official magnifier in the lower right corner */
+.team__fly-band__zoom {
+  position: absolute; right: calc(var(--fly-square, .86rem) * .04); bottom: calc(var(--fly-square, .86rem) * .04);
+  width: calc(var(--fly-square, .86rem) * .26); height: calc(var(--fly-square, .86rem) * .26); display: grid; place-items: center;
+  color: #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .9));
+}
+.team__fly-band__zoom .icon { width: 100%; height: 100%; }
 .team__fly-band .bandicon img { object-fit: contain; }
 /* Hover / keyboard focus opens strategy details; touch devices use tap. */
 .team__fly-band.is-clickable { appearance: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
@@ -817,10 +855,14 @@
 .pavatar__x .icon, .pavatar__door .icon { width: 60%; height: 60%; filter: drop-shadow(0 0 4px #000); }
 
 /* ---- effects ---------------------------------------------------------------------------------------------- */
-.gm__effects { position: absolute; right: .3rem; top: 2.4rem; }
+/* The strategy column (its commands are dragged or clicked) starts under the top bar's right column: 2.4rem under the
+   hand-made clock; under an official pack's countdown and the ready face on it, .3rem below their foot (--gm-cd-foot,
+   ui/prefab/hud.js countdownFoot; .3rem = the top bar's .2rem top padding + a .1rem gap). 可露希尔's TV reaches 3.15rem
+   and its ready face (z-index 3) lay over the command and the first icon. */
+.gm__effects { position: absolute; right: .3rem; top: max(2.4rem, calc(var(--gm-cd-foot, 0rem) + .3rem)); }
 /* 准备就绪 refused (the temp row holds pieces): its reason shows under the button and pushes the ready count down —
    the effects column follows, or the count runs into it on phones */
-.gm.has-readywhy .gm__effects { top: calc(2.4rem + max(.3rem, calc(16px * var(--sp-ui, 1)))); }
+.gm.has-readywhy .gm__effects { top: calc(max(2.4rem, calc(var(--gm-cd-foot, 0rem) + .3rem)) + max(.3rem, calc(16px * var(--sp-ui, 1)))); }
 .effects { display: flex; flex-direction: column; align-items: flex-end; gap: .08rem; }
 .effect {
   position: relative; width: .5rem; height: .5rem; display: grid; place-items: center;
@@ -1133,8 +1175,10 @@
 
 .chud { position: absolute; inset: 0; pointer-events: none; }
 .chud > * { pointer-events: auto; }
+/* Under the strategy column; it moves down as far as the column does under an official pack's countdown (--gm-cd-foot,
+   .gm__effects: 2.4rem → foot + .3rem), so the same four rows stay clear of it as under the hand-made clock. */
 .dpbox {
-  position: absolute; right: .3rem; top: 50%; transform: translateY(-50%);
+  position: absolute; right: .3rem; top: calc(50% + max(0rem, calc(var(--gm-cd-foot, 0rem) - 2.1rem))); transform: translateY(-50%);
   display: flex; flex-direction: column; align-items: center; gap: .02rem; padding: .1rem .12rem;
   background: rgba(8, 11, 10, .85); border: 1px solid var(--line-2); border-right: 3px solid var(--mint-500);
 }

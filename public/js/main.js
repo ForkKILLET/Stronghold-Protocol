@@ -70,6 +70,7 @@ import { GuideHost } from './ui/guide.js';
 import { installDeviceSupport, useFullscreen, useScreenWakeLock } from './ui/device.js';
 import { isCombatPhase } from './ui/gameLogic/phases.js';
 import { LoadoutHost } from './screens/loadout.js';
+import { ThemeScreenHost } from './screens/themeScreen.js';
 import { StatsHost, useStatsOpen } from './screens/stats.js';
 import {PublicDoctorHost} from './screens/publicDoctor.js';
 import {publicDoctorStore} from './ui/doctorLinks.js';
@@ -471,9 +472,11 @@ function App() {
   useLang(); // a language switch re-renders the whole tree in place
   const [error, resetError] = useErrorBoundary((err) => console.error('[ui] screen crashed', err));
   const Screen = SCREENS[route] || LobbyScreen;
+  // the backdrop comes after the screen (its z-index keeps it under): theme.css hides it under a screen that paints all of
+  // itself with a sibling rule (§37.413)
   return html`<div class="app-root">
-    <div class="app-bg" aria-hidden="true"></div>
     ${error ? html`<${ScreenCrashed} error=${error} reset=${resetError} />` : html`<${Screen} key=${route} />`}
+    <div class="app-bg" aria-hidden="true"></div>
     <${TrustedNotice} />
     <${ConnectionBanner} covered=${invitation} />
     <${RoomInviteHost} onCancel=${clearPendingJoin} onRetry=${retryPendingJoin} onSpectate=${spectatePendingJoin} />
@@ -489,6 +492,7 @@ function App() {
     <${LobbyPluginHost} />
     <${StatsHost} />
     <${PublicDoctorHost} />
+    <${ThemeScreenHost} />
     <${VoteOverOverlays} />
   </div>`;
 }
@@ -608,8 +612,16 @@ async function boot() {
   // a cosmetic plugin's sound that will not load falls back like its art (content.js, DESIGN §32 P1a)
   installAudio({ getManifest: () => data.get('assets'), subscribe: store.subscribe, getState: store.get, selectRoute, seasonOf: musicSeason, settings: settingsStore.get(),
     onFailed: (url) => cosmetics.fail(url) });
-  // …and the music follows the art: the screen's track again when the cosmetic layers change its URLs
+  // …and the music follows the art: the screen's track again when the cosmetic layers change its URLs.
+  // installAudio runs before assets load, so the seasons key is chosen again once the manifest is in: a version id
+  // only when that file lists audio.seasons[<id>] (versions.js musicSeason). A missing file leaves the key alone.
   cosmetics.subscribe(() => audio.refreshBgm());
+  data.subscribe((name) => {
+    if (name !== 'assets') return;
+    const manifest = data.get('assets');
+    if (!manifest || typeof manifest !== 'object') return;
+    audio.setSeason(musicSeason(store.get(), manifest));
+  });
   installLobbyMusic();
   data.load('assets').catch(() => {});
   // Warm the data cache in the background (missing files are tolerated).

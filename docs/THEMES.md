@@ -39,6 +39,7 @@ is stripped). Other files that the manifest does not name are ignored and listed
   "images": { "shop_main": "ui/shop.png", "prep_ready": { "src": "ui/ready.png", "slice": [12, 24, 12, 24] } },
   "banners": { "gameStart": "fx/start.webp", "rest": { "src": "fx/rest.webp", "slice": [8, 9, 10, 11] } },
   "voice": { "AUTOCHESS_GAME_START": ["v/start1.ogg", "v/start2.ogg"] },
+  "voiceLangs": { "jp": { "AUTOCHESS_GAME_START": ["v/jp/start1.ogg"] } },
   "character": { "image": "ui/char.webp" }
 }
 ```
@@ -53,6 +54,10 @@ centre stays the element's own fill. A banner may be a path or the same `{ "src"
 The official 卫戍协议终端 pack (`ac_n_initial`) is the exception on the ready button, the 联防 plate and the result box:
 there its sliced sprites are drawn as the game draws them, whole (`fill`), with none of our fill or shadow under or
 round them, so ready_bg's glow and round_bg's / bg_all's soft shadow lie over the field (GitHub #963).
+`voiceLangs` is optional: the same triggers in other dubs, keyed by the 语音语言 names `jp`, `en` and `kr`
+(`shared/uiTheme.js` `THEME_VOICE_DUBS`); `voice` holds the Chinese lines and is the fallback. Each dub is checked as
+`voice` is (≤ 8 lines per trigger, audio files the pack has); an unknown dub or trigger is reported unused. The rule
+that picks a dub is under [Voice](#voice).
 `character` is optional. It is either `{ "image" }` (a path or `{ "src", "slice" }`) or
 `{ "spine": { "skel", "atlas", "textures" }, "anims": { "idle", "voice": { "cn_001": "Happy" } } }`, not both.
 A bad character drops that key and keeps the pack. A bad `anims` drops only `anims`.
@@ -177,7 +182,7 @@ current theme intact and offers a retry; a failed saved-theme load at startup fa
 |---|---|---|
 | `ac_n_initial` | 卫戍协议终端（官方贴图） | UI Spine `trap_1096_acshopup`, idle `Idle` |
 | `ac_n_iron` | 乌萨斯齐心团 | unfolded `group_bg/char` portrait, file `sprites/char_2.webp` (127×157). `sprites/char.webp` is a different texture that shares the name |
-| `ac_s_closur` | “全能的”可露希尔 | UI Spine `ac_s_closur_spine`. A voice line plays the `skinVoiceAnimDict` clip, then idle. The board trap `trap_2000_acclsr` is not this portrait |
+| `ac_s_closur` | “全能的”可露希尔 | UI Spine `ac_s_closur_spine`. A voice line plays the `skinVoiceAnimDict` clip, then idle. The board trap `trap_2000_acclsr` is not this portrait (a 3D model, not extracted; 效果预览 draws its picture `sprites/special_desc_trap.webp`) |
 
 三期选择乌萨斯齐心团或可露希尔主题时，自动启用规程商店布局。设置中的「使用规程商店界面」显示开启并由主题控制，保留玩家原先的开关偏好；切回默认或自定义主题后恢复该偏好。其它赛季保留原有商店布局，仅应用兼容的颜色、横幅、图标和语音，不套用这两套主题的商店／卡框／阶级／准备按钮贴图或资金角色。切换赛季时自动重新应用，主题资源无需重新下载。此联动只改变展示，不切换赛季或玩法规则。
 
@@ -187,6 +192,7 @@ No `character` leaves the 盟约 funds box as it is today. On a 规程 match wit
 
 The shop-documents job is opt-in (§37.240): a plain extraction writes no theme group at all — the theme pack comes from `--only theme`, which writes it alone (`theme.json`, `layout.json`, sprites, voice, spine, `prefabs.json`), and the shop documents from `--only shopdocs`, which adds `card.json` / `shop.json` with its warn-only enrichment (`tools/local-extract/SHOPDOCS.md` is the producer's provenance). Each run registers its own output, so `--only theme` leaves `card.json` / `shop.json` out of the group even when the files are on disk; a group without them gets the DOM shop. A maintainer building the 可露希尔 pack — or a server that extracted the group itself — runs `tools/local-extract/extract.py --only shopdocs` (with `--themes` pointing at the client's AssetBundle roots and `--game` at the install, which the enrichment reads for `Arknights_Data`; without it the enrichment only warns and the base documents stay) into the local extraction (`--out public/assets/local --manifest data/local-assets.json`) **before** `node tools/package.mjs --theme-packs`, because the pack copies the files the manifest lists under that group. A pack whose group lacks the two documents keeps the DOM shop: run the job, rebuild the zip and import it again — the same `id` replaces the stored pack — or delete it and import the new zip. `--theme-packs` checks this before it writes anything: a held group without `prefabs.json` / `card.json` / `shop.json` is a plan problem and no zip is built (§37.367).
 
+设置 → 界面主题 → 导入主题包 (or 导入文件夹) takes that zip, as does 导入主题包 under the list of the 更换主题 screen (zip only, §37.407). A `theme.json` whose `id` is an official one is an official pack: `theme.json` is checked as an installed pack's is (only the files it names); every other file of type png, jpg, webp, ogg, mp3, json, atlas or skel is kept as well, because the prefabs name their sprites; anything else (the README) is listed as ignored. [ASSUMED] Limits: 1000 files, 64 MB, 8 MB for one JSON / atlas / skeleton, images and audio as above (`OFFICIAL_PACK_LIMITS`). A `prefabs.json` that is not `spPrefabs` 1 is refused and the pack keeps the hand-made HUD. The import is refused (「这台服务器已经带有这个官方主题」) when this server lists the group itself.
 
 未内置某个官方主题的服务器支持在本机导入该主题 ZIP／文件夹。官方 ID 使用独立上限：最多 1000 文件、64 MiB，每个 JSON／atlas／skel 最多 8 MiB；保留 prefab 所引用的全部素材。导入结果只存于 IndexedDB，可删除且不占 8 个自定义主题的额度。官方组以 blob URL 合入展示清单，prefab 直接读取已解析 JSON，Spine 使用内存骨架／atlas／图片，删除或替换两秒后回收旧 URL。服务器同名资源组优先；已由服务器提供的主题不能重复导入。
 
@@ -300,6 +306,13 @@ cards. Other small tier chips keep the shared Roman numeral.
   (`sp.pref.settings.themeMotion`, default on; only `false` turns it off), or the system's reduce-motion, draws them still.
 - The ready button sits on the countdown where both roots meet ([ASSUMED] one holder point: 可露希尔's button over the
   lower TV, 乌萨斯齐心团's under the tubes, as both previews show).
+- The strategy column (`.gm__effects`: the band command a 规程 strategy is dragged or clicked from, and the effect icons)
+  starts .3rem under that cluster: `ui/prefab/hud.js countdownFoot` is the countdown's frame at its normal status or the
+  ready face with the 已就绪 line under it, whichever is lower (可露希尔 2.95rem, 乌萨斯齐心团 2.32rem), and
+  `screens/game.js` hands it to the HUD as `--gm-cd-foot`; the hand-made clock keeps the column at 2.4rem. The combat DP
+  counter (`.dpbox`, mid-height on the right edge) moves down as far, so as many rows stay clear of it. A fixed 2.4rem
+  put 可露希尔's ready face (z-index 3) over the command and the first icon (community report). [ASSUMED] the last seconds'
+  light of 乌萨斯齐心团 (`light_last`, a glow that fades out long before its box ends) does not move the column.
 - Not drawn: particle systems (UIParticle), sprite-less Images with a shader material of their own (wireline glows,
   dissolves, flows), external sprites. [ASSUMED] `ready_continue` is the countdown once the own seat is ready;
   `root_sp`'s hand (a pointer under the TV) stays hidden, as in the previews; tween ease ids are DOTween's; the 1 % of
@@ -315,7 +328,7 @@ cards. Other small tier chips keep the shared Roman numeral.
   textures that are not sprites are exported as `sprites/tex_<name>.webp` (prefabs.json `textures`).
 - Banners (`ui/prefab/banners.js`): the round start (`banner/round_start`: the round rolls over, 获得 N, the 剩余 N 回合
   tag; its out clip is fitted into the plate's 0.28 s fold so it still leaves inside 回合开始), the round result
-  (`banner/round_result`: 全员无伤！ / 生命值减少 −N / 作战结束), the 联防 plate (`banner/help_battle`) and 轮到你选
+  (`banner/round_result`: 完美作战！ / 生命值减少 −N / 作战结束), the 联防 plate (`banner/help_battle`) and 轮到你选
   (`banner/effect_choose_self_select`, when the team 机变 pick reaches the seat). Each is laid out at its show clip's
   peak and plays its clips; 可露希尔's window shows the theme's UI Spine (idle). 乌萨斯齐心团's 机变 countdown is its
   `panel_countdown_effect_choose`. The 规程 bond discs wear the pack's `bg_active` / `bg_inactive` rings.
@@ -324,10 +337,30 @@ cards. Other small tier chips keep the shared Roman numeral.
 - Not drawn yet: `game_start` (the 协议启动！ screen stays), particle systems.
 - `/dev/prefab-lab.html?theme=ac_s_closur&sample=1` draws every prefab of a pack with a status picker.
 
+## The theme screen (更换主题, §37.404)
+
+The lobby's bottom-left 更换主题 (规程 and every 盟约 version, outside 设置「经典界面」, §37.406) and 设置 → 界面主题's 更换主题 open the official theme screen
+(`screens/themeScreen.js`): the installed themes as their thumbnails (`thumb.webp`), the chosen one's `preview.webp`, its name and
+description, 卫戍语音 for a theme with voice lines, 效果预览, and 设置主题, which applies the theme as 使用 does
+(`uiTheme.js applyThemeChoice`). A pack needs nothing new for it:
+- **效果预览** plays an official pack's own prefabs and clips on the official board, with the match's renderer, in the scenes
+  of the bundle's `effect_preview_config` (the extractor keeps it as layout.json `effectPreview`; the client copies its values,
+  `ui/themeScreenModel.js EFFECT_SCENES`): `banner/game_start`, `banner/round_start`, `banner/round_result`,
+  `banner/help_battle`, `banner/effect_choose_self_select` with the countdown, `group_hud`'s states and the avatar badges. Only
+  the effects whose prefab and clip the pack has are offered. A custom pack shows its `banners` pictures, one per key below.
+  An official pack with `sprites/special_desc_trap.webp` (可露希尔's bundle only: its `arts/effectpreview` picture of the shop
+  trap, the TV and the floating card) has it on the board where the official preview puts it, above the board and under the
+  HUD and the banners (`themeScreenModel.js PREVIEW_TRAP_BOX`).
+- **卫戍语音** lists the pack's `voice` lines in the trigger order of the Voice table below, named after the official
+  `skinSoundPreviewDict` (模拟开始1–3, 完美作战1–2, … 冻结: one title per trigger, numbered when a title has several lines), in
+  the player's 语音语言 ([Dubs](#dubs-语音语言)), and plays one at the voice volume. The thumbnail, preview and background pictures of an official pack come from its group
+  (`thumb.webp`, `preview.webp`, `background.webp`); a custom pack's `thumbnail` and `preview`.
+
 ## Banners
 
 `skinEffectPreviewDict`: 9 模拟开始, 4 休整, 5 完美作战, 1 联防, 2 机变, 3 作战结束, 7 完美连胜, 6 最终攻势,
-8 领袖伤害. The picture replaces the plate's art. The words stay ours. `perfectStreak` is accepted and unused.
+8 领袖伤害 (the theme screen's 效果预览 buttons, in that order). The picture replaces the plate's art. The words stay ours.
+`perfectStreak` is accepted and unused in a match.
 A `{ "src", "slice" }` banner is a 9-slice on that same plate (no `fill`). A plain path still stretches.
 
 | Key | Plate |
@@ -337,7 +370,7 @@ A `{ "src", "slice" }` banner is a 9-slice on that same plate (no `fill`). A pla
 | `effectChoose` | accepted but not drawn: the 机变 has no central phase banner (the turn cue is 「轮到你选」) |
 | `coop` | the 联防 plate |
 | `battleEnd` | the round result box |
-| `perfect` | the same box when the tone is mint (全员无伤). If the pack has no `perfect`, `battleEnd` stays |
+| `perfect` | the same box when the tone is mint (完美作战). If the pack has no `perfect`, `battleEnd` stays |
 | `finalAssault` | the 最终攻势 plate |
 | `bossDamage` | the boss capsule |
 
@@ -368,6 +401,25 @@ line and anything else, including a missing tier, is the low line. One buy, one 
 [ASSUMED] Opening the page already in 休整期 does not speak (a reconnect, or the dev mock). The first 休整期 of
 the run, before any fight, is silent. LP is compared with the value from when the fight phase opened, because the
 loss is applied at settlement, between that phase and the next prep.
+
+### Dubs (语音语言)
+
+A theme speaks in the player's 设置 → 声音 → 语音语言 (`settings.voiceLang`, the operators' choice): a trigger plays the
+pack's `voiceLangs[<lang>]` lines when that dub has the trigger, else its `voice` lines (Chinese) — the operators' rule
+for a missing dub (`public/js/voicePrefs.js voiceLangFor`); 中文 always plays `voice`. A per-operator choice (此干员语音)
+does not apply to the theme. The theme screen's 卫戍语音 lists the lines in the same dub (`shared/uiTheme.js`
+`themeVoiceLines` / `themeVoiceIn`). The dub keeps the Chinese clip names, so a character's `anims.voice` maps both.
+
+The official client keeps a theme's dubs as it keeps the operators' (`audio/sound_beta_2/voice_cn|voice|voice_en|voice_kr/<id>.ab`,
+Japanese in `voice/`), and `skinDataDict.voicePackType` says how many it has: `ac_n_initial` `NONE` (no voice),
+`ac_n_iron` `SINGLE` (one pack, the theme's sound-effect bundle `audio/autochess_skin_se/ac_n_iron.ab`: 19 Chinese
+lines, played whatever the language), `ac_s_closur` `MULTI` (`voice_cn/` and `voice/`: 19 lines each in Chinese and
+Japanese; the client's resource list of 2026-11-13 has no English, Korean or other dub of any theme). The extractor
+writes the Chinese lines to `voice/` and each other dub to `voice/<dub>/` with the same file names, listed in
+theme.json `voiceLangs` (`tools/local-extract/autochess_themes.py` `VOICE_DUBS`). An official pack whose theme.json
+has no `voiceLangs` — the installed groups of 0.4.x and the 可露希尔 packs of 0.4.0 / 0.4.1, which already carry
+`voice/jp/` — speaks the `voice/<dub>/<file>` files it has beside each `voice/<file>` line (`derivedVoiceLangs`; the
+imported pack's stored files, or the group's listed entries — a URL is never guessed), so those packs need no rebuild.
 
 ## Match cue ownership
 

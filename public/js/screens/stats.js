@@ -24,6 +24,7 @@ import { data, useData } from '../data.js';
 import { fmtNum } from '../ui/gameLogic.js';
 import { titleIconUrl } from '../ui/assetUrls.js';
 import { useDocClass } from '../ui/device.js';
+import { useCover } from '../ui/cover.js';
 import { useStore, selectRoute, loadPref, savePref } from '../store.js';
 import { ResultView } from './result.js';
 import { toast, toastError } from '../ui/toasts.js';
@@ -36,7 +37,7 @@ import { t, N_ } from '../../../shared/i18n.js';
 import { scriptOf } from '../../../shared/i18nPacks.js';
 import { VersionTag } from '../ui/pluginTag.js';
 import { contentSet, lobbyPreview, retryContentSet } from '../content.js';
-import { DEFAULT_VERSION, roomPluginCs, shownVersion, seasonOf, versionContentStatus, versionLabel, welcomeVersion } from '../versions.js';
+import { DEFAULT_VERSION, inPeriodOrder, roomPluginCs, shownVersion, seasonOf, versionContentStatus, versionLabel, welcomeVersion } from '../versions.js';
 import { VERSIONS } from '../../../shared/versions.js';
 import { Select } from '../ui/select.js';
 
@@ -216,7 +217,7 @@ export function CombatSums({ agg }) {
 }
 
 /**
- * The version filter (see the header): the version shown, every version with records, 全部版本 — only once records of
+ * The version filter (see the header): the version shown, every version with records (oldest period first), 全部版本 — only once records of
  * another version exist or the server enables versions.
  */
 function VersionFilter({ records, value, shown }) {
@@ -224,7 +225,7 @@ function VersionFilter({ records, value, shown }) {
   const have = new Set((records || []).map(recordVersion));
   have.add(shown);
   if (!enabled && have.size < 2) return null;
-  const options = [...VERSIONS.filter((v) => have.has(v.id)).map((v) => ({ value: v.id, label: versionLabel(v.id) })), { value: 'all', label: t('全部版本') }];
+  const options = [...inPeriodOrder(VERSIONS.filter((v) => have.has(v.id))).map((v) => ({ value: v.id, label: versionLabel(v.id) })), { value: 'all', label: t('全部版本') }];
   return html`<div class="st-verfilter" data-testid="stats-version">
     <span class="st-verfilter__k">${t('版本')}</span>
     <${Select} label=${t('版本')} value=${value} options=${options} onChange=${id => statsStore.set({ version: id === shown ? null : id })} />
@@ -392,6 +393,7 @@ function StatsScreen({ tab }) {
   };
   useEffect(()=>{fetchAccount();},[withModded]);
   const boxRef = useRef(null);
+  useCover(!playback, 'full', boxRef);
   const fileRef = useRef(null);
   const replayRef = useRef(null);
   replayRef.current = replay;
@@ -548,6 +550,10 @@ function StatsScreen({ tab }) {
  * like 统计数据 with 「含插件对局」 off, leaves the gameplay-plugin matches out of every block (achievementRecords for the
  * peak and the marks); 查看完整统计 opens 统计数据. The lineup's portraits, 自选 units and gear need chess / backups / items:
  * loaded here, since nothing on the lobby path loads them.
+ * In 规程's season the banner is the official 规程 one (owner recording 2026-11-30, video 1 0:05–0:20; §37.399): a dark red
+ * band with the season's key art (`bg_season_on`) faint behind it and the 「卫戍协议【规程】」 lockup (`common_title`) at the
+ * right — its name as text without the local-client art — over the same dark window; every block below is unchanged
+ * (盟约记录 / 策略记录 are already this browser's top three). In both looks with 设置「经典界面」 on or off.
  * @param {{ onClose: () => void }} props
  */
 export function AchievementDialog({ onClose }) {

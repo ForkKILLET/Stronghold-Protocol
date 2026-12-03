@@ -15,6 +15,7 @@ import { buildBossWave, buildNormalWave, buildUniteWave, setupMatchWaves, isFlyK
 import { createRng } from '../../server/sim/rng.js';
 
 const V = getVersionData('act3autochess@V3_1');
+const V11 = getVersionData('act3autochess@V3_1_1');
 const MECH = 'enemy_9029_acfnc';
 const MECH_2 = 'enemy_9029_acfnc_2';
 const ARMOR = 'enemy_9027_acfnca';
@@ -60,7 +61,7 @@ test('regulation keys stay off the default kit maps and carry fly / beFactor', (
   for (const k of Object.keys(REGULATION_KITS)) {
     assert.equal(enemiesMod.KITS[k], undefined, k);
     assert.equal(bossesMod.BOSS_KITS[k], undefined, k);
-    const e = V.enemies[k];
+    const e = V.enemies[k] || V11.enemies[k];
     assert.ok(e, k);
     assert.equal(typeof e.beFactor, 'number', k);
     assert.ok(e.beFactor > 0, k);
@@ -69,7 +70,7 @@ test('regulation keys stay off the default kit maps and carry fly / beFactor', (
   for (const k of Object.keys(REGULATION_BOSS_KITS)) {
     assert.equal(bossesMod.BOSS_KITS[k], undefined, k);
     assert.equal(enemiesMod.KITS[k], undefined, k);
-    const e = V.enemies[k];
+    const e = V.enemies[k] || V11.enemies[k];
     assert.ok(e, k);
     assert.equal(typeof e.beFactor, 'number', k);
     assert.equal(typeof e.isFlyEnemy, 'boolean', k);
@@ -174,10 +175,7 @@ test('鳍 holds a damage cut while it is not blocked', () => {
 test('矩兽 tramples on its interval, overloads below half health, and 后兽 drops untargetable when 矩兽 dies', () => {
   const h = fight({ units: [{ chessId: 't_gun', row: 9, col: 9 }] });
   put(h, BEAST, [9, 10]);
-  const tail = h.enemy(TAIL);
-  assert.ok(tail);
-  assert.equal(Math.round(tail.x), 11);
-  assert.equal(tail.s.flags.untargetable, true);
+  assert.equal(h.enemy(TAIL), null, 'level_act3autochess_h07_11 / _s name no 后兽: 矩兽 comes alone');
   h.step(1);
   const gun = h.allies()[0];
   assert.ok(gun);
@@ -196,12 +194,29 @@ test('矩兽 tramples on its interval, overloads below half health, and 后兽 d
 
   const h3 = fight();
   const b3 = put(h3, BEAST, [9, 10]);
-  const t3 = h3.enemy(TAIL);
+  const t3 = put(h3, TAIL, [9, 11]);
   assert.equal(t3.s.flags.untargetable, true);
   h3.b.kill(b3, null);
   assert.equal(t3.alive, true);
   assert.equal(b3.alive, false);
   assert.ok(!t3.s.flags.untargetable);
+});
+
+test('矩兽 alone: escorts walking past it are not 退场ed, and nothing reaches an operator outside its 1.6 trample while it lives', () => {
+  const far = chessRec({ id: 't_far', profession: 'SNIPER', projectile: 'none', stats: { atk: 0, maxHp: 1e7, def: 0, res: 0, blockCnt: 0 }, rangeGrid: [[0, 0]], skill: null });
+  const h = fight({
+    defs: { enemies: V.enemies, chess: { ...CHESS, t_far: far } }, units: [{ chessId: 't_far', row: 12, col: 3 }],
+    enemies: [{ key: 'enemy_1000_gopro_2', time: 1, count: 4, interval: 2, route: { motion: 'WALK', start: [9, 12], end: [9, 2], checkpoints: [] } }],
+  });
+  put(h, BEAST, [9, 10]);
+  const dust = [];
+  h.b.on('lpLoss', (c) => { if (c.reason === 'returnToDust') dust.push(c); });
+  const u = h.unit('t_far');
+  const start = u.hp;
+  h.run(25);
+  assert.equal(living(h, TAIL).length, 0);
+  assert.equal(dust.length, 0, 'no 【自化】 exits');
+  assert.equal(u.hp, start, '尚同 is a radius-1.6 area, not 全场');
 });
 
 test('寄生者 summons one 大君之赐 per nearby knock-down and does not chain off the gift', () => {
@@ -668,6 +683,34 @@ test('蕴核饲育者 children keep move_speed as a multiplier', () => {
   assert.equal(h.b.errors.length, 0);
 });
 
+test('第三期下半 co-op 终极 follows the 2.8.01 live match: no 急行军, no attack speed, HP ×11.19 at R15 (§37.426)', () => {
+  const scales = V11.config.modes.mode_multi_abyss.enemyScale;
+  // per-round factors read off the published 2.7.91 / 2.8.01 curves (NGA tid 48023613, live co-op 终极 matches)
+  const hpStep = [1.2, 1.2, 1.08, 1.2, 1.2, 1.2, 1.2, 1.08, 1.25, 1.25, 1.2, 1.2, 1.15, 1.15, 1.08];
+  const atkUp = [1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0];
+  let hp = 1, atk = 1;
+  for (let i = 0; i < 15; i++) {
+    hp *= hpStep[i];
+    if (atkUp[i]) atk *= 1.1;
+    const r = scales[i + 1];
+    assert.ok(near(r.hp, hp), `R${i + 1} HP: ${r.hp} vs ${hp}`);
+    assert.ok(near(r.atk, atk), `R${i + 1} ATK: ${r.atk} vs ${atk}`);
+    assert.equal(r.aspdAdd, 0, `R${i + 1} ASPD`);
+    assert.equal(r.speed, 1, `R${i + 1} 移速`);
+  }
+  assert.ok(Math.abs(scales[15].hp - 11.19) < 0.005, `R15 HP ${scales[15].hp}: ×11.19 as published`);
+  assert.ok(Math.abs(scales[15].atk - 2.14) < 0.005, `R15 ATK ${scales[15].atk}: ×2.14 as published`);
+  // the published 2.8.01 / 2.7.91 HP ratios
+  const old = V.config.modes.mode_multi_abyss.enemyScale;
+  for (const [r, ratio] of [[3, 1.08], [4, 1.08], [8, 0.9], [12, 0.8], [15, 0.7]]) {
+    assert.ok(Math.abs(scales[r].hp / old[r].hp - ratio) < 0.005, `R${r} HP ratio ${scales[r].hp / old[r].hp}`);
+  }
+  // 绝境 / 险境 / 标准 keep 第三期上半's lists [ASSUMED]: no 2.8.01 measurement of them
+  for (const mode of ['mode_multi_hard', 'mode_multi_normal', 'mode_multi_funny']) {
+    assert.deepEqual(V11.config.modes[mode].enemyScale, V.config.modes[mode].enemyScale, mode);
+  }
+});
+
 test('规程 co-op 终极 round stats match the observed R1–R15 global effects', () => {
   const scales = V.config.modes.mode_multi_abyss.enemyScale;
   const hp = [1.2, 1.44, 1.44, 1.728, 2.2464, 2.69568, 3.234816, 3.881779, 4.852224, 6.307891, 7.569469,
@@ -728,7 +771,9 @@ test('规程 终极: a leader whose data attack speed is 0 (铳 / 管 / 弦) kee
   }
 });
 
-// Preview lists (路标档案馆 seq1), folded with the 11-05 client blackboards. null supply = no HP-only effect yet.
+// Preview lists (路标档案馆 seq1), folded with the 11-05 client blackboards. The CN co-op measurements of 2026-11-29
+// (§37.376: 标准 R1–R14, 险境 / 绝境 R1–R15) give the same HP and ATK in every round, and no ASPD or move speed.
+// null supply = no HP-only effect yet.
 const PREVIEW_SCALES = {
   // 绝境: 7, 7, —, 7, 2_2, 7, 7, —, 2_2, 2_2, 7, 2_3, 21, 21, 2
   mode_multi_hard: {
@@ -753,7 +798,7 @@ const PREVIEW_SCALES = {
   },
 };
 
-test('规程 co-op 标准 / 险境 / 绝境 round stats match the preview lists; solo stays on the stack table', () => {
+test('规程 co-op 标准 / 险境 / 绝境 round stats match the preview lists and the CN measurements; solo stays on the stack table', () => {
   for (const [mode, exp] of Object.entries(PREVIEW_SCALES)) {
     const scales = V.config.modes[mode].enemyScale;
     assert.equal(Object.keys(scales).length, exp.hp.length, mode);
