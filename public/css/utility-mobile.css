@@ -649,7 +649,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
      names, descriptions and effects remain together in the actual controls. */
   .protocol-screen .proto-stage { display:none; }
   .protocol-screen .proto-side { min-height:0; padding:6px; gap:6px; }
-  .protocol-screen .proto-controls { display:grid; grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr)); align-items:start; align-content:start; gap:6px; }
+  .protocol-screen .proto-controls { display:grid; grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr)); align-content:start; gap:6px; }
   .protocol-screen .proto-settings { display:contents; }
   .protocol-screen .proto-plugin-note { grid-column:1/-1; }
   .protocol-screen .prep-setting__choices--speed { grid-template-columns:repeat(2,minmax(0,1fr)); }

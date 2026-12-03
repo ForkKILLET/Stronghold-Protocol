@@ -1688,7 +1688,7 @@ button.sw-eth:hover { border-color: #fff; }
 }
 @media (max-height:650px) and (min-width:1001px) {
  .proto-body { grid-template-columns:minmax(0,.9fr) minmax(520px,1.1fr); }
- .proto-settings { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+ .proto-settings { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
  .proto-plugin-note { grid-column:1/-1; }
 }
 @media (max-width:700px), (max-aspect-ratio:1/1) {
