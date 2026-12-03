@@ -492,8 +492,8 @@
 .room-options-screen { display:flex; flex-direction:column; }
 /* Keep the outward bracket decoration outside the scrolling element: its -1px
    inset otherwise creates overflow in both axes even when all content fits. */
-.room-options__frame { display:flex; flex-direction:column; flex:0 1 auto; width:min(calc(8 * var(--ui-unit, 1rem)), calc(100% - calc(.6 * var(--ui-unit, 1rem)))); margin:calc(.3 * var(--ui-unit, 1rem)) auto; min-height:0; }
-.room-options__body { padding:calc(.3 * var(--ui-unit, 1rem)); min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+.room-options__frame { display:flex; flex-direction:column; flex:1 1 0; width:min(calc(8 * var(--ui-unit, 1rem)), calc(100% - calc(.6 * var(--ui-unit, 1rem)))); margin:calc(.3 * var(--ui-unit, 1rem)) auto; min-height:0; }
+.room-options__body { flex:1 1 auto; padding:calc(.3 * var(--ui-unit, 1rem)); min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
 .room-options__body > .btn { margin-top:calc(.16 * var(--ui-unit, 1rem)); min-height:44px; }
 
 .prep-setting__choices--speed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1643,15 +1643,13 @@ button.sw-eth:hover { border-color: #fff; }
 .cardpick__variants--portrait .cardpick__img { aspect-ratio: 1 / 2; }
 .cardpick__variants--portrait .cardpick__img img { object-fit: contain; }
 
-/* Creation: one content scroll area, compact difficulty choices, and directly editable pacing. */
-.screen.protocol-screen { overflow-y:auto; overflow-x:hidden; }
-.proto { flex:1 0 auto; min-height:100%; }
+/* Keep creation actions outside the scrollable settings. */
 .proto-top { align-items:center; padding:12px 28px; }
 .proto-back__home { width:80px; }
 .proto-title { align-items:flex-end; }
-.proto-body { flex:1 0 auto; grid-template-columns:minmax(0,1fr) minmax(420px,44%); grid-template-rows:auto; gap:28px; padding:0 28px 24px; }
-.proto-stage { align-self:stretch; min-height:440px; }
+.proto-body { grid-template-columns:minmax(0,1fr) minmax(420px,44%); grid-template-rows:minmax(0,1fr); gap:28px; padding:0 28px 24px; }
 .proto-side { gap:8px; padding:14px; border:1px solid var(--line-2); background:rgba(6,13,11,.88); }
+.proto-controls { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
 .proto-section-title { display:flex; align-items:center; justify-content:space-between; margin:0; color:var(--text-hi); font-size:calc(.2 * var(--utility-text, var(--t))); }
 .proto-list { flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:0; overflow:visible; min-height:0; }
 .proto-list .pcard { min-width:0; min-height:68px; padding:10px 8px; gap:6px; border:1px solid var(--line-2); border-radius:0; background:var(--bg-1); box-shadow:none; animation:none; transition:background 150ms,border-color 150ms; }
@@ -1693,14 +1691,15 @@ button.sw-eth:hover { border-color: #fff; }
  .proto-settings { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
  .proto-plugin-note { grid-column:1/-1; }
 }
+@media (max-width:700px), (max-aspect-ratio:1/1) {
+ .proto-body { grid-template-columns:minmax(0,1fr); grid-template-rows:min(200px,25dvh) minmax(0,1fr); }
+}
 @media (max-width:700px) {
- .proto-body { grid-template-columns:1fr; }
- .proto-stage { min-height:180px; max-height:240px; }
  .proto-list { grid-template-columns:repeat(4,minmax(0,1fr)); }
  .proto-list .pcard { flex-direction:column; align-items:flex-start; }
  .proto-section-title { font-size:16px; }
 }
-.room-options__tabs { display:flex; justify-content:center; gap:8px; padding:8px 16px 0; }
+.room-options__tabs { display:flex; flex:none; justify-content:center; gap:8px; padding:8px 16px 0; }
 .room-options__tabs button { padding:10px 20px; min-height:36px; border:1px solid var(--line-2); border-radius:0; background:var(--bg-1); color:var(--text-lo); font:inherit; font-size:max(calc(.17 * var(--utility-text, var(--t))),12px); cursor: var(--sp-cursor-pointer, pointer); }
 .room-options__tabs .is-on { color:var(--mint-400); border-color:var(--mint-700); box-shadow:inset 0 -2px var(--mint-400); }
 .room-plugin-content { min-width:0; }

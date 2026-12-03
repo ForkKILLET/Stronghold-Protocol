@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {startServer} from '../server/index.js';
 import {TestClient} from './helpers/wsClient.js';
 import {validateC2S} from '../shared/protocol.js';
+import {DEFAULT_VERSION} from '../shared/versions.js';
 import {roomDoc} from '../server/persist.js';
 import { Lobby } from '../server/lobby.js';
 import { SessionRegistry } from '../server/net.js';
@@ -75,7 +76,7 @@ test('host updates broadcast together, unready teammates only on changes and loc
  try{
   const host=await TestClient.connect(srv.url.replace('http','ws')+'/ws');clients.push(host);const hw=await host.hello('host');
   const guest=await TestClient.connect(srv.url.replace('http','ws')+'/ws');clients.push(guest);const gw=await guest.hello('guest');
-  assert.equal((await host.request({t:'room.create',mode:'coop',difficulty:'NORMAL'})).t,'ok');
+  assert.equal((await host.request({t:'room.create',mode:'coop',difficulty:'NORMAL',version:DEFAULT_VERSION})).t,'ok');
   const state=await host.waitFor('room.state');await guest.request({t:'room.join',code:state.code});
   assert.equal(state.pauseMode,'veto','new parties default to veto');
   await guest.request({t:'room.ready',ready:true});

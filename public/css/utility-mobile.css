@@ -627,7 +627,6 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
 }
 .modal--utility { top:var(--sp-vtop,0px); left:var(--sp-vleft,0px); }
 .protocol-screen .proto { padding:0; }
-.proto-controls { display:contents; }
 .room-options__actions { flex:none; display:flex; justify-content:flex-end; padding:0 calc(.3 * var(--ui-unit)) calc(.3 * var(--ui-unit)); }
 .room-options__actions:empty { display:none; }
 .room-options__actions .btn { min-height:44px; }
@@ -650,7 +649,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
      names, descriptions and effects remain together in the actual controls. */
   .protocol-screen .proto-stage { display:none; }
   .protocol-screen .proto-side { min-height:0; padding:6px; gap:6px; }
-  .protocol-screen .proto-controls { min-height:0; flex:1 1 auto; display:grid; grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr)); align-items:start; align-content:start; gap:6px; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+  .protocol-screen .proto-controls { display:grid; grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr)); align-items:start; align-content:start; gap:6px; }
   .protocol-screen .proto-settings { display:contents; }
   .protocol-screen .proto-plugin-note { grid-column:1/-1; }
   .protocol-screen .prep-setting__choices--speed { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -675,8 +674,8 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
   .protocol-screen .proto-foot { margin-top:0; flex-direction:row; gap:8px; padding-top:6px; }
   .protocol-screen .proto-start.btn { width:180px; min-height:40px; padding:6px 12px; font-size:max(16px,calc(.2 * var(--t))); }
 
-  .room-options__frame { flex:1 1 0; width:calc(100% - 24px); margin:6px auto; }
-  .room-options__body { flex:1 1 auto; padding:4px 6px; }
+  .room-options__frame { width:calc(100% - 24px); margin:6px auto; }
+  .room-options__body { padding:4px 6px; }
   .room-options__body--basic { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; align-content:start; }
   .room-options__body--basic .prep-setting__choices--speed { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .room-options__body .prep-setting { min-width:0; margin:0; padding:6px; }
