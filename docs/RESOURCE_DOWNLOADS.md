@@ -28,6 +28,7 @@ node tools/build-downloads.mjs
 其他分类变化不进入某包身份；文件名包含 ZIP SHA-256 前 12 位，下载页和 SHA256SUMS 提供完整摘要。
 同内容分类通过输入指纹复用已生成 ZIP，同文件系统上使用硬链接；变化时只生成受影响分类。
 输出 `downloads.json` 在全部包完成后原子更新，目录与 SHA256SUMS 不使用长缓存，带内容指纹的 ZIP 可长期缓存。
+页面按北京时间显示清单的 `resourceUpdatedAt`。资源版本相同时从上一发布继承日期，旧清单使用 `generatedAt`；发布新资源版本时记录本次打包时间。
 
 `--mirror https://example.com/release-directory` 可重复设置相同文件的备用目录。镜像保持 ZIP 字节不变。
 下载页只展示已提供的备用地址；不把网盘下载页当作游戏内自动预载线路。

@@ -48,8 +48,19 @@ function draw(document) {
     $('packages').append(fragment);
   }
   $('version').textContent = document.resourceVersion;
-  const date = new Date(document.generatedAt);
-  $('updated').textContent = `${document.count.toLocaleString()} 个资源 · ${Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString('zh-CN')} 更新`;
+  $('resource-count').textContent = `${document.count.toLocaleString()} 个资源`;
+  const updated = [document.resourceUpdatedAt, document.generatedAt]
+    .filter(value => typeof value === 'string' && value.trim())
+    .map(value => new Date(value))
+    .find(date => Number.isFinite(date.valueOf()));
+  $('resource-update').hidden = !updated;
+  if (updated) {
+    const time = $('updated');
+    time.dateTime = updated.toISOString();
+    time.textContent = updated.toLocaleDateString('zh-CN', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric',
+    });
+  }
   $('notice').hidden = true;
   catalogue = document; recommended();
 }

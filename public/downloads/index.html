@@ -9,7 +9,14 @@
 <body>
   <header class="dl-header"><a class="dl-back" href="/">〈 返回游戏</a><span class="dl-brand">STRONGHOLD PROTOCOL</span><span class="dl-status"><i></i> RESOURCE DEPOT</span></header>
   <main>
-    <div class="dl-title"><div><p class="dl-kicker">PRELOAD / SUPPLY</p><h1>资源补给站</h1><p class="dl-lead">提前装载画面与声音，让下一场模拟更从容。</p></div><div class="dl-stamp"><span>资源版本</span><b id="version">正在读取</b><span id="updated">正在同步资源目录</span></div></div>
+    <div class="dl-title">
+      <div><p class="dl-kicker">PRELOAD / SUPPLY</p><h1>资源补给站</h1><p class="dl-lead">提前装载画面与声音，让下一场模拟更从容。</p></div>
+      <div class="dl-stamp">
+        <span>资源版本</span><b id="version">正在读取</b>
+        <span id="resource-count">正在同步资源目录</span>
+        <span id="resource-update" hidden>资源更新日期 <time id="updated"></time></span>
+      </div>
+    </div>
     <section class="dl-recommend" aria-labelledby="recommend-title"><div><p class="dl-kicker">RECOMMENDED LOADOUT</p><h2 id="recommend-title">基础画面 + 通用增强 + 一种语音</h2><p>首次游玩推荐这套组合。皮肤可单独追加，已下载过的包无需重复导入。</p></div><div class="dl-selection"><div role="group" aria-label="推荐语音"><button type="button" class="is-on" data-voice="cn" aria-pressed="true">中文</button><button type="button" data-voice="jp" aria-pressed="false">日语</button></div><b id="recommended-size">—</b><small>推荐组合下载量</small></div></section>
     <ol class="dl-steps" aria-label="使用步骤"><li><b>01</b><span>下载需要的 ZIP<small>资源包可以分别下载</small></span></li><li><b>02</b><span>打开游戏「预载资源」<small>开始页面或设置中进入</small></span></li><li><b>03</b><span>依次导入 ZIP<small>保留已有资源，自动补齐缺失</small></span></li></ol>
     <div class="dl-section-head"><div><span class="dl-kicker">RESOURCE PACKAGES</span><h2>选择补给</h2></div><a href="./SHA256SUMS" download>SHA-256 校验清单 ↗</a></div>

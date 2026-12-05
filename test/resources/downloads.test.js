@@ -42,6 +42,7 @@ test('category ZIPs match browser import, preserve identities, reuse unchanged g
     return {doc:JSON.parse(await readFile(path.join(output,'downloads.json'))),files};
   }
   const first=await build();assert.equal(first.doc.packages.length,7);
+  assert.equal(first.doc.resourceUpdatedAt,first.doc.generatedAt);
   const store=new ResourceStore({format:1,version:'v1',files:first.files},{origin:'https://game.example',caches:new Caches(),fetcher:()=>{throw Error('must not download');}});
   for(const p of first.doc.packages){
     const bytes=await readFile(path.join(out,p.url));
@@ -49,7 +50,17 @@ test('category ZIPs match browser import, preserve identities, reuse unchanged g
     assert.equal((await importResourceZip(store,new Blob([bytes]))).imported,p.count);
   }
   assert.equal((await store.status()).present.size,rows.length);
+  const date='2026-10-18T17:30:00Z';
+  const legacy={...first.doc,generatedAt:date};
+  delete legacy.resourceUpdatedAt;
+  await writeFile(path.join(out,'downloads.json'),JSON.stringify(legacy));
+  const refreshed=await build();
+  assert.equal(refreshed.doc.resourceUpdatedAt,date);
+  assert.notEqual(refreshed.doc.generatedAt,date);
+  const rebuilt=await build();
+  assert.equal(rebuilt.doc.resourceUpdatedAt,date);
   const second=await build('v2',path.join(root,'second'),out);
+  assert.equal(second.doc.resourceUpdatedAt,second.doc.generatedAt);
   assert.ok(second.doc.packages.every(p=>p.reused));
   assert.deepEqual(second.doc.packages.map(p=>p.sha256),first.doc.packages.map(p=>p.sha256));
   const a=first.doc.packages[0],b=second.doc.packages[0];

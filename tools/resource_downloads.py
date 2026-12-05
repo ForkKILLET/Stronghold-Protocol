@@ -162,8 +162,12 @@ def main(argv=None):
         package = build_package(key, selected, args.assets_root, args.output, previous)
         package["mirrors"] = [base.rstrip("/") + "/" + Path(package["url"]).name for base in args.mirror]
         packages.append(package)
+    generated_at = datetime.now(timezone.utc).isoformat()
+    resource_updated_at = generated_at
+    if previous.get("resourceVersion") == manifest["version"]:
+        resource_updated_at = previous.get("resourceUpdatedAt") or previous.get("generatedAt") or generated_at
     document = dict(format="stronghold-resource-downloads", version=1, resourceVersion=manifest["version"],
-                    generatedAt=datetime.now(timezone.utc).isoformat(), count=len(files),
+                    generatedAt=generated_at, resourceUpdatedAt=resource_updated_at, count=len(files),
                     totalBytes=sum(row["size"] for row in files), packages=packages)
     sums = "".join(p["sha256"] + "  " + Path(p["url"]).name + "\n" for p in packages)
     sums_file = args.output / "SHA256SUMS.tmp"
