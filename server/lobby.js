@@ -197,7 +197,7 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 //     {empty} for its spectators). It receives room.state (`spectators: [{ playerId, name, connected }]`) and every match
 //     broadcast (m.public, m.ticker, m.emote, b.pool — public data); the match registers it (opts.spectators /
 //     addSpectator) and shows it fields like an eliminated player (b.start watch / m.field), never an m.private. It may
-//     only g.watch (the heavy bucket, like every watcher), g.leave / room.leave, and room.loadout / room.ownership /
+//     only g.watch (the heavy bucket, like every watcher), g.peek (read-only roster), g.leave / room.leave, and room.loadout / room.ownership /
 //     room.diy (stored for its session, never handed to the match); anything else → SPECTATOR (▸ emotes too). Host: room.removeSpectator { playerId } any
 //     time → room.closed {kicked} to it. A spectator in a LOBBY room may take a free player seat with room.join of the same
 //     code. Before a match a player may switch to a free spectator seat if another connected human remains (a
@@ -1014,9 +1014,13 @@ export class Lobby {
     seat.contentGen = (seat.contentGen || 0) + 1;
     // a voter's socket dropped: the version vote is void (header "Official versions")
     if (player && room.versionVote?.voters.includes(session.playerId)) this.voidVersionVote(room, 'members');
-    // a spectator's seat is kept like a player's (nothing to tell the match: it plays no field)
-    if (active || room.match) { if (player) { if (room?.match?.hosted && this.queuedRoom(session)) this.queueEvent(room, () => { if (!session.connected) this.callMatchContext(active || room.matchCtx, 'onDisconnect', session.playerId); }); else this.callMatchContext(active || room.matchCtx, 'onDisconnect', session.playerId); }; }
-    else this.startGrace(room, seat);
+    // A disconnected spectator keeps its seat, but its open roster subscription ends.
+    if (active || room.match) {
+      if (room?.match?.hosted && this.queuedRoom(session)) this.queueEvent(room, () => {
+        if (!session.connected) this.callMatchContext(active || room.matchCtx, 'onDisconnect', session.playerId);
+      });
+      else this.callMatchContext(active || room.matchCtx, 'onDisconnect', session.playerId);
+    } else this.startGrace(room, seat);
     this.broadcastState(room);
   }
 
@@ -3654,8 +3658,8 @@ export class Lobby {
       else this.removeMember(room, session.playerId);
       return OK;
     }
-    // a spectator only watches (header): nothing else of it ever reaches the match
-    if (room && msg.t !== 'g.watch' && !(room.test && msg.t === 'g.test') && room.spectatorOf(session.playerId)) return fail(ERR.SPECTATOR);
+    // A spectator only watches or reads the roster (header).
+    if (room && !['g.watch', 'g.peek'].includes(msg.t) && !(room.test && msg.t === 'g.test') && room.spectatorOf(session.playerId)) return fail(ERR.SPECTATOR);
     let res;
     try {
       res = match.handle(session.playerId, msg);

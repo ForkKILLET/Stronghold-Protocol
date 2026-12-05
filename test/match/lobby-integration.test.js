@@ -178,6 +178,11 @@ test('co-op spectator over websockets: watches the real match like an eliminated
   await ok(s, { t: 'g.watch', fieldId: `n:${a.id}` });
   const scout = await s.waitFor('m.field', (f) => f.prep === true);
   assert.equal(scout.fieldId, `n:${a.id}`);
+  await ok(s, { t: 'g.peek', open: true });
+  const roster = await s.waitFor('m.peek', x => !x.seat);
+  assert.deepEqual(Object.keys(roster.ops).sort(), info.players.map(p => p.playerId).sort());
+  assert.equal(s.log.filter(x => x.t === 'm.private').length, 0);
+  await ok(s, { t: 'g.peek', open: false });
   await ok(a, { t: 'g.ready', ready: true });
   const start = await s.waitFor('b.start', (x) => x.kind === 'normal', 10000);
   assert.equal(start.watch, true);
@@ -200,6 +205,37 @@ test('co-op spectator over websockets: watches the real match like an eliminated
   await ok(a, { t: 'g.leave' });
   assert.equal((await back.waitFor('room.closed', () => true, 5000)).reason, 'empty');
   assert.deepEqual(errors, []);
+});
+
+test('a third-season version host routes a spectator peek and reopens it after reconnect', async () => {
+  const host = await player('Host Peek');
+  const spec = await player('Spec Peek');
+  try {
+    await ok(host, { t: 'room.create', mode: 'coop', difficulty: 'HARD', version: 'act3autochess@V3_1_1', modeId: 'mode_multi_hard' });
+    const room = await host.waitFor('room.state');
+    await ok(host, { t: 'room.contentReady', cs: room.content.cs });
+    for (let i = 0; i < 3; i++) await ok(host, { t: 'room.addBot' });
+    await ok(spec, { t: 'room.spectate', code: room.code });
+    await ok(host, { t: 'room.start' });
+    const info = await spec.waitFor('m.public', p => p.phase === 'INFO_CHECK');
+    assert.equal(info.players.length, 4);
+    const seats = info.players.map(p => p.playerId).sort();
+    await ok(spec, { t: 'g.peek', open: true });
+    assert.deepEqual(Object.keys((await spec.waitFor('m.peek')).ops).sort(), seats);
+    assert.equal(spec.log.some(x => x.t === 'm.private'), false);
+    const reply = await spec.request({ t: 'g.ready', ready: true });
+    assert.equal(reply.code, 'SPECTATOR');
+    await spec.terminate();
+    await host.waitFor('room.state', r => r.spectators.some(p => p.playerId === spec.id && !p.connected));
+    const back = await player('Spec Peek', spec.token);
+    await back.waitFor('m.public', p => p.phase === 'INFO_CHECK');
+    await ok(back, { t: 'g.peek', open: true });
+    assert.deepEqual(Object.keys((await back.waitFor('m.peek')).ops).sort(), seats);
+    assert.equal(back.log.some(x => x.t === 'm.private'), false);
+    await ok(back, { t: 'g.peek', open: false });
+  } finally {
+    await ok(host, { t: 'room.leave' });
+  }
 });
 
 // GitHub #120 (PR #120 by @salt-fishes — the in-match 观战席 list, ui/hud.js SpectatorPill): the host frees a spectator seat WHILE
