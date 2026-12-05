@@ -1,7 +1,13 @@
 // 规程 指令: official band.skills chains, owned state, prep targets and replacement drafts.
 // No season/id switch: a band without skills keeps the existing strategy implementation.
-// [ASSUMED] ROUND_RESET refills at prep start; cooldown N used in R is ready in R+N. A manual draft pick starts a
-// fresh command instance; an automatic next-row upgrade remains the same instance. Previously produced effects persist.
+// [ASSUMED] ROUND_RESET refills at prep start; cooldown N used in R is ready in R+N.
+// Picking an effect from 投机骰子 / 追随者们 starts that effect's record fresh (cost back to skill.cost,
+// uses and match stock 0, ready) — official screenshots, #1023. An in-place upgrade (syncCommand) keeps
+// the next row's record. [ASSUMED] only a leading empty round gate whose next row has
+// skill_transform_char_up_tier (昆图斯) is ignored by the draft. [ASSUMED] a preparation-start grant of
+// the current round is already missed once the phase is PREP or later. [ASSUMED] a row whose only
+// non-replace buffs are skill_gain_bond_char is a draft card while that bond is playable (歌蕾蒂娅).
+// Exact server weights are still unavailable.
 
 import { ERR } from '../../shared/constants.js';
 import { fieldTile, inField, tileKey } from './board.js';

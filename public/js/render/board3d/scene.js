@@ -33,6 +33,7 @@ import {
   sceneEnvTexture, applyWaterMaterial, trapMaterial,
 } from './materials.js';
 import { syncThreeCamera } from '../projection.js';
+import { TILE_H } from '../style.js';
 import { mergeSceneChunks, sceneMaterialKey, sceneWaterInfo, isSceneWater } from './load.js';
 import { sceneCalibration } from './calibration.js';
 
@@ -331,6 +332,16 @@ export class BoardScene {
 
   crateGeometry() { return this.clientCrateGeometry() || this.boxGeometry(); }
 
+  /**
+   * Height scale of the mound box: its top is the mound's standing height (render/style.js TILE_H.mound, tiles.js
+   * heightAt). A fixed 0.55 put the top of the 0.675-high box at 0.371, so units on a mound (战场#06) stood 0.11 tiles
+   * inside it.
+   */
+  moundScale() {
+    const top = this.boxGeometry().bounds?.z1;
+    return top > 1e-3 ? TILE_H.mound / top : 0.55;
+  }
+
   /** DeviceView's dimensions follow the active model; 2D and missing-art boxes keep their old spec. */
   deviceSpec(spec) {
     if (spec?.cannon) {
@@ -535,7 +546,7 @@ export class BoardScene {
       else if (d.kind === 'platform' && plat) platforms.push(placeMesh(plat, { x: d.c, y: d.r, z: d.z0 }));
       else if (d.kind === 'blower' && wind && this.mat.wind) blowers.push(placeMesh(wind, { x: d.c, y: d.r, z: d.z0 + 0.078, rot: DIR_TURNS[d.dir] ?? 0 }));
       else if (d.kind === 'blower') crates.push(placeMesh(boxWithTop(this.pack?.uv, d.kind), { x: d.c, y: d.r, z: d.z0 }));
-      else if (d.kind === 'mound') crates.push(placeMesh(this.boxGeometry(), { x: d.c, y: d.r, z: d.z0, s: 0.95, sz: 0.55 }));
+      else if (d.kind === 'mound') crates.push(placeMesh(this.boxGeometry(), { x: d.c, y: d.r, z: d.z0, s: 0.95, sz: this.moundScale() }));
       else if (d.kind === 'bush') crates.push(placeMesh(bushData(), { x: d.c, y: d.r, z: d.z0 }));
     }
     if (blowers.length) this.meshes.blowers = this._mesh(mergeInto(blowers), this.mat.wind, { receive: false });

@@ -234,6 +234,14 @@ export function GameScreen() {
   }, [held]);
   const mode = pub ? phaseMode(pub.phase) : 'loading';
   const over = hasResult || mode === 'result';
+  // Derived palette and own_* frames apply only inside a match, including briefing, draft and the result (§37.455).
+  // Dialogs mount outside .gm, so the attribute is on <html>, not on the screen root.
+  useEffect(() => {
+    const el = globalThis.document?.documentElement;
+    if (!el) return undefined;
+    el.dataset.spMatch = '1';
+    return () => { delete el.dataset.spMatch; };
+  }, []);
   if (!pub || !gd.ready || !versionReady) {
     return html`<div class="screen gload">
       <${Spinner} size="lg" label=${pub ? 'LOADING DATA' : 'ENTERING SIMULATION'} />
@@ -1565,8 +1573,9 @@ function MatchScreen() {
         setSel(wasSel ? null : { uid: e.uid });
         if (wasSel) setDetail((d) => (d?.kind === 'piece' && d.uid === e.uid ? null : d));
       }),
-      // Show the stage device on the tile first (GitHub #228). The prep cannon reports body hits in stage coordinates.
-      // Otherwise show special terrain from the displayed stage (GitHub #184). Ordinary tiles just dismiss the selection.
+      // Show the stage device on the tile first (GitHub #228). A prep cannon's primary click reports its body in
+      // stage coordinates (including a row-6 mount outside the deployment grid). Otherwise show special terrain
+      // from the displayed stage (GitHub #184). An ordinary tile says nothing, so the press keeps its other meanings.
       view.on('tileClick', (t) => {
         if (!t || !Number.isInteger(t.row) || !Number.isInteger(t.col)) return;
         const L = live.current;

@@ -29,7 +29,7 @@ export const TEXT_SIZES = Object.freeze(['sm', 'md', 'lg', 'xl']);
 
 /** Shortcuts persist separately in ui/shortcuts.js; voiceLang: VOICE_LANGS.
  *  textSize: TEXT_SIZES (css/theme.css `--t`, applied by ui/settings.js applyTextSize). */
-export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceSubtitles: false, voiceSubtitleMode: 'ui', officialFx: 'auto', voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, otherSkins: true, watchDuringBattle: true, deploymentZoom: false, quality: 'high', textSize: 'sm', fpsLimit: 0, uiTheme: '', themeMotion: true, classicUi: false, shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: true, shopFoldRewardHint: false, officialRegulationHud: false, skinsEnabled: false, arknightsCursor: false, performanceProbe: false, preload: false, preloadOptional: false, preloadVoiceLang: Object.freeze(['cn']), preloadSkins: false });
+export const DEFAULT_SETTINGS = Object.freeze({ bgm: 0.6, sfx: 0.8, voice: 0.8, voiceLang: 'cn', voiceNative: false, voiceSubtitles: false, voiceSubtitleMode: 'ui', officialFx: 'auto', voiceOverrides: Object.freeze({}), muted: false, damageNumbers: true, officialDamageNumbers: false, ammoEnergyCount: false, fullscreenWakeLock: false, bondTimers: false, otherSkins: true, watchDuringBattle: true, deploymentZoom: false, quality: 'high', textSize: 'sm', fpsLimit: 0, uiTheme: '', themeMotion: true, themeOwnUi: true, classicUi: false, shopMarkSkill: true, shopMarkStandIn: true, shopMarkProgress: true, shopFoldRewardHint: false, officialRegulationHud: false, skinsEnabled: false, arknightsCursor: false, performanceProbe: false, preload: false, preloadOptional: false, preloadVoiceLang: Object.freeze(['cn']), preloadSkins: false });
 const QUALITIES = ['high', 'medium', 'low'];
 /** The values of 设置「官方特效」 (render/vfx/tier.js OFFICIAL_FX). Display order in the dialog is low / medium / high. */
 export const OFFICIAL_FX_MODES = Object.freeze(['auto', 'off', 'lite', 'full']);
@@ -49,7 +49,7 @@ function ammoEnergyCountOf(r) {
  * Sanitize persisted settings. Retired keys `ammoCount` and `mysticEnergy` are read here and never returned.
  * @param {any} raw
  * @returns {{ bgm: number, sfx: number, voice: number, voiceLang: 'cn'|'jp'|'en'|'kr', voiceNative: boolean, voiceSubtitles: boolean, voiceSubtitleMode: 'ui'|'dual'|'voice', voiceOverrides: Record<string, string>, muted: boolean, damageNumbers: boolean, officialDamageNumbers: boolean, ammoCount: boolean, deploymentZoom: boolean, combatMetrics: boolean, mysticEnergy: boolean, quality: 'high'|'medium'|'low', officialFx: 'auto'|'off'|'lite'|'full',
- *   themeMotion: boolean, classicUi: boolean, arknightsCursor: boolean, performanceProbe: boolean, textSize: 'sm'|'md'|'lg'|'xl', keys: Record<'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready', string> }}
+ *   themeMotion: boolean, themeOwnUi: boolean, classicUi: boolean, arknightsCursor: boolean, performanceProbe: boolean, textSize: 'sm'|'md'|'lg'|'xl', keys: Record<'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready', string> }}
  */
 const THEME_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
@@ -96,6 +96,8 @@ export function sanitizeSettings(raw) {
     uiTheme: uiThemeOf(r.uiTheme),
     officialRegulationHud: r.officialRegulationHud === true,
     themeMotion: r.themeMotion !== false,
+    // 自制界面跟随主题 (§37.455): derived colours and own_* pictures inside a match. Off keeps explicit tokens only.
+    themeOwnUi: r.themeOwnUi !== false,
     classicUi: r.classicUi === true,
     // 卡面标记 (the canvas shop's DOM overlay): on unless the player switches a group off
     shopMarkSkill: r.shopMarkSkill !== false,

@@ -132,7 +132,7 @@ test('MatchBondRow: greyed by state (✕ when the mode never activates it, the o
   assert.deepEqual(ops.map((v) => v.props['data-chess']), bannedArcane);
   for (const op of ops) {
     const c = DATA.chess[op.props['data-chess']];
-    assert.ok([...walk(op)].some((v) => v.type === UnitThumb && v.props.id === c.chessId));
+    assert.ok([...walk(op)].some((v) => v.type === UnitThumb && v.props.id === c.chessId && v.props.dim === true), 'a grey avatar, as in the banned grid (§37.457)');
     assert.match(textOf(op), new RegExp('^' + c.name));
     assert.ok([...walk(op)].some((v) => hasClass(v, 'is-this') && textOf(v) === '奥术'));
   }
@@ -159,7 +159,7 @@ test('BannedOperators: the count and dimmed avatars in tier order; none ⇒ 本�
   assert.equal([...walk(none)].filter((v) => v.type === UnitThumb).length, 0);
 });
 
-test('MatchInfo = 核心盟约, 附加盟约, the legend, 本局禁用干员 (one model); MatchInfoDialog = the same in a Modal with 关闭 and the status line', () => {
+test('MatchInfo = 核心盟约, 附加盟约, the legend, 本局禁用干员 (one model); MatchInfoDialog = the same in a Modal with its close button and status line', () => {
   const m = model();
   const parts = MatchInfo({ model: m }).filter((v) => v && typeof v === 'object').map(v => v.type === MatchBondGroups ? MatchBondGroups(v.props) : v);
   assert.deepEqual(parts.map((v) => v.type), [MatchBondRow, MatchBondRow, MatchLegend, BannedOperators]);
@@ -174,9 +174,9 @@ test('MatchInfo = 核心盟约, 附加盟约, the legend, 本局禁用干员 (on
   assert.equal(dlg.props.class, 'minfo-dlg');
   const inner = [...walk(dlg.props.children)].find((v) => v.type === MatchInfo);
   assert.equal(inner?.props.model, m, 'the very blocks of the briefing');
-  const close = [...walk(dlg.props.actions)].find((v) => v.type === Button);
-  assert.equal(close.props.onClick, onClose);
-  assert.match(textOf(close), /关闭/);
+  assert.equal(dlg.props.closeX, true);
+  assert.equal(dlg.props.closeTestId, 'match-info-close');
+  assert.equal([...walk(dlg.props.actions)].find((v) => v.type === Button), undefined);
   assert.match(textOf(dlg.props.actions), /轮到你决策/);
   const shut = MatchInfoDialog({ open: false, onClose, model: m });
   assert.equal(shut.props.open, false);
@@ -261,10 +261,12 @@ test('MatchInfoDialog retains the briefing bonds, enemy information, 关闭 and 
   const inner = [...walk(dlg.props.children)].find((v) => v.type === MatchInfo);
   assert.equal(inner?.props.model, m, 'the very blocks of the briefing');
   assert.match(textOf(dlg.props.children), /本局没有特训敌人/);
-  const close = [...walk(dlg.props.actions)].find((v) => v.type === Button);
-  assert.equal(close.props.onClick, onClose);
-  assert.match(textOf(close), /关闭/);
+  // one close, the Modal's top-right ✕ (§37.457: 可露希尔's frame draws a ✕ there; a 关闭 at the bottom right confused)
+  assert.equal(dlg.props.closeX, true);
+  assert.equal(dlg.props.closeTestId, 'match-info-close');
+  assert.equal([...walk(dlg.props.actions)].find((v) => v.type === Button), undefined, 'no 关闭 in the footer');
   assert.match(textOf(dlg.props.actions), /轮到你决策/);
+  assert.equal(MatchInfoDialog({ open: true, onClose, model: m }).props.actions, null, 'no status: no footer');
   const shut = MatchInfoDialog({ open: false, onClose, model: m, enemies });
   assert.equal(shut.props.open, false);
   assert.equal([...walk(shut.props.children)].find((v) => v.type === MatchInfo), undefined, 'nothing built while closed');

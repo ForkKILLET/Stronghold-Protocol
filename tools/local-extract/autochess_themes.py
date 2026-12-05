@@ -51,6 +51,7 @@ import subprocess
 from pathlib import Path
 
 import bundle_paths
+import skin_trap
 import ui_components as uic
 import unity_deps
 
@@ -1372,30 +1373,47 @@ def bundle_key(name):
 
 
 def _index_bundles(roots):
-    """`bundle_key` of the relative path (lower-case, no content hash) → file. The first root wins.
+    """Logical relative path → the file `bundle_paths.choose` opens.
 
-    Filename keys are stored only when unique.
+    Every candidate for one logical key is collected (the plain name and every
+    `<stem>.<6 hex>.ab` sibling), then `choose`: the plain name wins, else the
+    greatest 6-hex suffix. That is the same file `bundle_paths.resolve` opens, so
+    two walks of one directory no longer disagree with it. The first root that
+    has a logical key wins; a later root does not replace it. Filename keys (the
+    basename only) are stored only when that basename lives in one directory —
+    hash siblings there are one key, the same `choose`.
     """
-    found, names = {}, {}
+    grouped = {}
     for root in roots:
         root = Path(root)
         if not root.exists():
             continue
         if root.is_file():
-            found.setdefault(bundle_key(root.name), root)
+            key = bundle_key(root.name)
+            if key not in grouped:
+                grouped[key] = [root]
             continue
+        local = {}
         for dirpath, _dirnames, filenames in os.walk(root):
             for filename in filenames:
                 if not filename.lower().endswith('.ab'):
                     continue
                 path = Path(dirpath) / filename
                 rel = bundle_key(path.relative_to(root).as_posix())
-                if rel not in found:
-                    found[rel] = path
-                    names.setdefault(bundle_key(filename), []).append(path)
+                local.setdefault(rel, []).append(path)
+        for rel, paths in local.items():
+            if rel not in grouped:
+                grouped[rel] = paths
+    found, names = {}, {}
+    for rel, paths in grouped.items():
+        found[rel] = bundle_paths.choose(paths)
+        if '/' not in rel:
+            continue
+        for path in paths:
+            names.setdefault(bundle_key(path.name), []).append(path)
     for filename, paths in names.items():
-        if len(paths) == 1:
-            found.setdefault(filename, paths[0])
+        if len({path.parent for path in paths}) == 1:
+            found.setdefault(filename, bundle_paths.choose(paths))
     return found
 
 
@@ -2178,6 +2196,24 @@ def _export_one(theme_id, loaded, books, outer_env, index, out_root, manifest, l
         _trap_ref, trap_picture = _ref_for(book, 'special_desc_trap')
         if trap_picture and trap_picture.get('file'):
             board['preview'] = trap_picture['file']
+        # §37.456: a shopdocs run (its CAB index reaches the hot-update model bundle) also exports the trap itself with
+        # the FX extractor into trap/ — the client plays it on the board (render/vfx/boardTrap.js). Theme group only:
+        # it ships with this theme's pack, never in the shared fx store.
+        trap_ab = skin_trap.ab_root_for(game_root) if (shopdocs and cab_index) else None
+        if trap_ab is not None:
+            try:
+                trap_files = skin_trap.export_trap(trap_id, trap_ab, cab_index, dest, log)
+            except Exception as err:  # noqa: BLE001  the theme pack stands without its board trap
+                log(f'  warn {theme_id}: board trap {trap_id}: {err}')
+                trap_files = []
+            for rel in trap_files:
+                _list_file(manifest, group, rel, kind='BoardTrap')
+            if trap_files:
+                board['extracted'] = True
+                board['manifest'] = f'{skin_trap.TRAP_SUB}/trap.json'
+                board['note'] = ('skinTrapId: the theme\'s shop trap on the board, exported with the FX extractor into '
+                                 'trap/ (trap.json: files, facing variants, the Animator\'s state machine). The 效果预览 '
+                                 'keeps the theme bundle\'s picture arts/effectpreview/special_desc_trap (`preview`).')
 
     effects = None
     if src.get('effects'):

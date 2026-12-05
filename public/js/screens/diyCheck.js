@@ -24,6 +24,18 @@ const cx = (...p) => p.flat().filter(Boolean).join(' ');
 
 const bundle = () => ({ chess: data.get('chess'), backups: data.get('backups') });
 
+/**
+ * Why a grey card cannot be brought: every bond of it is greyed (server gamedata bondsExclude, §37.200) — its core
+ * bond(s) when it has no add-on, its add-ons when it has no core, else all of them.
+ */
+function greyReason(rec) {
+  const bonds = Array.isArray(rec?.bonds) ? rec.bonds : [];
+  const table = data.get('bonds') || {};
+  const core = bonds.filter((b) => table[b]?.isCore).length;
+  if (!core) return t('附加盟约均已禁用');
+  return core === bonds.length ? t('核心盟约已禁用') : t('所属盟约均已禁用');
+}
+
 /** 选择自编 screen. */
 export function DiyCheckScreen() {
   const pub = useStore((s) => s.match.public);
@@ -107,7 +119,7 @@ export function DiyCheckScreen() {
               const name = rec?.name || unit?.name || pick.charId;
               const moduleId = rec?.module?.id;
               return html`<button key=${id} type="button" class=${cx('diy-check__card', on && 'is-on', grey && 'is-banned')}
-                data-testid="diy-check-card" data-slot=${id} title=${name} disabled=${!canEdit || grey || (!on && cap != null && got >= cap)}
+                data-testid="diy-check-card" data-slot=${id} title=${grey ? greyReason(rec) : name} disabled=${!canEdit || grey || (!on && cap != null && got >= cap)}
                 aria-pressed=${on ? 'true' : 'false'}
                 onClick=${() => toggle(id)}>
                 <span class="diy-check__portrait">

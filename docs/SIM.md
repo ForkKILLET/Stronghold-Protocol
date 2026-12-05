@@ -641,8 +641,11 @@ characters, §1).
 
 克莱门莎 S2's kit stores its cabin in `unit.mem.clemntCabin`. Before boarding each tick, it removes passengers
 that died, became hidden / uncarryable or cannot path to the next cabin position, removes their carry buff and
-returns their current `weight` (including modifiers). The same tick's count and weight limits use that cleaned
-list and budget (DESIGN §28.27); this is local to the kit, not a change to general displacement.
+gives back the load each took at boarding (`load`, never the current `weight`). The same tick's count and weight
+limits use that cleaned list and budget (DESIGN §28.27). A 巨型单位 (`hitArea`) never boards; a rider holds 放逐 —
+`exile` (the unit derives `stun`; no 晕眩 icon) + `invulnerable` + `untargetable` + `unblockable` — and is moved
+onto the cabin only once it is behind it (history §37.435). This is local to the kit, not a change to general
+displacement.
 
 **Hit areas (`body.js`, user playtest #5 item 10).** A regular enemy is a point with a collider: in an operator-side
 grid range (an attack range, a skill's or trait's range grid, the skill-range trigger, an aura over a range, a strike
@@ -775,7 +778,8 @@ A `rangeExtend` on a `persist` never-expiring buff is **permanent**: it also wid
 a running skill's range too, unless that skill's range ignores 攻击距离 (`targeting.noRangeExtend`; PRTS 数值范围 "根据配置
 不同，任何范围都可以受/不受该属性影响" — 信仰搅拌机 S3 "此技能的攻击范围不受“攻击距离”属性影响").
 **Flags:** `stun freeze sleep silence disarm stealth stealthOff invulnerable unblockable levitate fear cold reveal bind noHeal
-healFree untargetable blockFly noMove noSp burstLock hidden attract float noDisplace isolated groundbind camou liftoff` (`float` = 近地悬浮 (an air
+healFree untargetable blockFly noMove noSp burstLock hidden attract float noDisplace isolated groundbind exile camou liftoff` (`exile` = 放逐's
+无法行动 (克莱门莎 S2's cabin: the unit derives `stun`, the renderer draws no 晕眩 icon), `float` = 近地悬浮 (an air
 unit, `Unit.isFlying`), `groundbind` = 缚地 (the status below: an enemy air unit counts as a ground unit), `liftoff` = an ally's 起飞 (蒂比's skills; gamedata_const ba.liftoff "不阻挡地面敌人且不会被地面敌人攻击，
 可以阻挡飞行敌人"): it blocks no ground enemy (`Battle._blockerFor`) and has 对地规避 — no ground enemy (not `isFlying`)
 selects it, so no selected damage or status of one lands on it (`targeting.js evadesGround`), while what selects nobody
@@ -1062,7 +1066,7 @@ registration order. `battle.off(handle)` / `battle.off(name, fn)` / `battle.offO
 | `elementHit` | `{ source, target, dmg }` | before a gauge fill (`dmg.type === 'element'`); mutate `dmg.amount`/`dmg.mul`, set `dmg.cancel` |
 | `damaged` | `{ source, target, amount, type, dmg, credit }` | after application (`amount` may be 0 when shielded); element fills too (with their source); 无来源: `source` null, `credit` set |
 | `hpDamage` | `{ source, target, amount, dmg, credit }` | a damage instance after shields, before the HP loss (§4; not a 流失): lower `amount` only (a raise is ignored) — HP floors / reductions ordered after a barrier (kits/ops/op-huang.js, op-zuole.js) |
-| `heal` | `{ source, target, amount, opts }` | mutable `amount` |
+| `heal` | `{ source, target, amount, opts }` | mutable `amount`. 汲取者之喙 and 汲取者之镰 set `opts.lifesteal` on the heal from damage dealt. 遥 S2 skips that heal. An ordinary `self: true` heal can trigger S2 (§37.427). |
 | `fatal` | `{ unit, source, credit, dmg, amount, prevented }` | HP would reach 0 — set `prevented` (substitutes, kit savers, 不死 items; the 复活 — M3茧甲, 埃芒加德 — and 不屈 are `death` hooks). Fired by every HP loss of a unit without a boss pool — hits of any type, element bursts, 无来源 damage, `loseHp` 流失. Order: kits' own savers (10 … −60) → items' 不死 (坚固维式重锤 — once per deployment: `items/battle.js deploymentOf`, a key every deploy changes (a 复活's redeploy too); one battle-level hook holds the running windows (`holdsUndying`), so a window outlasts a lend, DESIGN §21.21 — the lock `PRIO_REVIVE` −100 after the substitutes (−100, registered first), the running windows `PRIO_UNDYING_HELD` −99 before them: a 傀儡师 holding 不死 does not switch, PRTS 分支特性信息 傀儡师 "未持有不死的情况下", DESIGN §22.11) → 淬羽赫默 S3's 不死 (−100.5: PRTS 衍生生命 "无畏者协议提供的不死效果仅在目标没有不死效果时才会触发"; its running windows held at −99 like the hammer's). The 复活 act on the knock-out after this step (PRTS "复活" acts on a knock-out, which a 不死 prevents): `death`, below |
 | `dollSwitch` | `{ unit, reason, done }` | content switches a 傀儡师 to its <替身> now (归溟幽灵鲨 S2 "技能结束后立刻切换为<替身>": no lethal HP loss); its trait does it unless it already is one or is not on the field, and sets `done` |
 | `dollSwap` | `{ unit, form }` | a 傀儡师 starts a switch — to its <替身> (`form` `'doll'`) or back to its <本体> (`null`); not when it is knocked out as the 替身 (不屈 rolls on it: "切换<替身>与<本体>时"). 远牙's granted `garrison_108_a/b` gains on it too (player-confirmed, DESIGN §28.5), sharing its deployment cap and active-bond checks. |
@@ -1274,6 +1278,14 @@ and unhandled version-only keys must be empty. The earlier M0 inventory below is
 [history §35.22.7–8](history/0.3.2.md#35227-historical-core-rules-m2); operator kits remain a separate workstream.
 
 ### 7.2 Kits
+
+引星棘刺 with ALC-Y reads the resolved trait's `atk_up` when creating each alchemical unit. S1/S2 use that
+ATK for `hpRegen`. S2/S3 settle the unit's pulses as precomputed Arts damage from the operator (the ATK of the
+throw; her damage-dealt multipliers and RES ignore still apply). Each ALC-Y S3 cast retains its own landing
+points, including the 视界 deployment unit. A polygon extends 0.325 tiles beyond each edge, collinear points
+form a strip 0.65 tiles wide, and a single point covers the usual RING1 disc [ASSUMED]. [ASSUMED] The strip
+ends at its two outer landing points. The aura and the cast have separate
+lifetimes. [Deployment and aura rules](design/engine.md#regulation-引星棘刺-alc-y)
 
 ```js
 // server/sim/content/kits/ops/<chessId>-<codename>.js — one kit per file, listed in kits/index.js (kits/README.md)
@@ -1625,6 +1637,10 @@ const bombard = (battle, unit, locks) => {
 ```
 (`blast` emits fx `'bombard'` at (x, y) and deals `proj_atk_scale_1` / `_2` × the cached ATK to every enemy within
 `dist_2`, once each; the full kit is `content/kits/ops/chess_char_6_01-lemuen.js`.)
+With DEA-X 胜算, the hit hook scales normal attacks, S1 shots, S2 snipes and each S3 shell hit after mitigation.
+It uses the distance from Lemuen to each enemy at impact. The module's `min_dist`, `max_dist` and `damage_scale`
+give a linear increase from ×1 at 1 tile to ×1.15 at 4.5 tiles, capped at both ends. The shell's own blast radius
+still selects its centre or outer ATK scale.
 
 ---
 

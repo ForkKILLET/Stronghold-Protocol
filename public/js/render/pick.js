@@ -55,6 +55,12 @@ export function hitTiles(x, y, a, rows = 19, cols = 21) {
 }
 const inArea = (A, g) => !!A && !!g && g.x >= A.x0 && g.x <= A.x1 && g.y >= A.y0 && g.y <= A.y1;
 
+/** Screen point inside a huge body's upright box: `hw` tiles (its px per tile) either side of its x, feet up to head. */
+const inBox = (b, px, py) => !!b && b.hw > 0 && b.s > 0 && Math.abs(px - b.x) <= b.hw * b.s
+  && py >= Math.min(b.top, b.feet) && py <= Math.max(b.top, b.feet);
+
+const EPS = 1e-9;
+
 /** Does the view ray cross the prop between the top and bottom of its rendered box? */
 export function pickPropBox(cam, x, y, { row, col, z, size, height }) {
   const top = cam.unproject(x, y, z + height);
@@ -75,11 +81,6 @@ export function pickPropBox(cam, x, y, { row, col, z, size, height }) {
   return enter <= exit;
 }
 
-/** Screen point inside a huge body's upright box: `hw` tiles (its px per tile) either side of its x, feet up to head. */
-const inBox = (b, px, py) => !!b && b.hw > 0 && b.s > 0 && Math.abs(px - b.x) <= b.hw * b.s
-  && py >= Math.min(b.top, b.feet) && py <= Math.max(b.top, b.feet);
-
-const EPS = 1e-9;
 const isTile = (t) => !!t && Number.isInteger(t.row) && Number.isInteger(t.col);
 const onTile = (u, t) => isTile(u.tile) && isTile(t) && u.tile.row === t.row && u.tile.col === t.col;
 const depthOf = (u) => (u && Number.isFinite(u.depth) ? u.depth : 0);

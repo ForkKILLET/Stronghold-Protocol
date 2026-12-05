@@ -1,3 +1,5 @@
+import { PHASE } from '../../shared/constants.js';
+
 // Pure command unlock resolution shared by selected-command upgrades and replacement candidates.
 
 /** @param {any} ps @returns {any[]} */
@@ -31,6 +33,11 @@ export function nextUnlockedCommandSkill(ps, skill, rowsById) {
  */
 export function commandSkillAtPlayerLevel(ps, band, rowsById) {
   let skill = band?.skills?.[0] || null;
+  // The draft can offer Quintus from round 1 even when the opening command chain starts on a round gate (#1023).
+  if (skill?.type === 'NONE' && skill.unlockType === 'band_skill_load_by_round' && !skill.buffs?.length) {
+    const next = rowsById.get(skill.next);
+    if (next?.type === 'ACTIVE' && next.buffs?.some(b => b.key === 'skill_transform_char_up_tier')) skill = next;
+  }
   const seen = new Set();
   // loop-cap: each effectId is visited once; next rows are limited by rowsById, plus at most the initial row.
   while (skill?.next && !seen.has(skill.effectId)) {
@@ -41,6 +48,8 @@ export function commandSkillAtPlayerLevel(ps, band, rowsById) {
   }
   return skill;
 }
+
+const PREP_STARTED_PHASES = new Set([PHASE.PREP, PHASE.COMBAT, PHASE.UNITE, PHASE.SETTLE, PHASE.FINAL_ASSAULT, PHASE.HIDDEN_CORE, PHASE.RESULT]);
 
 const FIXED_ROUND_EFFECTS = new Set([
   'give_coin_in_round',
@@ -137,7 +146,8 @@ export function commandHasFutureEffects(ps, band, skill) {
   for (const buff of buffs) {
     const params = buffParams(buff);
     if (FIXED_ROUND_EFFECTS.has(buff.key)) {
-      if (Number.isInteger(Number(params.round)) && Number(params.round) > current) return true;
+      const round = Number(params.round);
+      if (Number.isInteger(round) && (round > current || (round === current && !PREP_STARTED_PHASES.has(ps.m.phase)))) return true;
       continue;
     }
 
@@ -176,13 +186,19 @@ export function commandCandidatePool(ps, currentEffectId = ps.command?.currentEf
   const bands = Object.values(ps.gd.raw.bands || {});
   const rows = bands.flatMap(band => band.skills || []);
   const rowsById = new Map(rows.map(skill => [skill.effectId, skill]));
-  const excludedBuffs = new Set(['auto_chess_effect_replace', 'gain_band_skill_from_pool_in_prep']);
   const pool = [];
   for (const band of bands) {
     if (excludedFromMultiplayerReplacementPool(ps, band, choiceId)) continue;
     const skill = commandSkillAtPlayerLevel(ps, band, rowsById);
     if (!skill || !['ACTIVE', 'PASSIVE'].includes(skill.type) || skill.effectId === currentEffectId) continue;
-    if (skill.buffs?.some(buff => excludedBuffs.has(buff.key))) continue;
+    const buffs = skill.buffs || [];
+    if (buffs.some(b => b.key === 'gain_band_skill_from_pool_in_prep')) continue;
+    // A transformation-only row is excluded, except when its active recruitment bond is still playable (#1023).
+    if (buffs.some(b => b.key === 'auto_chess_effect_replace')) {
+      const recruit = buffs.filter(b => b.key !== 'auto_chess_effect_replace');
+      if (!recruit.length || !recruit.every(b => b.key === 'skill_gain_bond_char' && ps.m.bondPlayable?.(buffParams(b).bond))) continue;
+    }
+    if (band.skills?.some(row => row.effectId === currentEffectId)) continue;
     if (!commandHasFutureEffects(ps, band, skill)) continue;
     if (conflictsWithTeamEffect(ps, skill, rowsById)) continue;
     pool.push(skill);

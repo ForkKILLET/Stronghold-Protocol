@@ -157,6 +157,12 @@ official size: one prefab unit is .0144rem (`--sp-slice-rem-<slot>`; the client 
 | `shop_shadow` | (both shops) the shop background's shadow | `.gm__hud > .shopbg::before` | stretched across the screen's bottom edge, 237 units high (ac_n_initial's `bg_shadow`, about 284 px at 1600×900); the official shadow layer steps aside (§37.238). Official packs omit it: the background is their `panel_shop_main` group (below) |
 | `bond_strip` | (ours) bond strip | `.bstrip` | stretch |
 | `detail_panel` | (ours) detail | `.dpanel` | stretch |
+| `own_dialog` | (ours) dialog | `.modal__box` | see 「自制界面」. Only inside a match, and only while 自制界面跟随主题 is on |
+| `own_panel` | (ours) DP box and the view switch | `.dpbox`, `.vswitch` | stretch, or a frame when `slice` is set |
+| `own_team_row` | (ours) player plate | `.team__info` | stretch over the gradient |
+| `own_avatar_frame` | (ours) avatar frame | `.team .pavatar` | a frame on `::after`. 9-slice without fill when `slice` is set, otherwise stretch |
+| `own_side_button` | (ours) effect column | `.effect` | stretch or a frame, replacing the border and the plate |
+| `own_menu_button` | (ours) corner buttons | `.gm__corner` buttons (settings, guide, emote), `.gm .fsbtn` | stretch or a frame, replacing the plate and the border |
 
 Accepted and reported unused, because this client has no element for them: `img_check_buff_back`,
 `img_check_buff_normal`, `img_check_buff_count`, `win_streak`, `effect_choose_group_tip`,
@@ -166,6 +172,97 @@ Accepted and reported unused, because this client has no element for them: `img_
 The 规程 升级 button is each official pack's `panel_shop_main` `group_upgrade`, drawn layer by layer from the
 prefab (normal, double-check after the first tap, disable, max; `ui/regHud.js` `regUpgradeModel`). A non-official theme
 shows the ac_n_initial one when that pack is installed, else the same layout in CSS colours; no slot replaces it.
+
+## 自制界面 (our own interface)
+
+设置 → 外观「自制界面跟随主题」 (`themeOwnUi`, default on, directly under 主题动画) makes the match UI this
+remake drew itself follow the active pack. That is the settings dialog and the other dialogs, the player list on the
+left, the effect column on the right, and the corner buttons. It applies to the three official packs and to a
+third-party pack. Off: no derived tokens and no `own_*` pictures. A pack's explicit `tokens` still apply everywhere,
+as they do today, and they win over the derived values (those names are left out of the derived rule).
+
+The derived palette is written once, as `html[data-sp-match] { … }` in `<style id="sp-own-ui">`. `GameScreen` sets
+`data-sp-match` on `<html>` for the whole time it is mounted (briefing, draft, the match, the result) and removes it
+on unmount. Dialogs opened from the match mount outside `.gm`, so the rule is on `<html>` and still reaches them.
+The lobby is not inside a match and keeps today's colours. With no pack, the built-in look, or the setting off, the
+style element is cleared.
+
+`skinLightColor` is L and `skinDarkColor` is D. One of them stands for both. Neither means no derived tokens.
+Mix is sRGB, `a·(1−t) + b·t` per channel, rounded. The alpha of an 8-digit hex is ignored.
+
+| Token | Value |
+|---|---|
+| `--mint-500` | L |
+| `--mint-400` | mix(L, `#fff`, .15) |
+| `--mint-600` | mix(L, D, .25) |
+| `--mint-glow` | mix(L, `#fff`, .30) |
+| `--mint-700` | mix(mix(L, D, .5), `#000`, .30) |
+| `--mint-800` | mix(D, `#000`, .60) |
+| `--mint-900` | mix(D, `#000`, .80) |
+| `--mint-a10` / `--mint-a20` / `--mint-a35` | `rgba(L, .10)` / `.20` / `.35` |
+| `--text-on-mint` | relative luminance(L) > .40 ? `#0c0f0e` : `#f2f2f2` |
+| `--bg-0` `--bg-ink` | mix(default, D, .06) |
+| `--bg-1` `--bg-glass` `--modal-bottom` | mix(default, D, .07). `--bg-glass` keeps its alpha and mixes the rgb only |
+| `--bg-2` `--modal-top` | mix(default, D, .08) |
+| `--bg-3` | mix(default, D, .09) |
+| `--bg-4` | mix(default, D, .10) |
+| `--line` / `--line-2` / `--line-3` | mix(default, D, .16 / .18 / .20) |
+
+Text, gold, amber, red, ice, tiers, levels and difficulty are not derived. The defaults live in
+`OWN_UI_TOKEN_DEFAULTS` (`shared/uiTheme.js`) and match `public/css/theme.css`. Three of them are new tokens, with
+today's literals so the built-in look does not change: `--bg-ink: #080b0a` (the `rgba(8, 11, 10, a)` plates),
+`--modal-top: #1c2320`, `--modal-bottom: #111513` (the dialog gradient).
+
+The six slots above are drawn only under `html[data-sp-match]` and only while the setting is on. `own_dialog` with a
+`slice` is a frame on `::before` (border-image **with** fill, at `--sp-slice-rem-own_dialog`). The box keeps its
+tinted fill, `.modal__stripe` is hidden, and `padding-top` is the frame's top width (`--sp-slice-top-own_dialog`) so
+the title sits under the art's title bar. Without a slice the picture stretches over that fill. `own_panel` stretches,
+or uses the same frame when `slice` is set. `own_team_row` stretches over the name plate (a slice is accepted and
+still stretches). `own_avatar_frame` is a frame on `::after` (`inset: -.04rem`, no pointer events), 9-slice **without**
+fill when `slice` is set, otherwise stretched. The is-self and is-watched rings stay. `own_side_button` replaces the
+effect column's border and plate; the icon stays centred and uses `--sp-own-side-icon` (default 86%). `own_menu_button`
+replaces the corner plates and borders; the icons keep their colour.
+
+A pack's own `images` entry wins. An official pack that omits a slot gets a sprite from `OWN_UI_SPRITES`
+(`public/js/ui/ownUi.js`), resolved the same way as the regulation shop chrome (the installed group or an imported
+official pack; a missing file is no picture for that slot; no fallback onto another theme). [ASSUMED] These elements
+have no official counterpart. The choices below are ours and get tuned from screenshots.
+
+| Slot | ac_s_closur | ac_n_iron | ac_n_initial |
+|---|---|---|---|
+| `own_dialog` | `window_main_frame`, slice [38, 62, 16, 124] | `frame_outline`, slice [8, 8, 8, 8] | `check_frame`, slice [8, 8, 8, 8] |
+| `own_panel` | `rest_window_back`, slice [12, 8, 4, 8] | `frame_outline`, slice [8, 8, 8, 8] | `frame`, slice [10, 10, 10, 10] |
+| `own_team_row` | `player_bg` | `player_bg` | `player_bg` |
+| `own_avatar_frame` | `img_player_damage_frame02`, slice [26, 0, 15, 0], placed as in its 首领伤害 ranking (80.65 × 83 around a 70-unit portrait, the title bar half above; `around`) | `frame1_normal`, slice [8, 8, 8, 8] | `frame_glow`, slice [12, 12, 12, 12] |
+| `own_side_button` | `frame_highlv_tv` (icon 58%) | `frame2_normal`, slice [6, 6, 6, 6] | `frame_glow`, slice [12, 12, 12, 12] |
+| `own_menu_button` | `tip_bg` | `frame2_normal`, slice [6, 6, 6, 6] | `frame_glow`, slice [12, 12, 12, 12] |
+
+A third-party pack has no row in that table. Its `colors` still recolour the match UI, and it sets the six slots
+itself when it wants the art. The same elements are used in a 盟约 match and a 规程 match.
+
+**The dialog's close (§37.457).** `Modal` renders a close button `.modal__x` in the box's top-right corner whenever it
+has `onClose`. It is hidden unless the dialog passes `closeX` (then it shows as an outlined ✕, takes the first focus
+and the dialog has no 关闭 in its footer: the strategy draft's 本局信息) or the theme's dialog frame draws a ✕ of its own.
+可露希尔's `window_main_frame` draws ＿ □ ✕ in its title bar: its `OWN_UI_SPRITES` row carries `close: { right: 16, top: 13 }`
+(the ✕'s centre in sprite units from the top-right corner). `applyOfficialOwnSprites` writes `--sp-own-x-r` /
+`--sp-own-x-t` and `data-sp-own-dialog-x` on `<html>`, and every closable dialog of the match puts a see-through
+`.modal__x` on that ✕ (centre at those units × .0144rem, the frame's corner scale), so the drawn ✕ closes; a `closeX`
+dialog shows no second ✕. A pack's own frame does the same with `"own_dialog": { "src", "slice", "close": [right, top] }`:
+two integers 0–4096, the ✕'s centre in the picture's pixels from its top-right corner, used only with a slice (explicit,
+as the corner is drawn at the slice scale). `applyThemeTo` writes the same variables and flag; a bad value is refused as
+`bad-close` (关闭按钮位置无效) and only the position is dropped, the picture stays. `close` on another slot is ignored.
+
+**The bond sprites' tint (§37.457).** The bond board sprites (`ui/bondBoardIcon/*`, the ring and the lit centre) are one
+mint picture for every theme. The derived rule also carries `--sp-own-tint` (`ownUiTint` in `shared/uiTheme.js`): the
+`hue-rotate() saturate() brightness()` chain whose result on the sprites' accent `#4ed8af` is closest to L (D when L is
+missing), by the browser's filter matrices (a grid search with two finer passes; saturate 0–2.5, brightness 0.8–1.2 so
+the shading stays; a near-black colour gives `saturate(0) brightness(0.7)`; no filter when the accent already is L).
+`bond.css` applies it to `.bond.is-sprite .bond__disc::before` and `.bond__core::before` under `html[data-sp-match]`;
+the lit centre's backing colour is `--sp-own-tint-base` (the untinted default `#59f4ca`), so the filter turns it like
+the sprite. Disabled and empty rings stay grey. The official packs give: ac_s_closur `hue-rotate(51deg) saturate(2.5)
+brightness(0.98)` (cyan), ac_n_iron `hue-rotate(1deg) saturate(0.19) brightness(1.13)`, ac_n_initial
+`hue-rotate(1deg) saturate(2.2) brightness(1.16)`. [ASSUMED] How the official client draws bond icons under a theme was
+not measured.
 
 ## Official packs
 
@@ -182,7 +279,7 @@ current theme intact and offers a retry; a failed saved-theme load at startup fa
 |---|---|---|
 | `ac_n_initial` | 卫戍协议终端（官方贴图） | UI Spine `trap_1096_acshopup`, idle `Idle` |
 | `ac_n_iron` | 乌萨斯齐心团 | unfolded `group_bg/char` portrait, file `sprites/char_2.webp` (127×157). `sprites/char.webp` is a different texture that shares the name |
-| `ac_s_closur` | “全能的”可露希尔 | UI Spine `ac_s_closur_spine`. A voice line plays the `skinVoiceAnimDict` clip, then idle. The board trap `trap_2000_acclsr` is not this portrait (a 3D model, not extracted; 效果预览 draws its picture `sprites/special_desc_trap.webp`) |
+| `ac_s_closur` | “全能的”可露希尔 | UI Spine `ac_s_closur_spine`. A voice line plays the `skinVoiceAnimDict` clip, then idle. The board trap `trap_2000_acclsr` is not this portrait: it is the TV on the board ([below](#the-board-trap-棋盘装置-37456)); 效果预览 draws its picture `sprites/special_desc_trap.webp` |
 
 三期选择乌萨斯齐心团或可露希尔主题时，自动启用规程商店布局。设置中的「使用规程商店界面」显示开启并由主题控制，保留玩家原先的开关偏好；切回默认或自定义主题后恢复该偏好。其它赛季保留原有商店布局，仅应用兼容的颜色、横幅、图标和语音，不套用这两套主题的商店／卡框／阶级／准备按钮贴图或资金角色。切换赛季时自动重新应用，主题资源无需重新下载。此联动只改变展示，不切换赛季或玩法规则。
 
@@ -197,6 +294,28 @@ The shop-documents job is opt-in (§37.240): a plain extraction writes no theme 
 未内置某个官方主题的服务器支持在本机导入该主题 ZIP／文件夹。官方 ID 使用独立上限：最多 1000 文件、64 MiB，每个 JSON／atlas／skel 最多 8 MiB；保留 prefab 所引用的全部素材。导入结果只存于 IndexedDB，可删除且不占 8 个自定义主题的额度。官方组以 blob URL 合入展示清单，prefab 直接读取已解析 JSON，Spine 使用内存骨架／atlas／图片，删除或替换两秒后回收旧 URL。服务器同名资源组优先；已由服务器提供的主题不能重复导入。
 
 本服继续提供乌萨斯／可露希尔「下载并使用」，Docker 与资源站不撤下现有资源。主线便携发布工具的完整／更新 ZIP 将可露希尔拆为独立主题包；`node tools/package.mjs --theme-packs` 可导出它，便携分包不改变本服资源服务。自定义主题资金角色限制在现有卡片高度内，避免撑高盟约商店。
+
+## The board trap (棋盘装置, §37.456)
+
+An official skin's `skinTrapId` (activity_table `skinDataDict`) is a token that stands on the board while the skin is
+on. Only “全能的”可露希尔 has one: `trap_2000_acclsr`, a small TV (`render/vfx/boardTrap.js`).
+
+- **Files.** `extract.py --only shopdocs/<id>` exports it with the FX extractor's prefab exporter into the theme's own group:
+  `trap/trap.json` (format `sp-board-trap` 1: the prefab, its meshes and textures, the two facing groups with their
+  Animator node and clip indices, the AnimatorController's first layer as `machine`), `trap/prefabs/`, `trap/mesh/`,
+  `trap/tex/` (FX format, [design/vfx-format.md](design/vfx-format.md)). A plain `--only theme` run does not (its CAB index
+  does not reach the hot-update model bundle). The files belong to the theme: never in the shared fx store, the repository
+  or the full / update / asset zips (`HELD_THEME_GROUPS`); `--theme-packs` carries them, and an imported official pack keeps
+  them like its other json / webp files.
+- **Where.** On the player's own board: the platform left of the field, in the second road row (row 11 of the composed
+  stage), two tiles left of the field's end — the owner's screenshots of two 规程 maps, 2026-12-04. On a 规程 arena only the
+  player block (`sub_01`) has it [ASSUMED]; a boss field, the 联防 board and the pens do not. The `left` facing group (the
+  screen towards the camera); `right` is its mirror.
+- **Motion.** The official state machine on the real clock: `begin` once, then `rest_loop` in preparation and
+  `battle_begin` → `battle_loop` in battle (three floating CLOSURE windows). A tap on its tile plays `rest_click` /
+  `battle_click`; a round without life lost plays `rest_cheer` / `battle_cheer` [ASSUMED]; `rest_long` every 12 s of rest
+  [ASSUMED]. The phases' loops have no official transition between them: the client switches [ASSUMED].
+- **Settings.** It follows 「官方特效」 (off = no TV) and needs the 3D board. A custom pack has no board trap.
 
 ## The canvas shop (official packs, §37.240)
 

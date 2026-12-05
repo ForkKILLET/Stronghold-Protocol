@@ -360,7 +360,7 @@ export class MatchPhases {
 
   /**
    * The bring for a controlled seat: a bot's ranked picks, or the first legal slots for a player who enabled autoplay
-   * [ASSUMED]. An empty bot roster is synthesized first.
+   * [ASSUMED]. An empty bot roster is synthesized first. A live human who does not confirm brings nothing.
    * @param {any} ps
    * @returns {string[]}
    */

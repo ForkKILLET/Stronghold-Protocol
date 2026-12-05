@@ -699,6 +699,11 @@ light is `sub_01`'s; the pen camera is fitted to the pen rect instead of the off
 盟约的「机械援助」双眼皮按射程覆盖本场显示（[ASSUMED] 依据每场地一台的策略说明及现有实战范围）；
 二期下半曾经官服实测可见的底部吹风机仍作为场景装饰绘制。
 
+盐坨子炮 (MAP10) opens its prep card from the model or the tile underneath. Hit testing uses the rendered
+mesh on the 3D board and the rendered box on the 2D board. Only the primary button opens it, and a unit on the
+same press wins. The cannon reports its stage tile directly, including the row-6 mounts outside the Boss prep
+deployment grid.
+
 阻隔工事 (`trap_1105_accrate`, renderer `crate`; 0.3.1, GitHub #663, DESIGN §34.7): static prep crates and
 battle DeviceViews use the client's own 636-vertex / 344-triangle model and `TX_trap_1105_accrate`, extracted under
 `mesh/trap_110`, with its authored UVs. The battle prefab's identity parents, model rotation −90° about X and scale
@@ -1391,7 +1396,7 @@ it is such a pack, imported by its owner.
   reduced motion draw them still, as in a match. The built-in look plays ac_n_initial's pack [ASSUMED: the official default
   theme; a match keeps the hand-made bar and plates]; a custom pack shows its banner pictures (`bannerEffects`); one with
   none says so. An official pack with `sprites/special_desc_trap.webp` (可露希尔's: the theme bundle's
-  `arts/effectpreview` picture of its shop trap `trap_2000_acclsr`, a 3D model that is not extracted) has it on the board
+  `arts/effectpreview` picture of its shop trap `trap_2000_acclsr`; the model itself stands on the match board since §37.456, THEMES.md) has it on the board
   through every effect at the official `img_special_desc_trap_temp` place (`PREVIEW_TRAP_BOX`, fractions of the
   973 × 522 board), above the board and under the HUD, the avatars and the banners.
 - **卫戍语音:** the theme's background art (a custom pack's preview) and its lines in the official trigger order with the
@@ -1650,6 +1655,15 @@ Commercial Packaging displays each equipment instance's existing sale count and 
 original-owner rewards. Chiave displays active refresh progress and rewards earned this round without resetting counters.
 The sidebar and 本局信息 use the watched player's effects in both preparation scouting and combat spectating; a field
 with multiple members has no inferred owner's progress. Battle displays retain the values captured at preparation end.
+
+### Regulation custom squad confirmation
+
+The roster is arranged in compact portrait cards with the operator's profession, configured skill and module, and
+alliance marks. Each tier has its own selection count and remains visible with no configured candidates. Both tiers
+start at zero. The same confirmation button submits the selected slots, including an empty list. A human who has
+not confirmed when the countdown ends brings an empty list. Autoplay and bot seats keep their own selection
+policy. The initial count and tier layout are visible in [BV1qvWi6tEd4](https://www.bilibili.com/video/BV1qvWi6tEd4)
+(this round did not re-watch that recording or the silent clip).
 
 ### Studio class size limits (§37.17)
 

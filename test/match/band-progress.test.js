@@ -9,6 +9,7 @@ import { loadData } from '../../server/data.js';
 import { syncCommand } from '../../server/match/bandCommands.js';
 import { SharedPool } from '../../server/match/pool.js';
 
+
 const quiet = { warn() {}, error() {}, info() {} };
 const regulation = loadData(fileURLToPath(new URL('../../data/versions/act3autochess-v3_1_1', import.meta.url)), { log: quiet });
 function setup(t, bandId = 'band_chiave') {

@@ -4,7 +4,7 @@
 
 本仓库以 [sganggs/Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol) 为直接上游，保留 [xinhai-ai/Stronghold-Protocol](https://github.com/xinhai-ai/Stronghold-Protocol) 的服务端与资源优化，以及本分支的账户、回放和界面功能。保留原有历史、许可证与素材声明；同步约定见 [迁移记录](docs/MERGE_MAINLINE_2026-11-05.md)，本分支更新见 [CHANGELOG.md](CHANGELOG.md)。
 
-![version](https://img.shields.io/badge/version-0.4.1-2ea44f)
+![version](https://img.shields.io/badge/version-0.4.2-2ea44f)
 ![license](https://img.shields.io/badge/code%20license-GPL--3.0--or--later-blue)
 ![node](https://img.shields.io/badge/node-22%20%7C%2024-339933)
 
@@ -39,7 +39,7 @@ English summary: [below](#english).
 
 - **独立模拟**（单人）、**同盟模拟**（私人房间）与**同盟匹配**（单人或组队进入公共队列，组成四人真人同盟）。
 - 服务器是一个 Node.js 程序，**战斗在各玩家的浏览器里模拟**（和官方一样），服务器只管经济与回合，一台低功耗小主机就能开服。
-- 当前版本 0.4.1：规程按官服录像、实测数据和一次全面排查修正了大量规则与数值（同盟终极的敌人强化按国服实测校准），40 多个干员和敌人技能换上了自己的官方特效，新增同盟盟约速查、设置分类与搜索等。0.4.0 起新增官方版本「规程·序列Ⅰ」（11 月 8 日开放的「卫戍协议·规程」，支持上半与下半）：单人规程等级 1–20 与极速模拟、指令、5 格装备区、每局盟约抽选、官方战场场景和赛季外观；另有界面主题（含官方主题；“全能的”可露希尔主题包另行提供，在设置里导入）和 CN 2.7.91 的新干员。共提供六个官方版本，详见 [CHANGELOG.md](CHANGELOG.md)。
+- 当前版本 0.4.2：新增官方版本「第三期下半」（官方 12 月 2 日更新后的卫戍协议·规程，现为大厅默认；原来的规程改名「第三期上半」，保持更新前的样子），盟约、策略、干员、敌人和地图都按官方数据更新；对局里本作自己的界面跟随主题，可露希尔主题包带上了棋盘上的小电视。0.4.0 起新增官方版本「规程·序列Ⅰ」：单人规程等级 1–20 与极速模拟、指令、5 格装备区、每局盟约抽选、官方战场场景和赛季外观；另有界面主题（含官方主题；“全能的”可露希尔主题包另行提供，在设置里导入）。共提供六个官方版本，详见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 本分支定位
 

@@ -3902,5 +3902,13 @@
   "每局模拟开始时会随机抽取部分盟约，这些盟约所含干员阵容不完整：<@autochess.dgreen>所属盟约全部被抽取的干员不会出现在调度中心内</>，被抽取的盟约仍可通过其他盟约的干员或装备激活。": "Each simulation draws some Alliances at random, and those Alliances cannot field their full lineups: <@autochess.dgreen>Operators whose Alliances were all drawn never appear in the Dispatch Center</>. A drawn Alliance can still be activated by Operators of other Alliances or by Equipment.",
   "不保存": "Don't Save",
   "保存修改？": "Save changes?",
-  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes."
+  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes.",
+  "已切换游戏版本，阵容已清空。同一编号在不同版本不是同一名干员。": "Switched game version. The lineup was cleared. The same id is a different operator in another version.",
+  "这个版本的客户端数据还没有准备好。": "This version's client data is not ready yet.",
+  "放入备战区": "Put on the bench",
+  "备战区": "Bench",
+  "没有版本字段的旧场景仍使用第二期下半的数据。": "A saved scenario with no version field still uses the data of the second period's second half.",
+  "关闭按钮位置无效": "The close button position is not valid",
+  "自制界面跟随主题": "Own interface follows the theme",
+  "对局里我们自己做的界面（设置等弹窗、左侧玩家列表、右侧效果栏、左下角按钮）使用主题的配色和边框": "In a match, the interface we made ourselves (settings and other dialogs, the player list, the effect column, the corner buttons) uses the theme's colours and frames"
 }

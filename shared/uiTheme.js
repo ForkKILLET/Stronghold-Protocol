@@ -6,7 +6,7 @@
 // skinColorDataDict, skinEffectPreviewDict, skinVoiceTriggerDataDict, skinConsts.defaultAutoChessSkinId
 // ac_n_initial 「卫戍协议终端」. The cd unit and "lower priority wins" are not in that table — see VOICE_TRIGGERS.
 
-import { acceptColour, acceptThemeValue, THEME_VAR_LIMIT } from './plugins/theme.js';
+import { acceptColour, acceptThemeValue, THEME_TOKENS, THEME_VAR_LIMIT } from './plugins/theme.js';
 import { N_ } from './i18n.js';
 import { utf8 } from './sha256.js';
 
@@ -132,6 +132,9 @@ export const WIRED_IMAGE_SLOTS = Object.freeze([
   // The shop background's shadow behind both shops (§37.238). The official packs' own is their panel_shop_main bg_shadow.
   'shop_shadow',
   'bond_strip', 'detail_panel',
+  // Our own match interface (§37.455). Any pack may set these. An official pack that omits one still gets a
+  // sprite from public/js/ui/ownUi.js when 自制界面跟随主题 is on. Drawn only inside a match.
+  'own_dialog', 'own_panel', 'own_team_row', 'own_avatar_frame', 'own_side_button', 'own_menu_button',
 ]);
 
 /** Official names with no element here. Accepted and reported unused. */
@@ -161,6 +164,25 @@ const OFFICIAL_UNIT_REM = 1.44 / 100;
  */
 function sliceRem(slice) {
   return slice.map((n) => `${Number((n * OFFICIAL_UNIT_REM).toFixed(4))}rem`).join(' ');
+}
+
+/**
+ * CSS custom properties for one 9-slice. `own_dialog` also sets `--sp-slice-top-own_dialog` (the top width) so the
+ * dialog title can sit under the art's title bar: a `border-image-width` list cannot be read back as one side.
+ * @param {string} slot
+ * @param {readonly number[]} slice
+ * @returns {Record<string, string>}
+ */
+export function sliceDeclarations(slot, slice) {
+  if (!Array.isArray(slice) || slice.length !== 4) return {};
+  /** @type {Record<string, string>} */
+  const props = {
+    [`--sp-slice-${slot}`]: slice.join(' '),
+    [`--sp-slice-px-${slot}`]: slice.map((n) => `${n}px`).join(' '),
+    [`--sp-slice-rem-${slot}`]: sliceRem(slice),
+  };
+  if (slot === 'own_dialog') props['--sp-slice-top-own_dialog'] = `${Number((slice[0] * OFFICIAL_UNIT_REM).toFixed(4))}rem`;
+  return props;
 }
 
 /** skinEffectPreviewDict icon order: 9 模拟开始, 4 休整, 5 完美作战, 1 联防, 2 机变, 3 作战结束, 7 完美连胜, 6 最终攻势, 8 领袖伤害. */
@@ -574,6 +596,18 @@ function cleanText(value, max, { required = false } = {}) {
   return text;
 }
 
+/**
+ * `close` of `images.own_dialog`: `[right, top]`, two integers 0–4096 — the centre of a ✕ the picture draws, in its pixels
+ * from the top-right corner (§37.457). Anything else is null.
+ */
+function closeOf(raw) {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  for (const n of raw) {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > THEME_LIMITS.slice) return null;
+  }
+  return [raw[0], raw[1]];
+}
+
 function sliceOf(raw) {
   if (!Array.isArray(raw) || raw.length !== 4) return null;
   const nums = [];
@@ -705,7 +739,7 @@ export function assessTheme(input) {
     return { ok: true };
   }
 
-  /** @type {Record<string, { path: string, slice: number[] | null }>} */
+  /** @type {Record<string, { path: string, slice: number[] | null, close?: number[] }>} */
   const images = {};
   if (doc.images != null && !isObj(doc.images)) refused.push({ path: 'images', code: 'bad-type' });
   else if (isObj(doc.images)) {
@@ -715,18 +749,25 @@ export function assessTheme(input) {
       let src = raw;
       /** @type {number[] | null} */
       let slice = null;
+      /** @type {number[] | null} */
+      let close = null;
       if (isObj(raw)) {
         src = raw.src;
         if (raw.slice != null) {
           slice = sliceOf(raw.slice);
           if (!slice) { refused.push({ path: `images.${key}`, code: 'bad-slice' }); continue; }
         }
+        // a dialog frame that draws its own ✕ says where (§37.457); a bad value drops only the position, not the picture
+        if (key === 'own_dialog' && raw.close != null) {
+          close = closeOf(raw.close);
+          if (!close) refused.push({ path: `images.${key}.close`, code: 'bad-close' });
+        }
       }
       if (typeof src !== 'string' || src === '') { refused.push({ path: `images.${key}`, code: 'bad-type' }); continue; }
       const file = takeFile(src, 'image');
       if (!file.ok) { refused.push({ path: `images.${key}`, code: file.code }); continue; }
       if (!WIRED_SLOT.has(key)) { unused.images.push(key); continue; }
-      images[key] = { path: themeRelPath(src), slice };
+      images[key] = close ? { path: themeRelPath(src), slice, close } : { path: themeRelPath(src), slice };
       used.images.push(key);
     }
   }
@@ -964,12 +1005,264 @@ export function cssUrl(url) {
 }
 
 /**
+ * A blob URL or a same-origin `/assets/` path safe inside `url("…")`. Official own-interface sprites are served
+ * paths, which `cssUrl` refuses; a pack's own file stays a blob URL.
+ * @param {string} url
+ */
+export function assetCssUrl(url) {
+  if (typeof url !== 'string') return null;
+  if (!url.startsWith('blob:') && !url.startsWith('/assets/')) return null;
+  if (/["\\()]/.test(url) || /[\u0000-\u001f]/.test(url)) return null;
+  return `url("${url}")`;
+}
+
+/**
+ * Today's neutral surfaces (public/css/theme.css). `ownUiTokens` tints these toward a pack's dark colour.
+ * A test checks each value against that file.
+ */
+export const OWN_UI_TOKEN_DEFAULTS = Object.freeze({
+  '--bg-0': '#0c0f0e',
+  '--bg-1': '#141816',
+  '--bg-2': '#1e2421',
+  '--bg-3': '#252c29',
+  '--bg-4': '#2d3632',
+  '--bg-glass': 'rgba(16, 20, 18, .82)',
+  '--line': '#2f3a35',
+  '--line-2': '#3e4b45',
+  '--line-3': '#58675f',
+  '--bg-ink': '#080b0a',
+  '--modal-top': '#1c2320',
+  '--modal-bottom': '#111513',
+});
+
+/** How far each neutral moves toward the pack's dark colour. `--bg-glass` keeps its alpha and mixes the rgb only. */
+const NEUTRAL_TOWARD_DARK = Object.freeze({
+  '--bg-0': 0.06,
+  '--bg-1': 0.07,
+  '--bg-2': 0.08,
+  '--bg-3': 0.09,
+  '--bg-4': 0.10,
+  '--line': 0.16,
+  '--line-2': 0.18,
+  '--line-3': 0.20,
+  '--bg-glass': 0.07,
+  '--bg-ink': 0.06,
+  '--modal-top': 0.08,
+  '--modal-bottom': 0.07,
+});
+
+/** sRGB channel 0–255, or null. An 8-digit hex's alpha is ignored. `alpha` is the source text of an rgb() alpha. */
+function colourParts(raw) {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  const hex = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hex) {
+    const h = hex[1];
+    if (h.length !== 3 && h.length !== 4 && h.length !== 6 && h.length !== 8) return null;
+    const exp = h.length <= 4 ? h.slice(0, 3).split('').map((c) => c + c).join('') : h.slice(0, 6);
+    return {
+      rgb: [parseInt(exp.slice(0, 2), 16), parseInt(exp.slice(2, 4), 16), parseInt(exp.slice(4, 6), 16)],
+      alpha: null,
+    };
+  }
+  const fn = /^(?:rgb|rgba)\(([^)]*)\)$/.exec(v);
+  if (!fn) return null;
+  const body = fn[1].trim();
+  /** @type {string[]} */
+  let parts;
+  /** @type {string | null} */
+  let alpha = null;
+  if (body.includes(',')) {
+    parts = body.split(',').map((s) => s.trim());
+    if (parts.length === 4) alpha = parts.pop() ?? null;
+    if (parts.length !== 3) return null;
+  } else {
+    const bits = body.split('/').map((s) => s.trim());
+    if (bits.length > 2) return null;
+    parts = bits[0].split(/\s+/).filter(Boolean);
+    if (bits.length === 2) alpha = bits[1];
+    if (parts.length !== 3) return null;
+  }
+  const rgb = parts.map((p) => {
+    if (p.endsWith('%')) {
+      const n = Number(p.slice(0, -1));
+      return Number.isFinite(n) ? Math.round((n / 100) * 255) : NaN;
+    }
+    const n = Number(p);
+    return Number.isFinite(n) ? Math.round(n) : NaN;
+  });
+  if (rgb.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  if (alpha != null && !/^(?:0|1|0?\.\d+)$/.test(alpha)) return null;
+  return { rgb, alpha };
+}
+
+/** `mix(a, b, t)` = a·(1−t) + b·t per channel, rounded. */
+function mixRgb(a, b, t) {
+  return a.map((c, i) => Math.round(c * (1 - t) + b[i] * t));
+}
+
+function hexOf(rgb) {
+  return `#${rgb.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Relative luminance of an sRGB channel triple (IEC 61966-2-1). */
+function relativeLuminance(rgb) {
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+}
+
+/**
+ * Design tokens for the interface we made ourselves, derived from a pack's accepted `colors` (§37.455).
+ * Uses `skinLightColor` (L) and `skinDarkColor` (D). One of them stands for both. Neither → `{}`.
+ * Only names in `THEME_TOKENS`. Text, gold, amber, red, ice, tiers, levels and difficulty stay out.
+ * @param {Record<string, string> | null | undefined} colors
+ * @returns {Record<string, string>}
+ */
+export function ownUiTokens(colors) {
+  const src = colors && typeof colors === 'object' ? colors : {};
+  const light = colourParts(src.skinLightColor);
+  const dark = colourParts(src.skinDarkColor);
+  const L = light?.rgb || dark?.rgb || null;
+  const D = dark?.rgb || light?.rgb || null;
+  if (!L || !D) return {};
+  /** @type {Record<string, string>} */
+  const out = {};
+  const put = (name, value) => {
+    if (Object.hasOwn(THEME_TOKENS, name)) out[name] = value;
+  };
+  put('--mint-500', hexOf(L));
+  put('--mint-400', hexOf(mixRgb(L, [255, 255, 255], 0.15)));
+  put('--mint-600', hexOf(mixRgb(L, D, 0.25)));
+  put('--mint-glow', hexOf(mixRgb(L, [255, 255, 255], 0.30)));
+  put('--mint-700', hexOf(mixRgb(mixRgb(L, D, 0.5), [0, 0, 0], 0.30)));
+  put('--mint-800', hexOf(mixRgb(D, [0, 0, 0], 0.60)));
+  put('--mint-900', hexOf(mixRgb(D, [0, 0, 0], 0.80)));
+  put('--mint-a10', `rgba(${L[0]}, ${L[1]}, ${L[2]}, .10)`);
+  put('--mint-a20', `rgba(${L[0]}, ${L[1]}, ${L[2]}, .20)`);
+  put('--mint-a35', `rgba(${L[0]}, ${L[1]}, ${L[2]}, .35)`);
+  put('--text-on-mint', relativeLuminance(L) > 0.40 ? '#0c0f0e' : '#f2f2f2');
+  for (const name of Object.keys(NEUTRAL_TOWARD_DARK)) {
+    const base = colourParts(OWN_UI_TOKEN_DEFAULTS[name]);
+    if (!base) continue;
+    const rgb = mixRgb(base.rgb, D, NEUTRAL_TOWARD_DARK[name]);
+    put(name, base.alpha == null ? hexOf(rgb) : `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${base.alpha})`);
+  }
+  return out;
+}
+
+/** The accent the shared bond board sprites (`ui/bondBoardIcon/*`, one picture for every theme) are drawn in: theme.css --mint-500. */
+const BOND_SPRITE_ACCENT = Object.freeze([0x4e, 0xd8, 0xaf]);
+
+/** CSS `hue-rotate(deg)` as a row-major 3×3 matrix (Filter Effects 1, feColorMatrix type="hueRotate"). */
+function hueRotateMatrix(deg) {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [
+    0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+    0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283,
+    0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072,
+  ];
+}
+
+/** CSS `saturate(v)` as a row-major 3×3 matrix (feColorMatrix type="saturate"). */
+function saturateMatrix(v) {
+  return [
+    0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v,
+    0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v,
+    0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v,
+  ];
+}
+
+/** One filter step on an sRGB triple 0–1, clamped like the browser clamps between filter functions. */
+function applyMatrix(m, v) {
+  const out = [0, 0, 0];
+  for (let r = 0; r < 3; r += 1) {
+    const x = m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2];
+    out[r] = x < 0 ? 0 : x > 1 ? 1 : x;
+  }
+  return out;
+}
+
+/**
+ * `hue-rotate(deg) saturate(sat) brightness(bright)` on an sRGB triple 0–1, as a browser computes the chain.
+ * @param {number[]} rgb
+ * @param {number} deg
+ * @param {number} sat
+ * @param {number} bright
+ */
+export function cssTintRgb(rgb, deg, sat, bright) {
+  return applyMatrix(saturateMatrix(sat), applyMatrix(hueRotateMatrix(deg), rgb)).map((x) => Math.min(1, x * bright));
+}
+
+/**
+ * A CSS filter that carries the shared bond board sprites' mint accent onto the pack's light colour (`skinLightColor`, else
+ * `skinDarkColor`), §37.457: the hue-rotate / saturate / brightness chain whose result on the accent comes closest to that
+ * colour (a grid search, then two finer passes). Saturation stays within 0–2.5 (hue-rotate alone greys a far hue, the
+ * saturation brings it back), brightness within 0.8–1.2 so the ring keeps its shading and stays visible on the board. A near-black colour gives a
+ * dim grey. `'none'` without a usable colour, or when the accent already is that colour.
+ * [ASSUMED] The official client's bond icons with a theme were not measured; the owner (2026-12-04) asked for the theme
+ * to reach them: 「主题没有应用到盟约图标上」.
+ * @param {Record<string, string> | null | undefined} colors
+ * @returns {string}
+ */
+export function ownUiTint(colors) {
+  const src = colors && typeof colors === 'object' ? colors : {};
+  const target = (colourParts(src.skinLightColor) || colourParts(src.skinDarkColor))?.rgb;
+  if (!target) return 'none';
+  const base = BOND_SPRITE_ACCENT.map((n) => n / 255);
+  if (Math.max(...target) < 40) return 'saturate(0) brightness(0.7)';
+  const want = target.map((n) => n / 255);
+  const SAT = [0, 2.5];
+  const BRIGHT = [0.8, 1.2];
+  const cost = (deg, sat, bright) => {
+    const o = cssTintRgb(base, deg, sat, bright);
+    return (o[0] - want[0]) ** 2 + (o[1] - want[1]) ** 2 + (o[2] - want[2]) ** 2;
+  };
+  let best = { deg: 0, sat: 1, bright: 1, e: cost(0, 1, 1) };
+  const search = (degs, sats, brights) => {
+    for (const deg of degs) {
+      for (const sat of sats) {
+        if (sat < SAT[0] || sat > SAT[1]) continue;
+        for (const bright of brights) {
+          if (bright < BRIGHT[0] || bright > BRIGHT[1]) continue;
+          const e = cost(deg, sat, bright);
+          if (e < best.e - 1e-12) best = { deg, sat, bright, e };
+        }
+      }
+    }
+  };
+  const range = (from, to, step) => {
+    const out = [];
+    for (let i = 0; from + i * step <= to + 1e-9; i += 1) out.push(Math.round((from + i * step) * 1000) / 1000);
+    return out;
+  };
+  search(range(-180, 176, 4), range(SAT[0], SAT[1], 0.1), range(BRIGHT[0], BRIGHT[1], 0.05));
+  for (const [dStep, sStep, bStep] of [[1, 0.025, 0.0125], [0.25, 0.005, 0.0025]]) {
+    const c = best;
+    search(range(c.deg - dStep * 4, c.deg + dStep * 4, dStep), range(c.sat - sStep * 4, c.sat + sStep * 4, sStep),
+      range(c.bright - bStep * 4, c.bright + bStep * 4, bStep));
+  }
+  let deg = Math.round(best.deg);
+  if (deg > 180) deg -= 360;
+  if (deg <= -180) deg += 360;
+  const sat = Math.round(best.sat * 100) / 100;
+  const bright = Math.round(best.bright * 100) / 100;
+  if (sat === 0) deg = 0; // a grey has no hue to turn
+  if (deg === 0 && sat === 1 && bright === 1) return 'none';
+  return `hue-rotate(${deg}deg) saturate(${sat}) brightness(${bright})`;
+}
+
+/**
  * CSS custom properties for one resolved pack. `null` and the built-in pack paint nothing.
  * Image values are `url("blob:…")` only. A slot with no url is omitted, so the built-in rule stays.
- * @param {{ id?: string, builtin?: boolean, colors?: Record<string, string>, tokens?: Record<string, string>, images?: Record<string, { url?: string, slice?: number[] | null }>, banners?: Record<string, string | { url?: string, slice?: number[] | null }> } | null} pack
+ * @param {{ id?: string, builtin?: boolean, colors?: Record<string, string>, tokens?: Record<string, string>, images?: Record<string, { url?: string, slice?: number[] | null, close?: number[] }>, banners?: Record<string, string | { url?: string, slice?: number[] | null }> } | null} pack
  */
 export function themeDeclarations(pack) {
-  const empty = { id: '', props: {}, slots: [], slices: [], banners: [], colors: [] };
+  const empty = { id: '', props: {}, slots: [], slices: [], banners: [], colors: [], dialogX: false };
   if (!pack || pack.builtin || typeof pack.id !== 'string' || !pack.id || pack.id === BUILTIN_ID) return empty;
   /** @type {Record<string, string>} */
   const props = {};
@@ -977,6 +1270,7 @@ export function themeDeclarations(pack) {
   const slices = [];
   const banners = [];
   const colors = [];
+  let dialogX = false;
   for (const key of COLOR_KEYS) {
     const cssName = COLOR_VAR[key];
     const value = pack.colors?.[key];
@@ -1000,15 +1294,26 @@ export function themeDeclarations(pack) {
       slots.push(slot);
       const slice = Array.isArray(img.slice) && img.slice.length === 4 ? img.slice : (FRAME_SLOTS.has(slot) ? DEFAULT_FRAME_SLICE : null);
       if (slice) {
-        props[`--sp-slice-${slot}`] = slice.join(' ');
-        props[`--sp-slice-px-${slot}`] = slice.map((n) => `${n}px`).join(' ');
-        props[`--sp-slice-rem-${slot}`] = sliceRem(slice);
+        Object.assign(props, sliceDeclarations(slot, slice));
         slices.push(slot);
+        // the frame's own ✕ (§37.457): the dialogs' close button sits on it (ui-theme.css, data-sp-own-dialog-x)
+        const close = slot === 'own_dialog' && Array.isArray(img.close) && img.close.length === 2 ? img.close.map(Number) : null;
+        if (close && close.every((n) => Number.isInteger(n) && n >= 0 && n <= THEME_LIMITS.slice)) {
+          props['--sp-own-x-r'] = String(close[0]);
+          props['--sp-own-x-t'] = String(close[1]);
+          dialogX = true;
+        }
       }
     }
   }
   if (isObj(pack.banners)) {
     for (const key of WIRED_BANNERS) {
+      // An official pack's 最终攻势 picture is its top bar's leader window (prefab hud_player_info, group_boss: 可露希尔's
+      // boss_window_back_expand, a 332×60 bar sliced only left and right), which the official HUD already draws in the
+      // leader round; the official effect preview's 最终攻势 is that top bar. It is no backdrop for our 最终攻势 plate:
+      // on the plate's full-screen root its two end caps stood as squeezed strips down both screen edges (owner,
+      // 2026-12-03, §37.438). A custom pack's finalAssault picture still paints the plate.
+      if (key === 'finalAssault' && officialThemeById(pack.id)) continue;
       const banner = pack.banners[key];
       const url = cssUrl(typeof banner === 'string' ? banner : banner?.url);
       if (!url) continue;
@@ -1016,15 +1321,13 @@ export function themeDeclarations(pack) {
       banners.push(key);
       const slice = banner && typeof banner === 'object' && Array.isArray(banner.slice) && banner.slice.length === 4 ? banner.slice : null;
       if (slice) {
-        props[`--sp-slice-${key}`] = slice.join(' ');
-        props[`--sp-slice-px-${key}`] = slice.map((n) => `${n}px`).join(' ');
-        props[`--sp-slice-rem-${key}`] = sliceRem(slice);
+        Object.assign(props, sliceDeclarations(key, slice));
         slices.push(key);
       }
     }
   }
   if (!Object.keys(props).length) return empty;
-  return { id: pack.id, props, slots, slices, banners, colors };
+  return { id: pack.id, props, slots, slices, banners, colors, dialogX };
 }
 
 /** Serialized custom properties. Empty when nothing is themed — the default look adds no text. */
@@ -1061,6 +1364,7 @@ export function applyThemeTo(root, pack) {
     delete root.dataset.spSlice;
     delete root.dataset.spBanner;
     delete root.dataset.spColor;
+    delete root.dataset.spOwnDialogX;
     return;
   }
   root.dataset.spTheme = decl.id;
@@ -1068,6 +1372,9 @@ export function applyThemeTo(root, pack) {
   setList(root.dataset, 'spSlice', decl.slices);
   setList(root.dataset, 'spBanner', decl.banners);
   setList(root.dataset, 'spColor', decl.colors);
+  // a pack's own dialog frame with its ✕ (images.own_dialog.close); an official default is applyOfficialOwnSprites'
+  if (decl.dialogX) root.dataset.spOwnDialogX = '1';
+  else delete root.dataset.spOwnDialogX;
 }
 
 /**

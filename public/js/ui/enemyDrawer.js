@@ -74,7 +74,7 @@ function InfoTab({ pub, priv, onChess, onBond, bandId = null, bandOwner = null, 
   const command = effects?.find(e => e.command === true);
   const strategyId = command?.descRef?.bandId || bandId || priv?.bandId;
   const band = strategyId ? data.lookup('bands', strategyId) : null;
-  const bandEffect = command || (band && effects?.find(e => e.iconKind === 'band' && e.id === band.effectId));
+  const bandEffect = command || (band && effects?.find(e => e.iconKind === 'band' && e.id === (band.effectId || band.bandId)));
   const stage = pub?.stageId ? data.lookup('stages', pub.stageId) : null;
   // only greyed bonds, most banned members first: a lit bond is never listed (perBond holds greyed bonds only; until
   // §37.396 a lit 规程 add-on whose members were banned through their cores came in with a red ring and a count)
