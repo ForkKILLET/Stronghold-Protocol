@@ -226,6 +226,69 @@ describe('同盟盟约速查 flyout (PR #922)', { skip: !ENABLED && 'set SP_E2E=
     } finally { await page.close(); }
   });
 
+  test('operator portraits fit before bonds use the remaining width, with bonds at least as wide', async () => {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    try {
+      await page.setViewport({ width: 1200, height: 900 });
+      await page.goto(`${srv.url}${URL_FLYOUT}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.team__fly-row:nth-child(2) .team__fly-ops .uthumb');
+      await page.evaluate(async () => { await document.fonts.ready; await import('/sim/content/index.js'); });
+      const setOps = n => page.evaluate(n => {
+        const mock = globalThis.__MOCK__, state = mock.S(), { match } = mock.store.get();
+        const ops = state.pool.slice(0, n).map(c => ({ id: c.charId }));
+        const peek = Object.fromEntries(state.pub.players.slice(1).map(p => [p.playerId, ops]));
+        mock.store.patch('match', { private: { ...match.private, boardOps: ops }, peek });
+      }, n);
+      const measure = () => page.evaluate(() => {
+        const column = cls => {
+          const cells = [...document.querySelectorAll(`.team__fly-${cls}`)];
+          const need = Math.max(...cells.map(e => {
+            const style = getComputedStyle(e);
+            return e.firstElementChild.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          }));
+          return { width: cells[0].getBoundingClientRect().width, need,
+            fits: cells.every(e => e.scrollWidth <= e.clientWidth + 1) };
+        };
+        return { bonds: column('bonds'), ops: column('ops') };
+      });
+      const settled = async () => {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+        return measure();
+      };
+      await setOps(10);
+      await page.waitForFunction(() => document.querySelector('.team__fly-ops .team__fly-track').children.length === 10);
+      const competing = await settled();
+      const available = competing.bonds.width + competing.ops.width;
+      assert.ok(2 * competing.ops.need <= available + 1 && competing.bonds.need + competing.ops.need > available + 2,
+        `fixture needs space for all operators but not both full columns: ${JSON.stringify(competing)}`);
+      assert.ok(competing.ops.fits, `operators must fit first: ${JSON.stringify(competing)}`);
+      assert.ok(competing.bonds.width >= competing.ops.width - 1 && !competing.bonds.fits);
+      assert.ok(Math.abs(competing.ops.width - competing.ops.need) <= 1.5, 'remaining width goes to bonds');
+      await page.screenshot({ path: `${OUT}/team-flyout-ops-first-1200.png` });
+
+      await page.setViewport({ width: 320, height: 568 });
+      await page.waitForFunction(() => document.querySelector('.team__fly-ops').scrollWidth > document.querySelector('.team__fly-ops').clientWidth + 1);
+      const narrow = await settled();
+      assert.ok(!narrow.ops.fits && !narrow.bonds.fits);
+      assert.ok(Math.abs(narrow.bonds.width - narrow.ops.width) <= 1, 'when full operators cannot fit, both columns share the space equally');
+      assert.ok(await page.$eval('.team__fly-band', e => {
+        const r = e.getBoundingClientRect();
+        return r.right <= innerWidth && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), 'strategy remains reachable');
+      await page.screenshot({ path: `${OUT}/team-flyout-ops-first-320.png` });
+
+      await page.setViewport({ width: 1920, height: 900 });
+      await page.waitForFunction(() => [...document.querySelectorAll('.team__fly-cell')].every(e => e.scrollWidth <= e.clientWidth + 1));
+      const wide = await settled();
+      assert.ok(wide.ops.fits && wide.bonds.fits && wide.bonds.width >= wide.ops.width - 1);
+      await page.screenshot({ path: `${OUT}/team-flyout-ops-first-1920.png` });
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  });
+
   test('first avatar click opens information, second click watches and one home click returns without changing row heights', async () => {
     const page = await browser.newPage();
     const errors = [];

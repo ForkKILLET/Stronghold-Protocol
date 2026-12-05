@@ -1827,9 +1827,10 @@ viewing another field. Viewing actions keep roster heights stable. The vertical 
 The team flyout follows the roster width and row heights, reserving the effects/command column and any overlapping
 shop controls. While open, its ResizeObserver also follows the effects column, shop bar and shop tools, so a command
 arriving in a private update immediately gets its space. The window uses the remaining width on narrow viewports,
-including 320px. Bond columns align across players and stay at least as wide as operator columns. They grow to fit
-the widest bond row while keeping operator and strategy controls accessible; insufficient space retains independent
-horizontal scrolling. Content track resizing also updates this allocation. Closing the flyout disconnects these observations.
+including 320px. Columns align across players. The widest operator row fits first when possible, with the bond column
+at least as wide as the operator column; any remaining space can accommodate more bonds. If even the operator row
+cannot fit under this constraint, both columns share the width equally and retain independent horizontal scrolling.
+Content track resizing also updates this allocation. Closing the flyout disconnects these observations.
 
 ### Regulation Ready with overflow
 

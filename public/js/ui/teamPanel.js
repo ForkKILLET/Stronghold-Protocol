@@ -578,9 +578,9 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const needed = Math.max(bonds + ops, 2 * ops) + fixed;
       const windowWidth = Math.max(0, Math.min(width - 8, Math.max(width - tipReserve - 8, needed)));
       const available = Math.max(0, windowWidth - fixed);
-      // Bonds take at least half the content area, growing to their natural width when possible.
-      // Keep at least one operator visible when space permits.
-      const opMinimum = Math.min(ops, square, available / 2);
+      // Fit the widest operator row first, subject to the bond column being at least as wide.
+      // Only the remaining space goes to additional bonds; if operators cannot fit, split equally.
+      const opMinimum = Math.min(ops, available / 2);
       el.style.setProperty('--fly-w', `${windowWidth}px`);
       el.style.setProperty('--fly-bonds', `${Math.min(Math.max(bonds, available / 2), available - opMinimum)}px`);
     };

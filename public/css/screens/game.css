@@ -733,7 +733,7 @@
 @media (prefers-reduced-motion: reduce) { .abadge--boss.is-css .abadge__scan { animation: none; top: 35%; opacity: .7; } }
 
 /* 「同盟盟约速查」 flyout: opened by teammate avatars, with one aligned row per seat.
-   Rows share a content-sized bond column, the remaining operator space and a strategy square.
+   Rows share an operator-first width allocation, a bond column at least as wide, and a strategy square.
    TeamPanel measures the roster's right edge, the natural content widths, the
    square and available width (--fly-left / --fly-square / --fly-w), reserving the strategy hover card and the
    right-hand 指令 column beside the widest roster row. */
