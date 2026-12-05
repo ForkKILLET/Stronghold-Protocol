@@ -30,6 +30,7 @@ for(const historical of ['act1autochess','act3autochess@V3_1']) test(`${historic
  assert.equal(stats.byVersion[historical].achievements.count,1);
  assert.deepEqual(stats.byVersion[historical].strategyClears,{band_amiya:1});
  assert.deepEqual(stats.byVersion[DEFAULT_VERSION].strategyClears,{band_amiya:1});
+ assert.deepEqual(stats.strategyProgress,{won:{band_amiya:2},clears:{band_amiya:2}});
  assert.equal((await db.call('stats',{id:user.id,modded:true})).byVersion[historical].strategyClears.band_amiya,2);
  assert.equal((await db.call('stats',{id:user.id,modded:true})).byVersion[historical].aggregate.count,2);
  assert.equal((await db.call('pinReplay',{id:user.id,matchId:'historical',pinned:true})).replay.pinned,true);

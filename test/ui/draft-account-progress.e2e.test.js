@@ -79,3 +79,51 @@ test('desktop Firefox: draft counts use the account, survive pagination and neve
   await shot(localPage,'storage-disabled-local');assert.deepEqual(errors,[]);
  }finally{await browser?.close();await localServer?.close();await server.close();}
 });
+
+for (const engine of ['chrome', 'firefox']) {
+ test(`${engine}: renamed strategy inherits account clears from previous seasons`, {
+  skip:process.env.SP_E2E!=='1',timeout:120000,
+ },async()=>{
+  const version='act3autochess@V3_1_1';
+  const server=await startServer({host:'127.0.0.1',port:0,quiet:true,workers:0,assetIndex:false,
+   announcementsFile:null,clientBuild:false,userFile:':memory:',versions:{enabled:'all'}});
+  let browser;
+  try{
+   const {user,token}=await server.users.call('create');
+   for(const [i,id,bandId] of [[0,'act1autochess','band_bldsk'],[1,'act2autochess','band_bldsk'],[2,'act3autochess@V3_1','band_takecare']]){
+    await server.users.call('record',{id:'inherited-win-'+i,endedAt:i,mode:'mode_single_hard',difficulty:'HARD',source:'server',
+     rows:[{userId:user.id,playerId:'self',victory:true,rounds:14,payload:{bandId,frame:{roomMode:'solo',modeId:'mode_single_hard',version:id}}}]});
+   }
+   const firefox=engine==='firefox';
+   browser=await puppeteer.launch({browser:engine,headless:true,
+    executablePath:firefox?'/run/current-system/sw/bin/firefox':'/run/current-system/sw/bin/google-chrome-stable',
+    args:firefox?['-remote-allow-system-access']:['--no-sandbox','--no-proxy-server','--mute-audio'],
+    extraPrefsFirefox:{'media.volume_scale':'0.0','dom.ipc.processCount':2,'fission.autostart':false,'network.proxy.type':0}});
+   const page=await browser.newPage(),errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.browserContext().setCookie({name:'sp_user',value:token,domain:'127.0.0.1',path:'/',httpOnly:true,sameSite:'Strict'});
+   await page.evaluateOnNewDocument(()=>{localStorage.setItem('sp.name','策略继承验证');sessionStorage.setItem('sp.entered','1');globalThis.__SP_ENTRY_FILM__='off';});
+   await page.goto(server.url,{waitUntil:'domcontentloaded'});
+   await page.setViewport({width:1440,height:900});
+   await page.waitForFunction(()=>window.__SP__?.store.get().connection.status==='online');
+   const req=(t,fields={})=>page.evaluate(({t,fields})=>window.__SP__.net.request(t,fields),{t,fields});
+   await req('room.create',{mode:'solo',difficulty:'HARD',version,soloUnlimited:true});
+   await page.waitForFunction(id=>window.__SP__.data.get('config')?.version?.id===id && window.__SP_CONTENT__?.state()?.status==='ready',{},version);
+   await req('room.start');await page.waitForSelector('.brief');
+   await req('g.infoReady');await page.waitForSelector('.draft');
+   const card='.dband[data-band="band_takecare"]';
+   await page.waitForSelector(card+' [data-testid="band-badge"]');
+   await page.locator(card).click();
+   await page.waitForSelector('.draft-detail[data-stats-status="ready"] .draft-detail__medal');
+   assert.match(await page.$eval('.draft-detail__medal',e=>e.textContent),/已通过模拟3次/);
+   const stats=await page.evaluate(async()=>{const {userRequest}=await import('/js/ui/profile.js');return userRequest('/api/user/stats');});
+   assert.equal(stats.byVersion[version].aggregate.count,0);
+   assert.deepEqual(stats.strategyProgress,{won:{band_bldsk:3},clears:{band_bldsk:3}});
+   const out=process.env.SP_E2E_OUT||'.state/cross-season-badges-20261205';
+   mkdirSync(out,{recursive:true});
+   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+   await page.screenshot({path:path.join(out,engine+'-inherited.png')});
+   assert.deepEqual(errors,[]);
+  }finally{await browser?.close();await server.close();}
+ });
+}

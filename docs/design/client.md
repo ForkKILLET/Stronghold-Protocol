@@ -986,8 +986,9 @@ Display 未知 while no current or usable imported name is available.
 The trophies icon uses the existing asset manifest. Compaction and export/import retain trophy awards; older already-compacted rows whose awards were discarded cannot be restored by this display. This is local recorded data, not an official account trophy balance.
 
 A strategy earns its corner badge after 3 successful defenses (`bands.victorCount`; [research 01](../research/01-core-rules.md)).
-The stats page, the lobby's achievement dialog and the strategy draft's wall (`screens/bandDraft.js` draftRecords) all read
-`strategyBadgeIds`, so the three never disagree.
+The strategy draft inherits clears and displayed victories across official seasons, including strategy IDs renamed
+with the same portrait identity. Account progress is derived from all settlement records. Archive statistics and the draft's
+trophy count retain the selected rule version's scope.
 
 [ASSUMED] Alliance usage means active in the local player's final settlement: once per match, independent of layers;
 inactive bonds retaining layers, teammates and partial quit snapshots do not count. The 0.3.0 storage version (v2, the

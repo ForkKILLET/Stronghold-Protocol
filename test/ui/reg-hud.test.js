@@ -491,11 +491,17 @@ test('规程 cards use the tier box, the official cost hexagon at root_cost and 
   const itemNodes = [...walk(regItem)];
   const itemBtn = itemNodes.find((n) => hasClass(n, 'scard'));
   assert.ok(hasClass(itemBtn, 'scard--reg') && hasClass(itemBtn, 'scard--item') && hasClass(itemBtn, 'scard--t1'));
+  assert.equal(itemBtn.props['data-shop-slot'], 0);
   assert.equal(itemNodes.some((n) => n.type?.name === 'PriceHex'), false);
   const oldItem = ItemCard({ slot: item, idx: 0, onBuy() {}, onDetail() {} });
   const oldItemBtn = [...walk(oldItem)].find((n) => hasClass(n, 'scard'));
   assert.equal(hasClass(oldItemBtn, 'scard--reg'), false);
   assert.equal(hasClass(oldItemBtn, 'scard--t1'), false);
+  assert.equal(oldItemBtn.props['data-shop-slot'], 0, 'classic equipment is a shop-slot command target');
+  for (const reg of [false, true]) {
+    const reward = ItemCard({ slot: item, idx: 0, free: true, reg, onBuy() {}, onDetail() {} });
+    assert.equal([...walk(reward)].find(n => hasClass(n, 'scard')).props['data-shop-slot'], undefined);
+  }
 
   const poor = ChessCard({ slot: chess, idx: 2, priv, reason: '资金不足', onBuy() {}, onDetail() {}, reg: true });
   const poorCost = [...walk(poor)].find((n) => hasClass(n, 'scard__cost') && hasClass(n, 'is-poor'));

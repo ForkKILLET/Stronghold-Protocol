@@ -69,9 +69,39 @@ export function strategyClearCounts(records) {
   return Object.fromEntries(clears);
 }
 
+// Same official strategy portrait (iconId) in the six versioned band catalogs.
+// Keep the historical settlement IDs intact when a later season renames the strategy.
+const STRATEGY_ALIASES = Object.freeze({
+  band_takecare: 'band_bldsk', band_yan: 'band_duyaoy', band_fund: 'band_justin',
+  band_kjerag: 'band_sciurus', band_shield: 'band_mberry', band_mess: 'band_quintus',
+  band_weakness: 'band_chen', band_copy: 'band_dusk', band_gain: 'band_lisa',
+  band_substitute: 'band_vodfox', band_upgrade: 'band_mlyss', band_bond: 'band_chiave',
+  band_sargon: 'band_narant', band_mech: 'band_zumama',
+});
+
+export const strategyIdentity = id => Object.hasOwn(STRATEGY_ALIASES, id) ? STRATEGY_ALIASES[id] : id;
+
+function addStrategyCount(counts, id, count) {
+  if (!Number.isInteger(count) || count <= 0) return;
+  const key = strategyIdentity(id);
+  counts.set(key, (counts.get(key) || 0) + count);
+}
+
+/** Complete per-version statistics, combined by the strategy's cross-season identity. */
+export function inheritedStrategyProgress(scopes) {
+  const won = new Map(), clears = new Map();
+  for (const scope of scopes) {
+    for (const [id, row] of Object.entries(scope?.aggregate?.bands || {})) addStrategyCount(won, id, row.wins);
+    for (const [id, count] of Object.entries(scope?.strategyClears || {})) addStrategyCount(clears, id, count);
+  }
+  return { won: Object.fromEntries(won), clears: Object.fromEntries(clears) };
+}
+
 export function strategyBadgesFromCounts(clears, bands) {
+  const inherited = new Map();
+  for (const [id, count] of Object.entries(clears || {})) addStrategyCount(inherited, id, count);
   return Object.values(bands || {}).filter((band) => Number.isInteger(band.victorCount) && band.victorCount > 0
-    && (clears?.[band.bandId] || 0) >= band.victorCount)
+    && (inherited.get(strategyIdentity(band.bandId)) || 0) >= band.victorCount)
     .sort((a, b) => (a.sortId || 0) - (b.sortId || 0) || a.bandId.localeCompare(b.bandId))
     .map((band) => band.bandId);
 }

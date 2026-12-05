@@ -1,16 +1,17 @@
 import {useEffect,useState} from '../../vendor/hooks.module.js';
 import {useStore} from '../store.js';
 import {profileStore,initProfile,userRequest} from './profile.js';
-import {aggregateStats,peekStatsRecords,recordsOfVersion,strategyBadgeIds} from './stats.js';
-import {strategyBadgesFromCounts} from '../../../shared/userStats.js';
+import {aggregateStats,peekStatsRecords,recordsOfVersion} from './stats.js';
+import {inheritedStrategyProgress,strategyClearCounts,strategyBadgesFromCounts,strategyIdentity} from '../../../shared/userStats.js';
 
 export const NO_STRATEGY_PROGRESS=Object.freeze({won:Object.freeze({}),badges:new Set(),trophies:0});
-const victories=aggregate=>Object.fromEntries(Object.entries(aggregate?.bands || {}).map(([id,b])=>[id,b.wins|0]).filter(([,n])=>n>0));
+const victories=(progress,bands)=>Object.fromEntries(Object.values(bands || {}).map(b=>[b.bandId,progress.won?.[strategyIdentity(b.bandId)] || 0]).filter(([,n])=>n>0));
 
-/** Local-only fallback. A rule version is a scope, never a request to merge seasons. */
+/** Local fallback: inherit strategy progress, while trophies use the selected rule version. */
 export function draftRecords(records,bands,version=null) {
-  const scoped=recordsOfVersion(records,version),aggregate=aggregateStats(scoped);
-  return {won:victories(aggregate),badges:new Set(strategyBadgeIds(scoped.filter(r=>!r.content),bands)),trophies:aggregate.trophies || 0};
+  const all=recordsOfVersion(records,null),scoped=recordsOfVersion(all,version);
+  const progress=inheritedStrategyProgress([{aggregate:aggregateStats(all),strategyClears:strategyClearCounts(all.filter(r=>!r.content))}]);
+  return {won:victories(progress,bands),badges:new Set(strategyBadgesFromCounts(progress.clears,bands)),trophies:aggregateStats(scoped).trophies || 0};
 }
 
 /** Read the complete server aggregate, not the fifty records on its current history page. */
@@ -18,7 +19,8 @@ export function accountDraftRecords(account,userId,version,bands) {
   if(!userId||account?.userId!==userId||account.withModded)throw Error('Account statistics identity mismatch');
   const scoped=account.byVersion?.[version];
   if(!scoped?.aggregate?.bands)throw Error('Version statistics unavailable');
-  return {won:victories(scoped.aggregate),badges:new Set(strategyBadgesFromCounts(scoped.strategyClears,bands)),trophies:scoped.aggregate.trophies || 0};
+  const progress=account.strategyProgress || inheritedStrategyProgress(Object.values(account.byVersion));
+  return {won:victories(progress,bands),badges:new Set(strategyBadgesFromCounts(progress.clears,bands)),trophies:scoped.aggregate.trophies || 0};
 }
 
 export function useStrategyProgress({version,matchId,bands}) {

@@ -84,3 +84,85 @@ test('regulation HUD: click command, refusal state, and drag onto a highlighted 
     if (saved === undefined) delete process.env.SP_TEST_MODE; else process.env.SP_TEST_MODE = saved;
   }
 });
+
+test('电气化！ targets the normal equipment slot in both DOM shop layouts', {
+  skip: process.env.SP_E2E !== '1' || !hasChrome(), timeout: 120000,
+}, async () => {
+  const saved = process.env.SP_TEST_MODE; process.env.SP_TEST_MODE = '1';
+  const { startServer } = await import('../../server/index.js');
+  const puppeteer = (await import('puppeteer-core')).default;
+  let srv, c;
+  try {
+    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, assetIndex: false,
+      userFile: ':memory:', clientBuild: false, versions: { enabled: 'all' }, matchHost: { matchOptions: { botRehearsal: 0 } } });
+    c = new Client(puppeteer, srv.url, 'electrify-command', { prefix: 'electrify-command', w: 1440, h: 900 });
+    await c.open('?render=fallback'); await c.enter('ElectrifyTester');
+    const version = 'act3autochess@V3_1_1', itemId = 'chess_item_4_10_e_a';
+    const command = (cmd, args) => request(c, 'g.test', { cmd, args });
+    await request(c, 'room.create', { mode: 'solo', difficulty: 'HARD', test: true, version, soloUnlimited: true });
+    await c.page.waitForFunction(id => globalThis.__SP__.data.get('config')?.version?.id === id
+      && globalThis.__SP_CONTENT__?.state()?.status === 'ready', { timeout: 30000 }, version);
+    await request(c, 'room.start'); await c.waitFor(s => s.phase === 'INFO_CHECK', 'briefing');
+    await request(c, 'g.infoReady'); await c.waitFor(s => s.phase === 'BAND_DRAFT', 'draft');
+    await command('strategy', { id: 'band_pudd' });
+    await c.waitFor(s => s.phase === 'CUSTOM_CHECK', 'diy');
+    await request(c, 'g.diyBring', { slots: [] });
+    await c.waitFor(s => s.phase === 'PREP', 'prep');
+    await command('timers', { on: false });
+    await command('funds', { amount: 1000 });
+    for (let level = (await state(c)).shop.level + 1; level <= 4; level++) {
+      await request(c, 'g.levelUp'); await c.waitFor(s => s.level === level, 'shop level');
+    }
+    for (const reg of [false, true]) {
+      if (reg) {
+        await command('strategy', { id: 'band_fund' });
+        await command('strategy', { id: 'band_pudd' });
+      }
+      await c.page.evaluate(async officialRegulationHud => {
+        const { settingsStore } = await import('/js/ui/settingsStore.js');
+        settingsStore.set({ officialRegulationHud, uiTheme: '' });
+      }, reg);
+      const slots = await c.page.evaluate(id => {
+        const { data, store } = globalThis.__SP__;
+        const { chess, item } = store.get().match.private.shop.layout;
+        const op = data.list('chess').find(x => !x.isGolden && !x.isDiy && x.tier === 1);
+        return [...Array.from({ length: chess }, () => ({ kind: 'chess', id: op.chessId })),
+          ...Array.from({ length: item }, () => ({ kind: 'item', id }))];
+      }, itemId);
+      await command('shop', { slots }); await request(c, 'g.refresh');
+      await command('funds', { amount: 2 });
+      await c.page.waitForFunction(id => {
+        const priv = globalThis.__SP__.store.get().match.private;
+        return priv.funds === 2 && priv.command?.usable && priv.shop.slots.some(s => s?.id === id);
+      }, {}, itemId);
+      const before = await state(c);
+      const slotIndex = before.shop.slots.findIndex(s => s?.id === itemId);
+      assert.ok(before.command.targets.some(t => t.slot === slotIndex), 'the server permits the selected equipment');
+      assert.equal(before.command.usesLeft, 1);
+      const selector = reg ? '.shopbar--reg .shopbar__item button.scard--item' : '.shopbar:not(.shopbar--reg) .shopbar__item button.scard--item';
+      await c.page.waitForSelector(selector);
+      const start = await c.point('[data-testid="band-command"]'), target = await c.point(selector, null, 0, true);
+      assert.ok(start && target, 'both command and equipment are reachable');
+      await c.page.mouse.move(start.x, start.y); await c.page.mouse.down();
+      await c.page.waitForSelector('.band-command.is-dragging');
+      await c.page.mouse.move(target.x, target.y, { steps: 12 });
+      await c.shot(reg ? 'reg-drag' : 'classic-drag');
+      await c.page.waitForSelector(selector + '.is-command-hover', { timeout: 5000 });
+      await c.page.waitForSelector('.cmd-aim.is-on');
+      await c.page.mouse.up();
+      await c.page.waitForFunction(i => {
+        const { command, shop } = globalThis.__SP__.store.get().match.private;
+        return command.usesLeft === 0 && !shop.slots[i];
+      }, {}, slotIndex);
+      const after = await state(c);
+      assert.equal(after.funds, before.funds - 1);
+      assert.equal(after.command.reason, 'exhausted');
+      assert.deepEqual(after.shop.slots.filter(s => s?.kind === 'chess'), before.shop.slots.filter(s => s?.kind === 'chess'));
+      await c.shot(reg ? 'reg-used' : 'classic-used');
+    }
+    assert.deepEqual(problemsOf([c]), []);
+  } finally {
+    await c?.close(); await srv?.close();
+    if (saved === undefined) delete process.env.SP_TEST_MODE; else process.env.SP_TEST_MODE = saved;
+  }
+});

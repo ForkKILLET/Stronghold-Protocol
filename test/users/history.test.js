@@ -34,8 +34,9 @@ test('server aggregates cover all pages and preserve compatibility with pre-fram
   const first=await db.call('stats',{id:user.id});
   assert.equal(first.userId,user.id);assert.equal(first.records.length,50);assert.equal(first.aggregate.count,55);assert.equal(first.aggregate.sums.dmgDealt,55*120);assert.equal(first.aggregate.duration.totalMs,55*12345);assert.equal(first.aggregate.bands.band_amiya.games,55);
   assert.deepEqual(first.byVersion[DEFAULT_VERSION].strategyClears,{band_amiya:55});
+  assert.deepEqual(first.strategyProgress,{won:{band_amiya:55},clears:{band_amiya:55}});
   assert.equal(first.matchIds.length,55);assert.equal(first.aggregate.missingFrame,false);
-  const next=await db.call('stats',{id:user.id,before:first.next});assert.equal(next.records.length,5);assert.equal(next.next,null);assert.equal(next.aggregate.count,55);assert.equal(next.byVersion[DEFAULT_VERSION].strategyClears.band_amiya,55);
+  const next=await db.call('stats',{id:user.id,before:first.next});assert.equal(next.records.length,5);assert.equal(next.next,null);assert.equal(next.aggregate.count,55);assert.equal(next.byVersion[DEFAULT_VERSION].strategyClears.band_amiya,55);assert.deepEqual(next.strategyProgress,first.strategyProgress);
   await db.call('record',{id:'legacy',endedAt:100,mode:'mode_single_funny',difficulty:'FUNNY',source:'server',rows:[{userId:user.id,playerId:'p1',victory:true,rounds:9,payload:own}]});
   const legacy=await db.call('stats',{id:user.id});assert.equal(legacy.aggregate.missingFrame,true);assert.equal(legacy.aggregate.count,56);
  }finally{await db.close();}

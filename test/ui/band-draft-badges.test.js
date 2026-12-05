@@ -13,7 +13,8 @@ const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const { buildRecord } = await import('../../public/js/ui/stats.js');
 const { draftRecords } = await import('../../public/js/screens/bandDraft.js');
 const {accountDraftRecords}=await import('../../public/js/ui/draftProgress.js');
-const {DEFAULT_VERSION}=await import('../../shared/versions.js');
+const {DEFAULT_VERSION,VERSIONS}=await import('../../shared/versions.js');
+const {strategyIdentity}=await import('../../shared/userStats.js');
 
 const BANDS = JSON.parse(read('data/bands.json'));
 
@@ -68,10 +69,37 @@ test('the compact order rows use doctor avatars and keep their profile entry', (
 });
 
 
-test('draft statistics isolate the current rules version and exclude gameplay plugins',()=>{
+test('draft strategy progress crosses versions while trophies remain scoped and plugins stay excluded',()=>{
  const records=[record(11),{...record(12),version:'act1autochess'},{...record(13),content:{cs:'a'.repeat(64)}}];
- assert.equal(draftRecords(records,BANDS,DEFAULT_VERSION).won.band_amiya,1);
- assert.equal(draftRecords(records,BANDS,'act1autochess').won.band_amiya,1);
+ assert.equal(draftRecords(records,BANDS,DEFAULT_VERSION).won.band_amiya,2);
+ assert.equal(draftRecords(records,BANDS,'act1autochess').won.band_amiya,2);
+});
+
+test('all six official catalogs map each strategy portrait to one identity without merging different portraits',()=>{
+ const byIcon=new Map(),byIdentity=new Map();
+ for(const version of VERSIONS) for(const band of Object.values(JSON.parse(read('data/'+version.dir+'bands.json')))){
+  const identity=strategyIdentity(band.bandId);
+  if(byIcon.has(band.iconId))assert.equal(identity,byIcon.get(band.iconId),band.name);
+  if(byIdentity.has(identity))assert.equal(band.iconId,byIdentity.get(identity),band.name);
+  byIcon.set(band.iconId,identity);byIdentity.set(identity,band.iconId);
+ }
+});
+
+test('renamed strategies inherit eligible clears and display lifetime wins on both versions',()=>{
+ const regulation='act3autochess@V3_1_1';
+ const current=JSON.parse(read('data/versions/act3autochess-v3_1_1/bands.json'));
+ const records=[
+  record(21,{bandId:'band_bldsk'}),
+  {...record(22,{bandId:'band_bldsk'}),version:'act1autochess'},
+  {...record(23,{bandId:'band_takecare'}),version:regulation},
+  {...record(24,{bandId:'band_takecare'}),version:regulation,content:{cs:'a'.repeat(64)}},
+  {...record(25,{bandId:'band_takecare'}),version:regulation,test:true},
+ ];
+ assert.deepEqual(draftRecords(records,BANDS,DEFAULT_VERSION).won,{band_bldsk:3});
+ const progress=draftRecords(records,current,regulation);
+ assert.deepEqual(progress.won,{band_takecare:3});
+ assert.deepEqual([...progress.badges],['band_takecare']);
+ assert.deepEqual([...draftRecords(records,BANDS,DEFAULT_VERSION).badges],['band_bldsk']);
 });
 
 test('account strategy counts use full version aggregates, independent of history pagination and training badge eligibility',()=>{
@@ -85,4 +113,19 @@ test('account strategy counts use full version aggregates, independent of histor
  assert.throws(()=>accountDraftRecords(account,'a','act1autochess',BANDS),/Version/);
  delete account.byVersion[DEFAULT_VERSION].strategyClears;
  assert.equal(accountDraftRecords(account,'a',DEFAULT_VERSION,BANDS).badges.size,0,'old servers never infer qualifying clears from all wins');
+});
+
+test('account strategy progress combines complete historical buckets, including renamed IDs, without mixing trophies',()=>{
+ const regulation='act3autochess@V3_1_1';
+ const current=JSON.parse(read('data/versions/act3autochess-v3_1_1/bands.json'));
+ const account={userId:'a',byVersion:{
+  [DEFAULT_VERSION]:{aggregate:{bands:{band_bldsk:{wins:3}},trophies:10},strategyClears:{band_bldsk:2}},
+  [regulation]:{aggregate:{bands:{band_takecare:{wins:1}},trophies:20},strategyClears:{band_takecare:1}},
+ }};
+ for(const [version,bands,id,trophies] of [[DEFAULT_VERSION,BANDS,'band_bldsk',10],[regulation,current,'band_takecare',20]]){
+  const p=accountDraftRecords(account,'a',version,bands);
+  assert.deepEqual(p.won,{[id]:4});assert.deepEqual([...p.badges],[id]);assert.equal(p.trophies,trophies);
+ }
+ account.strategyProgress={won:{band_bldsk:4},clears:{band_bldsk:3}};
+ assert.equal(accountDraftRecords(account,'a',regulation,current).badges.has('band_takecare'),true);
 });
