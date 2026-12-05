@@ -266,15 +266,23 @@ export class MatchBoss {
     if (this._finalEnding !== 'forced') {
       for (const f of this.fields) this._syncLeaderOps(f);
     }
-    return leaderTopRows(pool, (pid) => {
+    return this._leaderRankPortraits(leaderTopRows(pool, (pid) => {
       const ps = this.players.get(pid);
       return ps && Number.isInteger(ps.seat) ? ps.seat : 1e9;
-    });
+    }));
   }
 
   /** Read after _leaderTopView folds the fields; totals include unattributed credited damage. */
   _leaderPlayersView() {
-    return leaderPlayerRows(this.bossPool, pid => this.players.get(pid)?.seat ?? 1e9);
+    return this._leaderRankPortraits(leaderPlayerRows(this.bossPool, pid => this.players.get(pid)?.seat ?? 1e9));
+  }
+
+  /** A DIY slot has a different operator for each owner. Resolve from the match roster, not the client report. */
+  _leaderRankPortraits(rows) {
+    return rows.map(row => {
+      const pick = row.chess && this.players.get(row.pid)?.diyPickOf(row.chess);
+      return pick ? { ...row, diy: { charId: pick.charId, skillIndex: pick.skillIndex, uniEquipId: pick.uniEquipId } } : row;
+    });
   }
 
   /** Preserve the credited chart before the next pool replaces it. No cumulative match-stat reconstruction. */

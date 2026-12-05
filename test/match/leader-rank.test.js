@@ -277,3 +277,38 @@ test('player view includes unattributed damage and picks a stable portrait from 
   assert.deepEqual([...pool.byPlayer], before);
   assert.deepEqual(leaderPlayerRows(null, () => 0), []);
 });
+
+test('DIY portraits follow each owner through public and archived charts, for both combat modes', () => {
+  const slot = 'chess_char_5_diy1_a';
+  const chars = act3.backups.diy.prototypes[5].slice(0, 2);
+  for (const clientCombat of [true, false]) {
+    const h = regulation({ clientCombat });
+    const m = openBoss(h, false);
+    try {
+      const f = m.fields[0];
+      const [a, b] = f.players;
+      const picks = chars.map(charId => ({ charId }));
+      for (const [i, pid] of [a, b].entries()) {
+        const ps = m.players.get(pid);
+        assert.equal(ps.setDiy({ [slot]: picks[i] }, { kitted: chars }), true);
+        assert.equal(ps.diyPickOf(slot)?.charId, chars[i]);
+      }
+      const rows = [row(a, 1, 400, slot, 5), row(b, 2, 300, slot.replace(/_a$/, '_b'), 5)];
+      if (clientCombat) {
+        h.sched.advance(4000);
+        report(m, f, rows);
+      } else {
+        f.battle.leaderHits = () => rows;
+        m.bossPool.byPlayer.set(a, 400);
+        m.bossPool.byPlayer.set(b, 300);
+      }
+      const check = list => assert.deepEqual(list.map(r => [r.pid, r.chess, r.diy?.charId]), rows.map((r, i) => [r.pid, r.chess, chars[i]]));
+      const pub = m.publicView();
+      check(pub.leaderTop);
+      check(pub.leaderPlayers);
+      m._archiveLeaderRank();
+      check(m.leaderHistory[0].rows);
+      check(m.leaderHistory[0].playerRows);
+    } finally { m.dispose(); }
+  }
+});

@@ -908,8 +908,8 @@ describe('local stats: official versions (DESIGN §35.23, format v3)', () => {
 
 test('v4 stores each finalized Boss chart through export/import, replay and account history, while compaction drops it',async()=>{
   const {accountRecord}=await import('../../shared/userStats.js');
-  const leaderHistory=[{kind:'boss',bossId:'boss_1',maxHp:100,rows:[{pid:'p1',uid:1,chess:'op_a',tier:5,dmg:22}],
-    playerRows:[{pid:'p1',dmg:60}],players:[{playerId:'p1',name:'罗宾'},{playerId:'p2',name:'队友B'}]},
+  const leaderHistory=[{kind:'boss',bossId:'boss_1',maxHp:100,rows:[{pid:'p1',uid:1,chess:'chess_char_5_diy1_a',tier:5,dmg:22,diy:{charId:'char_601_cguard',skillIndex:2,uniEquipId:null}}],
+    playerRows:[{pid:'p1',dmg:60,uid:1,chess:'chess_char_5_diy1_a',tier:5,diy:{charId:'char_601_cguard',skillIndex:2,uniEquipId:null}}],players:[{playerId:'p1',name:'罗宾'},{playerId:'p2',name:'队友B'}]},
     {kind:'hidden',bossId:'boss_9',maxHp:200,rows:[],playerRows:[],players:[]}];
   const rec=buildRecord(baseResult({leaderHistory}),{myId:'p1',now:1});
   const imported=importStats(exportStats({v:STATS_VERSION,records:[rec]}),emptyStats()).stats.records[0];

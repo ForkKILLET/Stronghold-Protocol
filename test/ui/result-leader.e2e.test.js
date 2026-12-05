@@ -1,13 +1,17 @@
 // Real result/history UI; charts come from credited b.progress on a controlled Match/FakeBattle, not a full WS game.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 import {startServer} from '../../server/index.js';
 import {getVersionData} from '../../server/data.js';
 import {makeMatch} from '../match/harness.js';
 import {buildRecord,STATS_VERSION} from '../../public/js/ui/stats.js';
+import {diyRecord} from '../../shared/diy.js';
+import {chessAvatarUrl} from '../../public/js/ui/assetUrls.js';
+
+const DIY_SLOT='chess_char_5_diy1_a';
 
 function resultFixture(){
  const data=getVersionData('act3autochess@V3_1');
@@ -15,13 +19,19 @@ function resultFixture(){
  const h=makeMatch({humans:4,fake:true,instant:false,clientCombat:true,clients:false,data,version:'act3autochess@V3_1'}).start(),m=h.m;
  try{
   h.toPrep(1,{band:'band_amiya'});m.round=14;m.bossId='boss_1';m.hiddenBossId='boss_9';m.hiddenLayerSum=1e9;
+  const picks=data.backups.diy.prototypes[5].slice(0,2);
+  for(const [i,ps] of m.order.entries()){
+   if(i<2)assert.equal(ps.setDiy({[DIY_SLOT]:{charId:picks[i]}},{kitted:picks}),true);
+  }
   m._planBossWaves();m.startFinalAssault(false);
   const report=(hidden)=>{
    h.sched.advance(4000);
    for(const[i,f]of m.fields.entries()){
     const fractions=hidden?[.4-i*.1,i===0?.12:0]:[.23-i*.1,.14-i*.05],by={},rows=[];
     f.players.forEach((pid,j)=>{const dmg=Math.round(m.bossPool.maxHp*fractions[j]);if(dmg===0)return;by[pid]=dmg;
-     rows.push({pid,uid:1+i*2+j,chess:ops[i*2+j].chessId,tier:ops[i*2+j].tier,dmg});});
+     const ps=m.players.get(pid),slot=ps.seat===1?DIY_SLOT.replace(/_a$/,'_b'):DIY_SLOT;
+     const op=ps.diyPickOf(slot)?ps.gd.chess(slot):ops[i*2+j];
+     rows.push({pid,uid:1+i*2+j,chess:op.chessId,tier:op.tier,dmg});});
     assert.deepEqual(m.handle(f.authority,{t:'b.progress',battleId:f.battleId,gt:4,killed:0,total:0,
      bossDmg:Object.values(by).reduce((a,b)=>a+b,0),by,ops:rows}),{ok:true});
    }
@@ -68,6 +78,21 @@ for(const[engine,executablePath]of[
    observations.push({label,...box});await page.screenshot({path:path.join(out,`${engine}-${label}.png`)});
   };
   const shares=()=>page.$$eval('.ldmg__share',es=>es.map(e=>e.textContent));
+  const checkDiyPortraits=async(kind,mode)=>{
+   const gd=getVersionData('act3autochess@V3_1'),entry=res.leaderHistory.find(r=>r.kind===kind);
+   const rows=(mode==='players'?entry.playerRows:entry.rows).filter(r=>r.diy);
+   assert.ok(rows.length>0);
+   for(const row of rows){
+    const selector='.ldmg__row[data-row-key="'+(mode==='players'?'player:'+row.pid:'unit:'+row.pid+':'+row.uid)+'"]';
+    const rec=diyRecord(row.chess,row.diy,{data:gd});
+    const expected=chessAvatarUrl(JSON.parse(readFileSync(new URL("../../data/assets.json",import.meta.url),"utf8")),rec);
+    assert.ok(expected);
+    await page.waitForFunction((selector,expected)=>{
+     const thumb=document.querySelector(selector+' .uthumb'),img=thumb?.querySelector('img');
+     return img?.naturalWidth>0&&new URL(img.src).pathname===expected&&thumb.matches('.uthumb--t5');
+    },{},selector,expected);
+   }
+  };
   const fourVisible=()=>page.$eval('.ldmg__viewport',v=>v.scrollHeight<=v.clientHeight+1);
   const checkBadges=async()=>{
    const insets=await page.$eval('.ldmg__viewport',viewport=>{
@@ -83,11 +108,13 @@ for(const[engine,executablePath]of[
   await page.click('.result__leader-toggle');await page.waitForSelector('.ldmg--result');
   assert.equal(await page.$('.ldmg__auto'),null);
   assert.deepEqual(await shares(),['23%','14%','13%','9%']);
+  await checkDiyPortraits('boss','operators');
   await geometry('boss-1440');
   assert.ok(await fourVisible(), 'all four operators fit on desktop');
   await checkBadges();
   await page.click('.ldmg__rounds button:nth-child(2)');await page.click('.ldmg__modes button:nth-child(2)');
   assert.deepEqual(await shares(),['40%','30%','12%','0%']);
+  await checkDiyPortraits('hidden','players');
   await geometry('hidden-players-1440');
   assert.ok(await fourVisible(), 'all four players fit on desktop');
   for(const[width,height]of[[844,390],[390,844],[640,360]]){await page.setViewport({width,height});await geometry(`hidden-players-${width}`);}
@@ -108,6 +135,7 @@ for(const[engine,executablePath]of[
   await page.waitForSelector('.st--replay .result__leader-toggle');await page.click('.st--replay .result__leader-toggle');await geometry('history-640');
   assert.deepEqual(await shares(),['23%','14%','13%','9%']);
   await checkBadges();
+  await checkDiyPortraits('boss','operators');
   await page.click('.ldmg__rounds button:nth-child(2)');assert.equal(await page.$eval('.ldmg__rounds button:nth-child(2)',e=>e.getAttribute('aria-pressed')),'true');
   await page.evaluate(async()=>{await(await import('/js/ui/lang.js')).switchLang('en');document.documentElement.dataset.text='xl';});
   await page.setViewport({width:640,height:360});await geometry('history-english-xl-640');

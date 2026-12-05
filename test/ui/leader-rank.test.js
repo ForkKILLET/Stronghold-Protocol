@@ -123,3 +123,37 @@ test('archived charts keep both fight denominators and optional player totals, w
   assert.ok(textOf(shown).includes('30%'));
   assert.ok(textOf(LeaderRank({historical:true,rows:[],maxHp:100})).includes('暂无领袖伤害数据'));
 });
+
+test('both rank modes draw the owner’s actual DIY operator, including archived elite portraits', async () => {
+  const { getVersionData } = await import('../../server/data.js');
+  const { data } = await import('../../public/js/data.js');
+  const { leaderHistoryRows, leaderOpsRows } = await import('../../shared/leaderOps.js');
+  const { diyRecord } = await import('../../shared/diy.js');
+  const gd = getVersionData('act3autochess@V3_1_1');
+  const slot = 'chess_char_5_diy1_a';
+  const chars = gd.backups.diy.prototypes[5].slice(0, 2);
+  const rows = chars.map((charId, i) => {
+    const chess = i ? slot.replace(/_a$/, '_b') : slot;
+    const rec = diyRecord(chess, { charId }, { data: gd });
+    assert.ok(rec);
+    const { skillIndex, uniEquipId } = gd.backups.diy.locked[5][charId];
+    return { ...ROWS[i], chess, tier: 5, diy: { charId, skillIndex, uniEquipId } };
+  });
+  // The report format is still just damage attribution; only historical/public rows carry real picks.
+  assert.ok(leaderOpsRows(rows).every(r => !r.diy));
+  data.setContent({ id: 'd'.repeat(64), values: { chess: gd.chess, backups: gd.backups } });
+  try {
+    const history = leaderHistoryRows([{ kind: 'boss', maxHp: 100, rows, playerRows: rows, players: PLAYERS }])[0];
+    assert.deepEqual(history.rows, rows);
+    const old = leaderHistoryRows([{ kind: 'boss', maxHp: 100, rows: [{ ...rows[0], diy: { charId: '../bad' } }] }])[0];
+    assert.equal(old.rows[0].diy, undefined);
+    for (const entry of [{ rows, playerRows: rows, players: PLAYERS, maxHp: 100 }, history]) {
+      for (const mode of ['operators', 'players']) {
+        const thumbs = [...walk(LeaderRank({ ...entry, mode }))].filter(v => v.type?.name === 'UnitThumb');
+        assert.deepEqual(thumbs.map(v => v.props.rec?.charId), chars);
+        assert.deepEqual(thumbs.map(v => v.props.rec?.isGolden), [false, true]);
+        assert.deepEqual(thumbs.map(v => v.props.tier), [5, 5]);
+      }
+    }
+  } finally { data.setContent(null); }
+});

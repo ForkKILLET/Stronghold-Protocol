@@ -6,6 +6,8 @@ import { PlayerAvatar, UnitThumb } from './gameComponents.js';
 import { t } from '../../../shared/i18n.js';
 import { LEADER_RANK_SIZE } from '../../../shared/leaderOps.js';
 import { loadPref, savePref } from '../store.js';
+import { data } from '../data.js';
+import { diyRecordFor } from './gameLogic/diy.js';
 
 /** Percent of the original shared Boss HP, not a share of damage dealt so far. */
 export function leaderSharePct(dmg, maxHp) {
@@ -150,9 +152,11 @@ export function LeaderRank({ rows, playerRows, players, maxHp, mode = 'operators
       <ol class="ldmg__list" style=${{ height: `calc(${list.length} * var(--ldmg-step))` }}>
       ${list.map((row, index) => {
         const player = names.get(row.pid), name = player?.name || row.pid;
+        const rec = row.diy ? diyRecordFor(data.lookup('chess', row.chess), row.diy,
+          { chess: data.get('chess'), backups: data.get('backups') }) : null;
         return html`<li key=${row.key} class=${`ldmg__row${index === 0 ? ' is-first' : ''}`} data-row-key=${row.key}
             style=${{ transform: `translateY(calc(${index} * var(--ldmg-step)))` }}>
-          ${row.chess ? html`<${UnitThumb} kind="chess" id=${row.chess} tier=${row.tier} size="xs" ownerId=${row.pid} />`
+          ${row.chess ? html`<${UnitThumb} kind="chess" id=${row.chess} rec=${rec} tier=${row.tier} size="xs" ownerId=${row.pid} />`
             : html`<${PlayerAvatar} player=${player || { name }} size="sm" />`}
           <div class="ldmg__unit"><span class="ldmg__name" title=${name}>${name}</span>
             <div class="ldmg__track"><span class="ldmg__bar" style=${{ width: `${row.dmg / maximum * 100}%` }}></span></div>

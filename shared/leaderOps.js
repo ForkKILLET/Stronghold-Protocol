@@ -16,9 +16,10 @@ function okId(v) {
  * Protocol-safe cumulative rows. Drops a bad id, sorts by damage then uid, and keeps {@link LEADER_OPS_MAX}.
  * Duplicate uids stay — the server keeps the larger one. `null` when nothing remains.
  * @param {unknown} ops
- * @returns {Array<{ uid: number, pid: string, chess: string, tier: number, dmg: number }>|null}
+ * @param {{ includeDiy?: boolean }} [opts] Preserve server-resolved picks when reading archived charts only.
+ * @returns {Array<{ uid: number, pid: string, chess: string, tier: number, dmg: number, diy?: { charId: string, skillIndex: number, uniEquipId: string|null } }>|null}
  */
-export function leaderOpsRows(ops) {
+export function leaderOpsRows(ops, { includeDiy = false } = {}) {
   if (!Array.isArray(ops) || ops.length === 0) return null;
   const rows = [];
   for (const row of ops) {
@@ -29,7 +30,11 @@ export function leaderOpsRows(ops) {
     if (!okId(row.pid) || !okId(row.chess)) continue;
     if (!Number.isFinite(dmg) || dmg < 0 || dmg > BIG) continue;
     const tier = Number.isInteger(row.tier) ? Math.max(0, Math.min(10, row.tier)) : 0;
-    rows.push({ uid, pid: row.pid, chess: row.chess, tier, dmg });
+    const p = includeDiy ? row.diy : null;
+    const diy = p && okId(p.charId) && Number.isInteger(p.skillIndex) && p.skillIndex >= 0 && p.skillIndex <= 9
+      && (p.uniEquipId === null || okId(p.uniEquipId))
+      ? { charId: p.charId, skillIndex: p.skillIndex, uniEquipId: p.uniEquipId } : null;
+    rows.push({ uid, pid: row.pid, chess: row.chess, tier, dmg, ...(diy ? { diy } : {}) });
   }
   if (!rows.length) return null;
   rows.sort((a, b) => (b.dmg - a.dmg) || (a.uid - b.uid));
@@ -59,11 +64,11 @@ export function leaderHistoryRows(value) {
       .filter(p => p && okId(p.playerId)).map(p => ({ playerId: p.playerId,
         name: typeof p.name === 'string' ? p.name.slice(0, 64) : p.playerId,
         ...(okId(p.avatarId) ? { avatarId: p.avatarId } : {}) }));
-    const rows = leaderOpsRows(Array.isArray(r.rows) ? r.rows.slice(0, LEADER_RANK_SIZE) : null) || [];
+    const rows = leaderOpsRows(Array.isArray(r.rows) ? r.rows.slice(0, LEADER_RANK_SIZE) : null, { includeDiy: true }) || [];
     const entry = { kind, bossId: okId(r.bossId) ? r.bossId : null, maxHp: r.maxHp, rows, players };
     const playerRows = Array.isArray(r.playerRows) ? r.playerRows.slice(0, LEADER_RANK_SIZE)
       .filter(p => p && okId(p.pid) && Number.isFinite(p.dmg) && p.dmg >= 0)
-      .map(p => ({ pid: p.pid, dmg: p.dmg, ...(leaderOpsRows([p])?.[0] || {}) })) : null;
+      .map(p => ({ pid: p.pid, dmg: p.dmg, ...(leaderOpsRows([p], { includeDiy: true })?.[0] || {}) })) : null;
     out.push({ ...entry, ...(playerRows ? { playerRows } : {}) });
   }
   return out;
