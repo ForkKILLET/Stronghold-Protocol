@@ -358,9 +358,19 @@
   display: grid; place-items: start end; padding: 0 .02rem; font-size: calc(var(--ut) * .14); font-weight: 900; color: #ff8a80;
   background: linear-gradient(225deg, #6b1616 50%, transparent 50%);
 }
-.brief--map-preview .reg-stage { flex: none; min-width: 0; }
-.brief--map-preview .reg-preview { position: relative; flex: none; min-width: 0; min-height: 1.2rem; max-height: 2.4rem; overflow: hidden; }
-.brief--map-preview .reg-preview > .reg-map { max-height: 2.4rem; overflow: hidden; }
+.brief--map-preview { --map-preview-max-height: 2.4rem; }
+.brief--map-preview .brief__intel > .brief-stage {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch;
+  gap: calc(.08 * var(--ui-unit, 1rem));
+}
+.brief--map-preview .brief-stage__k { flex-wrap: wrap; justify-content: space-between; }
+.brief--map-preview .brief-stage__k > * { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.brief--map-preview .brief-stage__name { min-width: 0; overflow-wrap: anywhere; }
+.brief--map-preview .brief-stage__name .icon { flex: none; }
+.brief--map-preview .reg-stage { min-width: 0; }
+.brief--map-preview .reg-preview { position: relative; min-width: 0; min-height: 1.2rem; max-height: var(--map-preview-max-height); overflow: hidden; }
+.brief--map-preview .reg-preview > .reg-map { max-height: var(--map-preview-max-height); overflow: hidden; }
+.brief--map-preview .reg-preview .reg-map__img { height: auto; max-height: var(--map-preview-max-height); object-fit: contain; }
 .reg-map { display: grid; gap: 1px; width: 100%; min-width: 0; background: #121614; }
 .reg-map__cell { position: relative; aspect-ratio: 1; min-width: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
 .reg-map--pic { display: block; }
@@ -431,7 +441,7 @@
   .brief--reg .brief__split { grid-template-columns: minmax(0, 1fr) minmax(2.4rem, 3.2rem); }
 }
 @media (max-height: 520px) {
-  .brief--map-preview .reg-preview, .brief--map-preview .reg-preview > .reg-map { max-height: 1.35rem; }
+  .brief--map-preview { --map-preview-max-height: 1.35rem; }
   .brief--reg .reg-boss .brief-boss__art { width: .64rem; height: .64rem; }
 }
 @media (max-width:700px) {
