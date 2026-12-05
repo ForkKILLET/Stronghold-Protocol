@@ -23,7 +23,7 @@ class Caches {
   async keys(){return [...this.entries.keys()];}
 }
 
-test('category ZIPs match browser import, preserve identities, reuse unchanged groups and reject corrupt sources',async t=>{
+test('full and category ZIPs match browser import, preserve identities, reuse unchanged groups and reject corrupt sources',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'sp-downloads-'));t.after(async()=>{await rm(root,{recursive:true,force:true});});
   const assets=path.join(root,'public'),out=path.join(root,'out'),manifest=path.join(root,'manifest.json');
   const rows=[['/assets/ui/main.png',1],['/assets/char/portrait/skin/char_x_skin.png',2],
@@ -41,10 +41,19 @@ test('category ZIPs match browser import, preserve identities, reuse unchanged g
     const r=spawnSync('python3',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
     return {doc:JSON.parse(await readFile(path.join(output,'downloads.json'))),files};
   }
-  const first=await build();assert.equal(first.doc.packages.length,7);
+  const first=await build();assert.equal(first.doc.packages.length,8);
   assert.equal(first.doc.resourceUpdatedAt,first.doc.generatedAt);
-  const store=new ResourceStore({format:1,version:'v1',files:first.files},{origin:'https://game.example',caches:new Caches(),fetcher:()=>{throw Error('must not download');}});
-  for(const p of first.doc.packages){
+  const createStore=()=>new ResourceStore({format:1,version:'v1',files:first.files},{origin:'https://game.example',caches:new Caches(),fetcher:()=>{throw Error('must not download');}});
+  const all=first.doc.packages.find(p=>p.id==='all');
+  assert.equal(all.count,first.doc.count);
+  assert.equal(all.bytes,first.doc.totalBytes);
+  const full=await readFile(path.join(out,all.url));
+  assert.equal(createHash('sha256').update(full).digest('hex'),all.sha256);
+  const fullStore=createStore();
+  assert.equal((await importResourceZip(fullStore,new Blob([full]))).imported,rows.length);
+  assert.equal((await fullStore.status()).present.size,rows.length);
+  const store=createStore();
+  for(const p of first.doc.packages.filter(p=>p.id!=='all')){
     const bytes=await readFile(path.join(out,p.url));
     assert.equal(createHash('sha256').update(bytes).digest('hex'),p.sha256);
     assert.equal((await importResourceZip(store,new Blob([bytes]))).imported,p.count);
@@ -66,8 +75,12 @@ test('category ZIPs match browser import, preserve identities, reuse unchanged g
   const a=first.doc.packages[0],b=second.doc.packages[0];
   assert.equal((await stat(path.join(out,a.url))).ino,(await stat(path.join(root,'second',b.url))).ino,'reuse hard-links on the same filesystem');
   rows[0].body+='changed';const third=await build('v3');
-  assert.notEqual(third.doc.packages[0].sha256,first.doc.packages[0].sha256);
-  assert.ok(third.doc.packages.filter(p=>p.id!=='core').every(p=>p.reused));
+  for(const p of third.doc.packages){
+    if(p.id==='all'||p.id==='core'){
+      assert.notEqual(p.sha256,first.doc.packages.find(old=>old.id===p.id).sha256);
+      assert.equal(p.reused,false);
+    }else assert.equal(p.reused,true);
+  }
   const python=spawnSync('python3',['-c','import sys,json;sys.path.insert(0,"tools");from resource_packs import group;print(json.dumps([group(r) for r in json.loads(sys.argv[1])]))',JSON.stringify(first.files)],{encoding:'utf8',timeout:5000});
   assert.equal(python.status,0,python.stderr);
   assert.deepEqual(JSON.parse(python.stdout),first.files.map(f=>resourceGroup(f)==='music'?'bgm':resourceGroup(f)));

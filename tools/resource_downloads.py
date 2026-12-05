@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stream reproducible, browser-importable category ZIPs from an installed resource manifest."""
+"""Stream reproducible, browser-importable ZIPs from an installed resource manifest."""
 from __future__ import annotations
 
 import argparse
@@ -16,6 +16,7 @@ import zipfile
 from resource_packs import canonical, group, RESOURCE_FORMAT, MANIFEST
 
 PACKAGES = {
+    "all": ("全量资源包", "基础画面、通用增强、四种语音及皮肤，一次导入", "全部资源", "COMPLETE"),
     "core": ("基础画面包", "地图、棋盘、默认模型、干员与敌人图片、界面和字体", "基础资源", "CORE"),
     "common": ("通用增强包", "官方特效、音效、音乐、个人头像、玩法说明及本土语音", "推荐追加", "ENHANCEMENT"),
     "voice-cn": ("中文语音包", "中文角色语音", "选择一种语音", "CHINESE"),
@@ -156,7 +157,7 @@ def main(argv=None):
     previous["root"] = previous_root
     packages = []
     for key in PACKAGES:
-        selected = [row for row in files if package_id(row) == key]
+        selected = files if key == "all" else [row for row in files if package_id(row) == key]
         if not selected:
             continue
         package = build_package(key, selected, args.assets_root, args.output, previous)
