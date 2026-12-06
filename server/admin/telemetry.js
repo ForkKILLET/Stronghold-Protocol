@@ -22,10 +22,22 @@ export async function startTelemetry({token, health, diagnostics, data, users, l
     res.setHeader('X-Content-Type-Options','nosniff');
     let url;
     try{url=new URL(req.url,'http://local');}catch{sendJson(req,res,400,{error:'INPUT'});return;}
-    if(!['/v1/snapshot','/v1/server-message','/v1/players','/v1/player-recovery','/v1/analytics'].includes(url.pathname)){sendJson(req,res,404,{error:'NOT_FOUND'});return;}
+    if(!['/v1/snapshot','/v1/server-message','/v1/players','/v1/player-recovery','/v1/analytics','/v1/maintenance'].includes(url.pathname)){sendJson(req,res,404,{error:'NOT_FOUND'});return;}
     const actual=createHash('sha256').update(String(req.headers.authorization || '')).digest();
     if(!timingSafeEqual(actual,wanted) || req.headers.origin){sendJson(req,res,401,{error:'AUTH'});return;}
     try {
+      if(url.pathname==='/v1/maintenance'){
+        const lobby=health.lobby;
+        if(req.method==='GET'){sendJson(req,res,200,{lease:lobby.maintenanceStatus()});return;}
+        if(req.method!=='POST'){sendJson(req,res,405,{error:'METHOD'});return;}
+        const body=await adminBody(req,1024);
+        if(!body || typeof body.id!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(body.id) || !['acquire','release'].includes(body.action)){
+          sendJson(req,res,400,{error:'INPUT'});return;
+        }
+        const lease=body.action==='acquire'?lobby.acquireMaintenance(body.id):lobby.releaseMaintenance(body.id);
+        if(body.action==='acquire'&&!lease){sendJson(req,res,409,{error:'BUSY'});return;}
+        sendJson(req,res,200,{lease});return;
+      }
       if(url.pathname==='/v1/analytics'){
         if(req.method!=='GET'){sendJson(req,res,405,{error:'METHOD'});return;}
         sendJson(req,res,200,await analytics(analyticsQuery(url.searchParams,now())));return;

@@ -111,3 +111,62 @@ test('an older snapshot in flight cannot overwrite a successfully edited notific
  await upstream.updateServerMessage({revision:'old',message:row()});finish();
  assert.deepEqual((await pending).serverMessage,next);upstream.close();
 });
+
+test('maintenance acquires only when idle and blocks all new game admission, not lobby connections',async t=>{
+ const game=await startServer({...opts,matchWorkers:0});const clients=[];
+ t.after(async()=>{await Promise.all(clients.map(c=>c.terminate()));await game.close();});
+ const url=game.telemetry.url+'/v1/maintenance',headers={Authorization:'Bearer '+token};
+ const change=(action,id='deploy-test')=>fetch(url,post({action,id},headers));
+ assert.equal((await fetch(url)).status,401);
+ assert.equal((await fetch(game.url+'/v1/maintenance')).status,404);
+ const connect=async name=>{const c=await TestClient.connect(game.url.replace('http:','ws:')+'/ws');clients.push(c);await c.hello(name);return c;};
+ const host=await connect('房主'), other=await connect('玩家');
+ assert.equal((await host.request({t:'room.create',mode:'solo',difficulty:'NORMAL',version:'act2autochess'})).t,'ok');
+ const room=await host.waitFor('room.state');
+ assert.equal((await other.request({t:'match.join',mode:'coop',difficulty:'NORMAL'})).t,'ok');
+ assert.equal((await change('acquire')).status,409);
+ assert.equal((await other.request({t:'match.leave'})).t,'ok');
+ assert.equal((await change('acquire')).status,200);
+ const late=await connect('维护期间玩家');
+ for(const [client,intent] of [[late,{t:'room.create',mode:'solo',difficulty:'NORMAL'}],[host,{t:'room.start'}],[other,{t:'match.join',mode:'coop',difficulty:'NORMAL'}]]){
+   const result=await client.request(intent);assert.equal(result.code,'MAINTENANCE',JSON.stringify(result));
+ }
+ assert.equal((await change('acquire','other-deploy')).status,409);
+ assert.equal((await change('release','other-deploy').then(r=>r.json())).lease.id,'deploy-test');
+ assert.equal((await change('release').then(r=>r.json())).lease,null);
+ assert.equal((await host.request({t:'room.start'})).t,'ok');
+ await host.waitFor('m.public');
+ assert.equal(game.lobby.rooms.get(room.code).match!=null,true);
+ assert.equal((await change('acquire')).status,409);
+ assert.equal((await other.request({t:'room.create',mode:'solo',difficulty:'NORMAL',version:'act2autochess'})).t,'ok');
+});
+
+test('maintenance does not admit during pending Worker launch and expires automatically',async()=>{
+ const {Lobby}=await import('../server/lobby.js');let now=1000,finish;
+ const lobby=new Lobby({registry:null,now:()=>now});
+ try{
+   const pending=lobby.trackMatchStart(()=>new Promise(resolve=>{finish=resolve;}));
+   assert.equal(lobby.acquireMaintenance('deploy'),null);
+   finish();await pending;
+   assert.equal(lobby.acquireMaintenance('deploy').until,301000);
+   now=301000;assert.equal(lobby.maintenanceStatus(),null);
+ }finally{clearInterval(lobby.matchQueueTimer);}
+});
+
+test('maintenance lease survives restart until the deployment withdraws it',async t=>{
+ const file=path.join(temp(t),'message.json');
+ let game=await startServer({...opts, matchWorkers:0,serverMessageFile:file});
+ t.after(async()=>game.close());
+ const acquire=()=>fetch(game.telemetry.url+'/v1/maintenance',post({action:'acquire',id:'restart-deploy'},{Authorization:'Bearer '+token}));
+ const lease=(await acquire().then(r=>r.json())).lease;
+ await game.close();game=await startServer({...opts,matchWorkers:0,serverMessageFile:file});
+ assert.deepEqual(game.lobby.maintenanceStatus(),lease);
+ const c=await TestClient.connect(game.url.replace('http:','ws:')+'/ws');
+ try{
+   await c.hello('重启后玩家');
+   assert.equal((await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL',version:'act2autochess'})).code,'MAINTENANCE');
+   const release=await fetch(game.telemetry.url+'/v1/maintenance',post({action:'release',id:'restart-deploy'},{Authorization:'Bearer '+token}));
+   assert.equal((await release.json()).lease,null);
+   assert.equal((await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL',version:'act2autochess'})).t,'ok');
+ }finally{await c.terminate();}
+});

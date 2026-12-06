@@ -249,6 +249,7 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 
 import { aiTakeover, resetAiTakeover, reconcileAiTakeover } from './aiTakeover.js';
 import { randomBytes, randomInt } from 'node:crypto';
+import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { EMOTES, EMOTE_COOLDOWN_MS, ERR, MAX_SEATS, MAX_SPECTATORS, SPECTATOR_SEATS_CAP, ROOM_CODE_LEN, DIFFICULTIES, acceptedSpectatorSeats, modeIdFor } from '../shared/constants.js';
 import { checkLoadout, checkLoadoutOps, cultivationCharIds, checkNotOwned, checkDiyPicks, charPotentialChanges, checkSkinSelection, operatorCharIds } from '../shared/protocol.js';
 import { encode, isDroppable, isErrCode, sendRaw, sendSession } from './net.js';
@@ -612,6 +613,10 @@ export class Lobby {
     this.chatReviews = new WeakMap();
     this.roomMessagesAt = new WeakMap();
     this.shuttingDown = false;
+    this.maintenanceLease = null;
+    this.maintenanceFile = null;
+    this.maintenanceAvailable = true;
+    this.pendingMatchStarts = 0;
     this.now = now;
     this.seedFn = seedFn || (() => randomInt(2 ** 32));
     const testModeOpt = options.testMode;
@@ -762,6 +767,71 @@ export class Lobby {
 
   /** @param {string} code @returns {Room | null} */
   getRoom(code) { return this.rooms.get(String(code).toUpperCase()) || null; }
+
+  /** Deployment admission lease. It cannot begin while a match or queue is active. */
+  maintenanceStatus() {
+    if (this.maintenanceLease?.until <= this.now()) this.maintenanceLease = null;
+    return this.maintenanceLease;
+  }
+
+  /** The lease survives a container switch on the same persistent data volume. */
+  loadMaintenance(file) {
+    this.maintenanceFile = file;
+    if (!file) return;
+    try {
+      const lease = JSON.parse(readFileSync(file, 'utf8'));
+      if (typeof lease?.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(lease.id)
+          || !Number.isSafeInteger(lease.until) || lease.until > this.now() + 300_000) throw Error('invalid lease');
+      this.maintenanceLease = lease;
+      this.maintenanceStatus();
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        this.maintenanceAvailable = false;
+        this.log.warn('[maintenance] cannot load admission lease');
+      }
+    }
+  }
+
+  saveMaintenance(lease) {
+    if (this.maintenanceFile) {
+      // One small, atomic write per publication, synchronous with admission.
+      const temporary = this.maintenanceFile + '.' + randomBytes(8).toString('hex') + '.tmp';
+      if (lease) {
+        try {
+          writeFileSync(temporary, JSON.stringify(lease), {flag: 'wx', mode: 0o600});
+          renameSync(temporary, this.maintenanceFile);
+        } catch (error) {
+          try { unlinkSync(temporary); } catch { /* The lease was not installed. */ }
+          throw error;
+        }
+      } else {
+        try { unlinkSync(this.maintenanceFile); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+    }
+    this.maintenanceLease = lease;
+  }
+
+  acquireMaintenance(id) {
+    if (!this.maintenanceAvailable) throw Error('maintenance lease unavailable');
+    const current = this.maintenanceStatus();
+    if (current) return current.id === id ? current : null;
+    const {matches, queued} = this.stats();
+    if (matches || queued || this.pendingMatchStarts || this.versionHosts?.stats?.()?.matches) return null;
+    this.saveMaintenance({id, until: this.now() + 300_000});
+    return this.maintenanceLease;
+  }
+
+  releaseMaintenance(id) {
+    if (this.maintenanceStatus()?.id === id) this.saveMaintenance(null);
+    return this.maintenanceStatus();
+  }
+
+  /** A Worker launch may yield before its match appears in the health counters. */
+  async trackMatchStart(start) {
+    this.pendingMatchStarts++;
+    try { return await start(); }
+    finally { this.pendingMatchStarts--; }
+  }
 
   /** Counters for /healthz. */
   stats() {
@@ -1389,6 +1459,7 @@ export class Lobby {
    * Legacy clients may still send `fillBots`, but it no longer affects matchmaking.
    */
   matchJoin(session, { mode, difficulty }) {
+    if (this.maintenanceStatus()) return fail(ERR.MAINTENANCE);
     const room = this.roomOf(session);
     const active = this.activeMatchOf(session);
     if (active) return fail(ERR.ROOM_STARTED, 'match already running');
@@ -1579,6 +1650,7 @@ export class Lobby {
 
   /** Full human teams start immediately. Incomplete groups keep waiting without blocking later full groups. */
   processMatchQueues() {
+    if (this.maintenanceStatus()) return;
     for (const [key, bucket] of this.matchQueues) {
       for (let i = bucket.length - 1; i >= 0; i--) {
         if (!bucket[i] || bucket[i].removed) bucket.splice(i, 1);
@@ -1657,6 +1729,7 @@ export class Lobby {
   }
 
   create(session, { mode, difficulty: asked, test, version: askedVersion, soloUnlimited, modeId: askedMode, prepSeconds = null, prepMultiplier = null, battleSpeed = 2, pauseMode, hiddenCoreRule, plugins } = {}) {
+    if (this.maintenanceStatus()) return fail(ERR.MAINTENANCE);
     // A test room exists only when the process switch allowed it. The check runs before the room is built.
     if (test === true && this.testEnabled !== true) return fail(ERR.TEST_DISABLED);
     // the official version (header "Official versions"): left out, the server's default
@@ -2606,6 +2679,7 @@ export class Lobby {
   }
 
   start(session) {
+    if (this.maintenanceStatus()) return fail(ERR.MAINTENANCE);
     const room = this.roomOf(session);
     if (!room) return fail(ERR.NOT_IN_ROOM);
     if (room.hostId !== session.playerId) return fail(ERR.NOT_HOST);
@@ -2974,6 +3048,7 @@ export class Lobby {
 
   /** @param {Room} room @param {string | null} [key] per-network limit key of the starter */
   startMatch(room, key = null) {
+    if (this.maintenanceStatus()) return fail(ERR.MAINTENANCE);
     return this.startMatchWith(room, key, null);
   }
 
@@ -2989,7 +3064,7 @@ export class Lobby {
     const versioned = room.version !== DEFAULT_VERSION;
     if (versioned && !(room.modded ? this.hosts : this.versionHosts) && this.MatchClass === DefaultMatch) return fail(ERR.INTERNAL, 'no match host for this version');
     if (room.versionVote) this.voidVersionVote(room, 'members');
-    if (this.matchWorkerPool && !room.modded && !versioned) return this.startMatchWithWorker(room, key, checkpoint, { departedPlayerIds });
+    if (this.matchWorkerPool && !room.modded && !versioned) return this.trackMatchStart(() => this.startMatchWithWorker(room, key, checkpoint, { departedPlayerIds }));
     return this.startMatchWithLocal(room, key, checkpoint, { departedPlayerIds });
   }
 
@@ -3197,9 +3272,10 @@ export class Lobby {
   /** Start a match created by the matchmaking queue. Room members keep their room; individual queue members do not
    * acquire one, so the result screen returns them to the public lobby. */
   startQueuedMatch(owner, players, selected = [owner]) {
+    if (this.maintenanceStatus()) return fail(ERR.MAINTENANCE);
     if (players.some((p) => p.isBot)) return fail(ERR.BAD_MSG, 'matchmaking only accepts human players');
     if (this.accountSeatConflict(players)) return fail(ERR.ACCOUNT_ACTIVE);
-    if (this.matchWorkerPool) return this.startQueuedMatchWorker(owner, players, selected);
+    if (this.matchWorkerPool) return this.trackMatchStart(() => this.startQueuedMatchWorker(owner, players, selected));
     return this.startQueuedMatchLocal(owner, players, selected);
   }
 

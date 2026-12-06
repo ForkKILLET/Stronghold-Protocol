@@ -297,6 +297,7 @@ export async function startServer(opts = {}) {
     : (process.env.SP_ANNOUNCEMENTS_FILE || path.join(ROOT, 'config', 'announcements.json'));
   const messageFile=opts.serverMessageFile !== undefined ? opts.serverMessageFile
     : process.env.SP_SERVER_MESSAGE_FILE || (userFile && userFile!==':memory:' ? userFile+'.server-message.json' : null);
+  lobby.loadMaintenance(messageFile ? path.resolve(messageFile + '.maintenance.json') : null);
   const announcements = new Announcements({ messageFile:messageFile ? path.resolve(messageFile) : null, file: announcementFile ? path.resolve(announcementFile) : null,
     broadcast: (msg) => network.broadcast(msg), log, pollMs: opts.announcementPollMs });
   await announcements.start();
