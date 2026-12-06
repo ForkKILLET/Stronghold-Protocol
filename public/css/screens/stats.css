@@ -47,14 +47,15 @@
 .st-top__left { justify-self: start; display: flex; align-items: center; gap: calc(.14 * var(--ui-unit, 1rem)); }
 .st-top__center { display: flex; flex-direction: column; align-items: center; gap: calc(.02 * var(--ui-unit, 1rem)); min-width: 0; }
 .st-top__right { justify-self: end; display: flex; align-items: center; gap: calc(.16 * var(--ui-unit, 1rem)); min-width: 0; }
-.st-tabs { display: flex; align-items: stretch; gap: calc(.04 * var(--ui-unit, 1rem)); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.st-tab {
+/* Archive and S.W.E.E.P. use the same management tabs. */
+:is(.st-tabs, .sw-tabs) { display: flex; align-items: stretch; gap: calc(.04 * var(--ui-unit, 1rem)); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+:is(.st-tab, .sw-tab) {
   display: inline-flex; align-items: center; padding: calc(.02 * var(--ui-unit, 1rem)) calc(.16 * var(--ui-unit, 1rem)); font: inherit; font-size: max(calc(.24 * var(--utility-text, var(--t))), 13px); font-weight: 900;
   letter-spacing: .12em; line-height: 1.2; color: var(--text-lo); background: transparent; border: 0; border-bottom: 2px solid transparent; cursor: var(--sp-cursor-pointer, pointer);
   touch-action: manipulation; white-space: nowrap;
 }
-.st-tab:hover { color: var(--text-hi); }
-.st-tab.is-on { color: var(--text-hi); border-bottom-color: var(--mint-500); }
+:is(.st-tab, .sw-tab):hover { color: var(--text-hi); }
+:is(.st-tab, .sw-tab).is-on { color: var(--text-hi); border-bottom-color: var(--mint-500); }
 
 /* the note lines under the bar: where the data lives, what went wrong with the stored value */
 .st-note {
@@ -167,7 +168,7 @@
 
 /* ---- narrow / short viewports ------------------------------------------------------------------------------------------ */
 @media (max-width: 1200px) {
-  .st-tab { padding: calc(.02 * var(--ui-unit, 1rem)) calc(.08 * var(--ui-unit, 1rem)); letter-spacing: .04em; }
+  :is(.st-tab, .sw-tab) { padding: calc(.02 * var(--ui-unit, 1rem)) calc(.08 * var(--ui-unit, 1rem)); letter-spacing: .04em; }
 }
 /* phones in landscape (up to 932 px wide): 返回 shows its icon only (the text stays its name) */
 @media (max-width: 1000px) {
@@ -186,7 +187,7 @@
   .st-body { padding-top: calc(.12 * var(--ui-unit, 1rem)); }
   .st-split { margin: calc(.06 * var(--ui-unit, 1rem)) 0 calc(.08 * var(--ui-unit, 1rem)); }
 }
-.sp-coarse .st-tab, .sp-coarse .st-table tr.is-clickable td { min-height: 30px; }
+.sp-coarse :is(.st-tab, .sw-tab), .sp-coarse .st-table tr.is-clickable td { min-height: 30px; }
 @media (prefers-reduced-motion: reduce) { .st { animation: none; } }
 
 /* The archive reuses the statistics canvas; identity and navigation have their own rows. */
@@ -217,7 +218,7 @@
   .doctor-identity > .btn { font-size:0; padding:8px; }
   .doctor-identity > .btn .icon { font-size:16px; }
   .doctor-tabs { width:100%; justify-content:flex-start; }
-  .doctor-tabs .st-tab { flex:none; padding:8px 12px; }
+  :is(.doctor-tabs .st-tab, .sw-tabs .sw-tab) { flex:none; padding:8px 12px; }
   .st .doctor-top.doctor-top--compact { grid-template-columns:minmax(0,1fr) auto; }
   .st .doctor-top--compact .doctor-tabs { grid-column:1; justify-self:start; }
   .st .doctor-top.doctor-top--compact > .st-top__right { grid-column:2; }

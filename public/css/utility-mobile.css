@@ -397,7 +397,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
   .lo .lo-back, .lo .lo-top__right .btn, .st .st-back, .st .st-top__right .btn {
     height: 30px; padding: 4px 7px; min-width: 30px;
   }
-  :is(.lo-tab, .st-tab) { min-height: 30px; font-size: max(calc(.2 * var(--utility-text, var(--t))), 12px); letter-spacing: 0; padding: 4px 6px; }
+  :is(.lo-tab, .st-tab, .sw-tab) { min-height: 30px; font-size: max(calc(.2 * var(--utility-text, var(--t))), 12px); letter-spacing: 0; padding: 4px 6px; }
   .lo-body { padding: 6px 8px; gap: 6px; }
   .lo-filters { gap: 4px; }
   .lo-frow { gap: 4px; }

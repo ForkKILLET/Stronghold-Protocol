@@ -524,7 +524,8 @@ belong to the previous version while the new set downloads. During that interval
 version check shows 版本数据校验失败 and 重试 (§35.112).
 
 **S.W.E.E.P. presentation and animation independence (§35.113).** The report uses the shared page header, square
-dark panels, mint tab and card selection, and readable names on the report tiles. The detail and list have
+dark panels, text tabs shared with the Doctor Archive (white active text and mint underline), mint card selection,
+and readable names on the report tiles. The detail and list have
 independent scroll areas and stack on portrait viewports. The enemy index uses the same palette and search controls.
 The report replaces the lobby; the index hides the report while preserving its selection. Tiles and newly selected
 details are visible immediately, without animation-dependent entry effects. The old drifting mist and survey layers

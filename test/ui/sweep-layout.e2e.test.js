@@ -52,14 +52,29 @@ for (const [engine, executablePath] of [
       return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height };
     });
     const square = selector => page.$$eval(selector, es => es.length > 0 && es.every(e => getComputedStyle(e).borderRadius === '0px'));
+    const tabStyle = selector => page.$eval(selector, e => {
+      const s = getComputedStyle(e);
+      return Object.fromEntries(['fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'color', 'backgroundColor',
+        'borderBottomWidth', 'borderBottomColor', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].map(k => [k, s[k]]));
+    });
     const back = () => page.locator('.sweep-host .app-back').click();
     const waitTab = id => page.waitForFunction(id => document.querySelector('.sw-body')?.dataset.tab === id && document.querySelector('.sw-hero__name') && document.querySelector('.sw-tile'), {}, id);
     for (const [width, height] of [[1600, 900], [844, 390], [390, 844]]) {
       await page.setViewport({ width, height });
+      await page.locator('.lobby-hub .stats-entry').click();
+      await page.waitForSelector('.st .doctor-tabs .st-tab.is-on');
+      await shot(`archive-${width}`);
+      const selectedTab = await tabStyle('.st .doctor-tabs .st-tab.is-on');
+      const idleTab = await tabStyle('.st .doctor-tabs .st-tab:not(.is-on)');
+      await page.locator('.st .app-back').click();
+      await page.waitForSelector('.st', { hidden: true });
       await page.locator('.hub-plate--sweep').click();
       await page.waitForSelector('.sweep-host .sw-tile');
       assert.equal(await page.$$('.sw-tab').then(es => es.length), 4);
       await shot(`initial-${width}`);
+      assert.deepEqual(await tabStyle('.sw-tab.is-on'), selectedTab);
+      assert.deepEqual(await tabStyle('.sw-tab:not(.is-on)'), idleTab);
+      assert.equal(await page.$$('.sw-tab .icon').then(es => es.length), 0);
       for (const [idx, id] of ['bonds', 'bands', 'enemies', 'equip'].entries()) {
         await page.locator(`.sw-tab:nth-child(${idx + 1})`).click();
         await waitTab(id);
@@ -72,7 +87,7 @@ for (const [engine, executablePath] of [
         const first = await page.$eval('.sw-hero__name', e => e.textContent);
         await page.locator('.sw-tile:not(.is-on)').setTimeout(15000).click();
         await page.waitForFunction(first => document.querySelector('.sw-hero__name')?.textContent !== first, {}, first);
-        assert.ok(await page.$eval('.sw-tile.is-on', e => getComputedStyle(e).borderTopColor === getComputedStyle(document.querySelector('.sw-tab.is-on')).color));
+        assert.ok(await page.$eval('.sw-tile.is-on', e => getComputedStyle(e).borderTopColor === getComputedStyle(e, '::after').backgroundColor));
         assert.ok(await page.$$eval('.sw-tile__cap', es => es.length > 0 && es.every(e => {
           const label = e.getBoundingClientRect(), art = e.previousElementSibling.getBoundingClientRect();
           return label.height > 0 && art.height > 0 && art.bottom <= label.top + 1;

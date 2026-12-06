@@ -321,7 +321,7 @@ test('装备报告 is appended only for 规程; the three 盟约 tabs stay the b
   assert.match(base, /敌方资料/);
   assert.doesNotMatch(base, /装备报告/);
   assert.match(src, /const EQUIP_TAB = \{ id: 'equip', name: N_\('装备报告'\)/);
-  assert.match(src, /name="shield"/);
+  assert.doesNotMatch(src, /sw-tab__icon/, 'report navigation uses the same text-only tabs as the archive');
   assert.match(src, /\? \[\.\.\.TABS, EQUIP_TAB\] : TABS/);
   assert.match(src, /t\('基础效果'\)/);
   assert.match(src, /t\('进阶效果'\)/);

@@ -18,12 +18,11 @@ const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const TAB_PREF = 'sweep.tab';
 export const sweepTab = (v) => ['bonds', 'bands', 'enemies', 'equip'].includes(v) ? v : 'bonds';
 const TABS = [
-  { id: 'bonds', name: N_('盟约报告'), icon: () => html`<${Icon} name="link" />` },
-  { id: 'bands', name: N_('策略报告'), icon: () => html`<${Icon} name="rook" />` },
-  { id: 'enemies', name: N_('敌方资料'), icon: () => html`<${GIcon} name="target" />` },
+  { id: 'bonds', name: N_('盟约报告') },
+  { id: 'bands', name: N_('策略报告') },
+  { id: 'enemies', name: N_('敌方资料') },
 ];
-// [ASSUMED] the official tab's equipment glyph is not in this icon set; shield is the glyph equipment offers already use.
-const EQUIP_TAB = { id: 'equip', name: N_('装备报告'), icon: () => html`<${Icon} name="shield" />` };
+const EQUIP_TAB = { id: 'equip', name: N_('装备报告') };
 const EQUIP_TIERS = [1, 2, 3, 4, 5, 6];
 const MODE_NAME = { SINGLE: N_('独立模拟'), MULTI: N_('同盟模拟') };
 const RANK = { NORMAL: N_('普通'), ELITE: N_('精英'), BOSS: N_('领袖') };
@@ -563,9 +562,9 @@ export function SweepView({ ready, tab, notOwned, bondSel, bandSel, enemySel, on
   }
   return html`<div class="sw" data-tab=${tabOn}>
     <header class="sw-top">
-      <nav class=${cx('sw-tabs', tabs.length > 3 && 'sw-tabs--4')} role="tablist" aria-label=${t('S.W.E.E.P.报告')}>
+      <nav class="sw-tabs" role="tablist" aria-label=${t('S.W.E.E.P.报告')}>
         ${tabs.map((x) => html`<button key=${x.id} type="button" role="tab" aria-selected=${tabOn === x.id ? 'true' : 'false'} class=${cx('sw-tab', tabOn === x.id && 'is-on')}
-          onClick=${() => onTab(x.id)}><span class="sw-tab__icon">${x.icon()}</span><span>${t(x.name)}</span></button>`)}
+          onClick=${() => onTab(x.id)}>${t(x.name)}</button>`)}
       </nav>
     </header>
     <div class="sw-body" data-tab=${tabOn}><aside class="sw-left">${left}</aside><div class="sw-right">${right}</div></div>
