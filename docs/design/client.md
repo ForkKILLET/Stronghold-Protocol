@@ -575,7 +575,7 @@ Banned operators are shown under greyed bonds only (drawn or never activated). �
 grey, whatever the add-ons), so in a co-op match nearly every lit add-on has banned members; the official briefing still marks no lit
 bond (recording BV1hmWL6fEmQ). `matchInfoModel` counts banned members for greyed bonds only (`perBond`): a lit disc in the briefing's
 rows is its plain name with no list beside it and no ring, the 本局禁用干员 groups are greyed bonds, and the in-game 本局信息 tab lists the
-greyed bonds with their counts. The flat banned list and the bond card (no banned members) are unchanged (§37.396).
+greyed bonds with their counts. The flat banned list is unchanged (§37.396); the bond card lists banned members greyed and marked as described below.
 
 The 规程 briefing's solo core groups stay switchable through INFO_CHECK (§37.408, `MatchBondGroups({ choosing })`: the active
 group in the official teal box with its bar and ACTIVATED, the other one a switch over the whole group). Its map preview
@@ -1722,7 +1722,7 @@ Covenant rendering and controls retain the mixed hand and visible temporary row.
 
 盟约卡片的标题、层数与右上角背景固定，下方描述和干员头像共用独立的纵向滚动区，滚动时不移动顶部内容。
 
-盟约卡片的成员头像列表隐藏本局禁用的干员（包括禁用自选干员），仅过滤卡片展示，不改变禁用规则、成员数据或其他界面的显示。
+盟约卡片的成员头像列表保留本局禁用的干员（包括禁用自选干员），头像灰显、姓名加删除线，头像右上角显示方形红底白色叉号；提示标注「本局禁用」。
 
 盟约卡片的干员头像使用 `ui/gameComponents.js` 中的通用 `SquareOperatorThumb` 方形组件，不切角；通用 `UnitThumb` 及其在开局信息、统计和其他界面的样式保持原样。
 

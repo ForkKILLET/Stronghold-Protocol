@@ -20,10 +20,11 @@ for (const [engine, executablePath] of [
   let browser;
   try {
     browser = await puppeteer.launch({ browser: engine, executablePath, headless: true,
-      args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : [] });
+      args: engine === 'chrome' ? ['--no-sandbox', '--mute-audio', '--no-proxy-server'] : ['-remote-allow-system-access'],
+      extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2, 'fission.autostart': false, 'network.proxy.type': 0 } });
     const page = await browser.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.setViewport({ width: 1366, height: 768 });
+    await page.setViewport({ width: 1536, height: 960, deviceScaleFactor: 2 });
     await page.goto(`${server.url}/dev/game-mock.html?render=fallback&shot=1&phase=PREP`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.__MOCK__ && window.__SP_VIEW__?.kind === 'fallback');
     const expected = await page.evaluate(async () => {
@@ -63,6 +64,12 @@ for (const [engine, executablePath] of [
       assert.ok(rect.left >= 0 && rect.top >= 0 && rect.right <= rect.width + 1 && rect.bottom <= rect.height + 1, JSON.stringify(rect));
       assert.ok(rect.overflow <= 1 && rect.closeVisible, JSON.stringify(rect));
       await page.screenshot({ path: path.join(out, `${engine}-${label}.png`) });
+      const badge = await page.$eval(`${card} .bpop__ban`, e => {
+        const r=e.getBoundingClientRect(), s=getComputedStyle(e);
+        return { width:r.width, height:r.height, radius:s.borderRadius };
+      });
+      assert.equal(badge.radius,'0px','banned member corner mark is square, not circular');
+      assert.ok(Math.abs(badge.width-badge.height)<.5 && badge.width>0,JSON.stringify(badge));
     };
     await page.click('[data-testid="check-player"]');
     await showCard(chip);
@@ -73,11 +80,11 @@ for (const [engine, executablePath] of [
     assert.ok(await page.$('.edrawer'), 'Escape preserves the underlying match information');
     assert.equal(await page.$eval(chip, e => e === document.activeElement), true, 'focus returns to the bond chip');
 
-    for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+    for (const size of [{ width: 844, height: 390, deviceScaleFactor:1 }, { width: 390, height: 844, deviceScaleFactor:1 }]) {
       await page.setViewport(size); await showCard(chip); await checkSize(`game-${size.width}`);
       await page.click(`${card} .bpop__close`); await page.waitForSelector(card, { hidden: true });
     }
-    await page.setViewport({ width: 1366, height: 768 }); await showCard(chip);
+    await page.setViewport({ width: 1536, height: 960, deviceScaleFactor: 2 }); await showCard(chip);
     await page.click(`${card} button.bpop__member`); await page.waitForSelector('.dpanel');
     assert.equal(await page.$('.match-bond-modal, .edrawer'), null, 'member details are not hidden behind match information');
     await page.keyboard.press('Escape');
