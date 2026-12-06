@@ -33,7 +33,7 @@ for (const [engine, executablePath] of [
       localStorage.setItem('sp.pref.lobby.version', JSON.stringify('act3autochess@V3_1_1'));
       localStorage.setItem('sp.pref.settings', JSON.stringify({ muted: true }));
     });
-    await page.setViewport({ width: 1600, height: 900 });
+    await page.setViewport({ width:1536, height:960, deviceScaleFactor:2 });
     await page.goto(srv.url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.lobby-hub');
     await page.waitForFunction(() => globalThis.__SP__?.store.get().connection.status === 'online');
@@ -47,7 +47,7 @@ for (const [engine, executablePath] of [
       await page.screenshot({ path: `${OUT}/${engine}-${name}.png` });
     };
 
-    const cases = [[1920,1080], [1600,900], [1100,700], [1024,576], [844,390], [768,432], [760,390], [390,844]];
+    const cases = [[1536,960,2], [1920,1080], [1600,900], [1100,700], [1024,576], [844,390], [768,432], [760,390], [390,844]];
     const failures = [];
     for (const textSize of ['sm', 'xl']) {
       await page.evaluate(async textSize => {
@@ -60,8 +60,9 @@ for (const [engine, executablePath] of [
         loadoutStore.set({ notOwned: ids, diy: { slot1: { charId: 'char_002_amiya' }, slot2: { charId: 'char_003_kalts' } } });
       }, textSize);
       await page.waitForSelector('.hub-side .lo-entry__own');
-      for (const [width, height] of cases) {
-        await page.setViewport({ width, height });
+      for (const [width, height, deviceScaleFactor = 1] of cases) {
+        await page.setViewport({ width, height, deviceScaleFactor });
+        assert.equal(await page.evaluate(() => devicePixelRatio), deviceScaleFactor);
         await page.evaluate(() => document.querySelector('.hub-stage').scrollTo(0, 0));
         await shot(`${textSize}-${width}`);
         const layout = await page.evaluate(() => {
@@ -88,7 +89,7 @@ for (const [engine, executablePath] of [
     }
     writeFileSync(`${OUT}/${engine}-geometry.json`, JSON.stringify(failures,null,2));
     assert.deepEqual(failures.map(({textSize,width,height,problems})=>({textSize,width,height,problems})), []);
-    await page.setViewport({ width:844, height:390 });
+    await page.setViewport({ width:844, height:390, deviceScaleFactor:1 });
     await page.evaluate(() => document.querySelector('.hub-stage').scrollTo(0, 0));
     await page.locator('.hub-entries__row .hub-entry-wrap:last-child .hub-entry').click();
     await page.waitForSelector('.hub-dialog', { visible:true });
