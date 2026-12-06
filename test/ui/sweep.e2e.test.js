@@ -244,7 +244,7 @@ test('S.W.E.E.P.: paused entry animations keep the report, selections and codex 
           await c.page.waitForSelector('.sw-cd__name');
           await freeze();
           await shot(c, `animation-${mode}-codex`);
-          await assertPainted(c, '.sw-codex__title, .sw-cd__name, .sw-stat, .sw-codex__list .sw-eth');
+          await assertPainted(c, '.sweep-host .app-header__heading, .sw-cd__name, .sw-stat, .sw-codex__list .sw-eth');
           const enemies = await c.page.$$('.sw-codex__list .sw-eth');
           const lastEnemy = await enemies.at(-1).evaluate((el) => el.title);
           await enemies.at(-1).evaluate((el) => el.scrollIntoView({ block: 'center' }));

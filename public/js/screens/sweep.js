@@ -130,16 +130,15 @@ export function equipReportGroups(items) {
 
 // ---- small pieces ------------------------------------------------------------------------------------------------------
 
-/** The big square at the top of the left panel (bracket corners, a ring behind a glyph or the art). */
+/** Portrait and heading for the selected report entry. */
 function Hero({ src, glyph = false, art = false, item = false, name, sub = null, fallback, badge = null }) {
   return html`<div class=${cx('sw-hero', item && 'sw-hero--item')}>
     <span class=${cx('sw-hero__box', glyph && 'is-glyph', art && 'is-art', item && 'is-item')}>
-      <i class="sw-hero__c sw-hero__c--tl"></i><i class="sw-hero__c sw-hero__c--br"></i>
       <span class="sw-hero__img"><${Img} src=${src} fallback=${fallback} /></span>
       ${badge}
     </span>
-    <h3 class="sw-hero__name">${name}</h3>
-    ${sub ? html`<span class="sw-hero__sub">${sub}</span>` : null}
+    <div class="sw-hero__label"><h3 class="sw-hero__name">${name}</h3>
+      ${sub ? html`<span class="sw-hero__sub">${sub}</span>` : null}</div>
   </div>`;
 }
 
@@ -151,12 +150,12 @@ function Tile({ on, onClick, title, kind, children, badge = null, label = null }
   </button>`;
 }
 
-/** A section of the right grid: a glyph above `[ name ]`, then its tiles. `tier` is the 装备报告's tier chip. */
+/** A section of the right grid: a glyph and name, then its tiles. `tier` is the 装备报告's tier chip. */
 function Section({ name, glyph, children, count = null, tier = null }) {
   return html`<section class=${cx('sw-sec', tier != null && 'sw-sec--tier', tier != null && `sw-sec--t${tier}`)}>
     <header class="sw-sec__head">
       <span class="sw-sec__glyph">${glyph}</span>
-      <span class="sw-sec__name"><i>[</i>${name}${count != null ? html`<small class="num">${count}</small>` : null}<i>]</i></span>
+      <span class="sw-sec__name">${name}${count != null ? html`<small class="num">${count}</small>` : null}</span>
     </header>
     <div class="sw-sec__grid">${children}</div>
   </section>`;
@@ -462,6 +461,7 @@ function EquipTab({ m, groups, sel, onSel }) {
     ${g.items.map(({ item }) => html`<${Tile} key=${item.id} kind="item" on=${sel === item.id} onClick=${() => onSel(item.id)}
         title=${item.name} label=${item.name}>
       <span class="sw-item"><${Img} src=${itemIconUrl(m, item)} fallback=${html`<span class="sw-item__txt">${[...(item.name || '?')][0]}</span>`} /></span>
+      <span class="sw-tile__cap">${item.name}</span>
     <//>`)}
   <//>`);
 }
@@ -561,14 +561,13 @@ export function SweepView({ ready, tab, notOwned, bondSel, bandSel, enemySel, on
     left = eSel ? html`<${EnemyPanel} key=${`${eSel.kind}:${eSel.id}`} sel=${eSel} m=${m} onCodex=${onCodex} />` : null;
     right = html`<${EnemiesTab} m=${m} sel=${eSel || {}} onSel=${onEnemy} onCodex=${onCodex} />`;
   }
-  return html`<div class="sw" data-tab=${tab}>
-    <div class="sw__bg" aria-hidden="true"><i class="sw__mist"></i><i class="sw__lines"></i></div>
+  return html`<div class="sw" data-tab=${tabOn}>
     <header class="sw-top">
       <nav class=${cx('sw-tabs', tabs.length > 3 && 'sw-tabs--4')} role="tablist" aria-label=${t('S.W.E.E.P.报告')}>
         ${tabs.map((x) => html`<button key=${x.id} type="button" role="tab" aria-selected=${tabOn === x.id ? 'true' : 'false'} class=${cx('sw-tab', tabOn === x.id && 'is-on')}
           onClick=${() => onTab(x.id)}><span class="sw-tab__icon">${x.icon()}</span><span>${t(x.name)}</span></button>`)}
       </nav>
     </header>
-    <div class="sw-body"><aside class="sw-left">${left}</aside><div class="sw-right">${right}</div></div>
+    <div class="sw-body" data-tab=${tabOn}><aside class="sw-left">${left}</aside><div class="sw-right">${right}</div></div>
   </div>`;
 }

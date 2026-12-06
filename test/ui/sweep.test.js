@@ -221,9 +221,9 @@ test('report has an explicit lazy lobby entry, no extra service/assets, readable
   assert.doesNotMatch(report, /accounts\.js|friends\.js|randomMode\.js|net\.request|fetch\(/);
   assert.match(report, /useData\('items', 'config', 'bonds', 'bands', 'bosses', 'factions', 'enemies', 'chess', 'assets'\)/);
   const mobile = read('public/css/utility-mobile.css');
-  assert.match(mobile, /\.sweep-host \.sw-tile__cap \{ display: block; white-space: normal/);
-  assert.match(mobile, /\.sweep-host \.sw-search input \{[^}]*font-size: 16px/);
-  const css = read('public/css/screens/lobby.css');
+  const css = read('public/css/screens/sweep.css');
+  assert.match(css, /\.sw-tile__cap \{[^}]*display: block;[^}]*white-space: normal/);
+  assert.match(css, /\.sw-search input \{[^}]*font-size: 16px/);
   assert.match(css, /\.screen\.sweep-host \{[^}]*height: calc\(var\(--sp-vh/);
   assert.match(css, /\.sweep-host \.sw-left \{[^}]*overflow-y: auto/);
   assert.doesNotMatch(css + mobile, /sweep-(?:codex-)?modal/);
@@ -334,9 +334,11 @@ test('装备报告 is appended only for 规程; the three 盟约 tabs stay the b
 test('S.W.E.E.P. keeps within a phone\'s GPU tile memory: nothing loops, the lobby under the report is not drawn (rc8, §37.395 / §37.413)', () => {
   const css = read('public/css/screens/sweep.css');
   assert.doesNotMatch(css, /infinite/, 'no endless animation in the report (the mist drifted on its own GPU layer)');
-  // the report and the codex fill the screen: full-screen covers (ui/cover.js), so the lobby under them is not drawn
+  // The full-page report replaces the lobby; the codex hides the report without unmounting it.
   const src = read('public/js/screens/sweep.js');
-  assert.match(src, /class="sw" veilClass="sw-veil" cover="full"/);
-  assert.match(src, /class="sw-codex" veilClass="sw-veil" cover="full"/);
+  assert.match(src, /class="screen sweep-host"/);
+  assert.match(src, /class="sw-report-page" hidden=\$\{!!codex\}/);
+  assert.doesNotMatch(read('public/css/screens/lobby.css'), /sw__mist|sw-tile\s*\{/);
+  assert.doesNotMatch(src, /sw__mist|sw__lines/);
   assert.doesNotMatch(css, /data-covered\] > :not/, 'the report\'s own rule gave way to the shared one (css/theme.css)');
 });

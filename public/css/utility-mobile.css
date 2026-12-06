@@ -534,15 +534,6 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
   .hub-ach__scene { height: max(.64rem, 32px); }
   .hub-ach__label { min-height: 30px; height: auto; padding-block: 5px; }
   .sweep-host { --utility-text: max(var(--t), 64px); }
-  .sweep-host .sw-top, .sweep-host .sw-codex__top { gap: 6px; padding-inline: 8px; }
-  .sweep-host .sw-tabs { overflow-x: auto; }
-  .sweep-host .sw-tab { min-width: 0; min-height: 32px; height: auto; padding: 6px 10px; }
-  .sweep-host .sw-tile__cap { display: block; white-space: normal; font-size: max(calc(.16 * var(--utility-text, var(--t))), 11px); }
-  .sweep-host .sw-stat__k { white-space: normal; }
-  .sweep-host .sw-cd__stats { grid-template-columns: minmax(0, 1fr); }
-  .sweep-host .sw-search { min-width: 0; max-width: 100%; }
-  .sweep-host .sw-search input { min-width: 0; font-size: 16px; }
-  .sweep-host .sw-grade-note { font-size: 11px; }
 }
 
 

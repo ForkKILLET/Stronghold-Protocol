@@ -66,10 +66,6 @@
 .protocol-screen > .app-header { position:sticky; top:0; }
 .protocol-screen .proto { min-height:0; flex:1 1 auto; }
 .protocol-screen .proto-body { padding-top:12px; }
-.sweep-host .sw-report-page { flex:1; min-height:0; height:auto; }
-.sweep-host .sw-top { justify-content:center; min-height:50px; }
-.sweep-host .sw-top__left { display:none; }
-.sweep-host .sw-codex { flex:1; min-height:0; height:auto; }
 .lo > .lo-top { height:auto; min-height:54px; padding-block:8px; }
 .lo .lo-top__left:empty { display:none; }
 .lo .lo-top:not(.lo-top--shared) { grid-template-columns:auto minmax(0,1fr) auto; }

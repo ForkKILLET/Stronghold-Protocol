@@ -523,15 +523,12 @@ S.W.E.E.P. also waits for the selected official version to match the checked set
 belong to the previous version while the new set downloads. During that interval it shows 正在读取报告…; a failed
 version check shows 版本数据校验失败 and 重试 (§35.112).
 
-**S.W.E.E.P. animation independence (§35.113).** The report, enemy codex, their detail panels and their Modal veils
-show content immediately, with no opacity entry animation. Paused or disabled animations must leave the report,
-its loading/error state, all tiles and newly selected details visible. Ready-data notifications keep the mounted
-report and detail nodes; an ordinary update must not restart entry effects. Nothing in the report loops: the mist is
-still, because an endless transform animation kept the mist, the survey lines, the body and the right column on GPU
-layers of their own, and at a phone's pixel density those tiles outran the GPU tile memory (blank bands with a sharp
-edge). While the report is open the lobby under it is not drawn (a full-screen cover, next paragraph). Reduced motion
-stops the tile hover transitions. Other screens' entry effects are inventoried in §35.113; this fix changes only
-S.W.E.E.P.
+**S.W.E.E.P. presentation and animation independence (§35.113).** The report uses the shared page header, square
+dark panels, mint tab and card selection, and readable names on the report tiles. The detail and list have
+independent scroll areas and stack on portrait viewports. The enemy index uses the same palette and search controls.
+The report replaces the lobby; the index hides the report while preserving its selection. Tiles and newly selected
+details are visible immediately, without animation-dependent entry effects. The old drifting mist and survey layers
+are removed to avoid GPU tile exhaustion on high-density displays.
 
 **Overlays and GPU tile memory (§37.413).** A phone or tablet gives the page a fixed budget of GPU tile memory (Chrome
 on Android: at most 256 MB, less under memory pressure, and the same for a tablet's 2.3× the pixels of a phone); a
