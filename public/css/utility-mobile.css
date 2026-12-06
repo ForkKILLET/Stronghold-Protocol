@@ -631,7 +631,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
   .lobby-hub .hub-entry__hint { margin-top:4px; }
   .lobby-hub .hub-side { gap:8px; }
   .lobby-hub .hub-ach__scene { height:72px; }
-  .lobby-hub .hub-plate { height:48px !important; min-height:48px; padding:8px 12px !important; }
+  .lobby-hub .hub-plate { min-height:48px; padding:8px 12px !important; }
 
   .screen.protocol-screen { overflow:hidden; }
   .protocol-screen .proto { flex:1 1 0; min-height:0; }

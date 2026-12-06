@@ -1403,12 +1403,12 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
 .room-options__tabs .is-on { color:var(--mint-400); border-color:var(--mint-700); box-shadow:inset 0 -2px var(--mint-400); }
 .room-plugin-content { min-width:0; }
 
-/* Symmetric side rails keep the emblem centered on the page, regardless of their contents. */
+/* Symmetric side rails keep the emblem and mode entries on the same page centerline. */
 .lobby-hub .hub-stage {
   grid-template-columns: minmax(0, clamp(220px, 21vw, 320px)) minmax(0, 1fr) minmax(0, clamp(220px, 21vw, 320px));
   grid-template-rows: minmax(220px, 1fr) auto; grid-template-areas:none; gap: 24px 32px; padding: 24px 32px 36px;
 }
-.lobby-hub .hub-side { grid-column:1; grid-row:1/-1; min-height:0; overflow-y:auto; padding:0; gap:14px; }
+.lobby-hub .hub-side { grid-column:1; grid-row:1/-1; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; padding:0; gap:14px; }
 .lobby-hub .hub-right { grid-column:3; grid-row:1; padding:0; min-width:0; min-height:0; align-self:stretch; }
 .lobby-hub .hub-center { grid-column:2; grid-row:1; min-width:0; padding:0; }
 .lobby-hub .hub-center__mark .emblem { width:auto; height:auto; justify-content:center; }
@@ -1417,7 +1417,7 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
 .lobby-hub .hub-radar { width:clamp(220px, 28vw, 440px); height:clamp(220px, 28vw, 440px); opacity:.65; }
 .lobby-hub .hub-center__title { font-size:max(26px, calc(.34 * var(--utility-text,var(--t)))); letter-spacing:.08em; }
 .lobby-hub .hub-center__en { font-size:max(10px, calc(.14 * var(--utility-text,var(--t)))); letter-spacing:.16em; }
-.lobby-hub .hub-plate { box-sizing:border-box; flex:none; height:76px !important; min-height:76px; padding:12px 16px !important;
+.lobby-hub .hub-plate { box-sizing:border-box; flex:none; height:auto !important; min-height:76px; padding:12px 16px !important;
   background:linear-gradient(120deg,rgba(28,49,42,.95),rgba(8,18,15,.96)) !important;
   border:1px solid var(--mint-a35) !important; border-left:3px solid var(--mint-500) !important;
   color:var(--text-hi) !important; box-shadow:0 6px 20px #0005; transition:background 150ms,border-color 150ms,box-shadow 150ms;
@@ -1425,7 +1425,14 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
 .lobby-hub .hub-plate:hover:not(:disabled), .lobby-hub .hub-plate:focus-visible {
   background:linear-gradient(120deg,#244a3e,#10291f) !important; border-color:var(--mint-400) !important; box-shadow:inset 0 0 20px var(--mint-a10),0 6px 20px #0005;
 }
-.lobby-hub .hub-plate__label, .lobby-hub .hub-plate .btn__label { color:var(--text-hi); font-size:max(18px,calc(.24 * var(--utility-text,var(--t)))); }
+.lobby-hub .hub-plate__label, .lobby-hub .hub-plate .btn__label {
+  min-width:0; white-space:normal; overflow-wrap:anywhere; color:var(--text-hi); font-size:max(18px,calc(.24 * var(--utility-text,var(--t))));
+}
+/* The generic hover brackets extend beyond the button even at opacity zero.
+   Lobby plates already have their own hover/focus border; keep their scrollable bounds inside the rail. */
+.lobby-hub .hub-plate.btn::after { content:none; }
+.lobby-hub .hub-plate--loadout { flex-wrap:wrap; row-gap:4px; }
+.lobby-hub .hub-plate--loadout .btn__label { flex:1 1 auto; }
 .lobby-hub .hub-entries { grid-column:2; grid-row:2; flex-direction:column; align-items:stretch; min-width:0; width:min(100%,900px); justify-self:center; padding-bottom:16px; }
 .hub-entries__context { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px 12px; min-width:0; }
 .hub-entries__context:empty { display:none; }
@@ -1454,7 +1461,8 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
 .lobby-hub .tips__text { min-height:0; overflow-y:auto; line-height:1.6; margin:12px 0 0; font-size:max(12px,calc(.17 * var(--utility-text,var(--t)))); }
 @media (max-width:1100px) and (min-aspect-ratio:4/3) {
   .lobby-hub .hub-stage { grid-template-columns:minmax(0,clamp(175px,21vw,220px)) minmax(0,1fr) minmax(0,clamp(175px,21vw,220px)); gap:16px 24px; padding:16px 24px; }
-  .lobby-hub .hub-entries { grid-column:2 / -1; }
+  .lobby-hub .hub-plate { column-gap:6px; }
+  .lobby-hub .hub-plate__label, .lobby-hub .hub-plate .btn__label { font-size:max(15px,calc(.22 * var(--utility-text,var(--t)))); }
 }
 @media (max-height:560px) and (min-aspect-ratio:4/3) {
   .lobby-hub .hub-stage { min-height:280px; grid-template-rows:minmax(100px,1fr) auto; padding-block:10px; gap:10px 20px; }
@@ -1466,7 +1474,7 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
   .lobby-hub .hub-entry { height:102px; padding:10px 16px; }
   .lobby-hub .hub-entry__name { font-size:max(22px,calc(.3 * var(--utility-text,var(--t)))); }
   .lobby-hub .hub-entry__hint { margin-top:6px; }
-  .lobby-hub .hub-plate { height:58px !important; min-height:58px; }
+  .lobby-hub .hub-plate { min-height:58px; }
   .lobby-hub .tips { padding:8px; }
   .lobby-hub .tips__head { gap:4px; }
   .lobby-hub .tips__head > .micro { display:none; }
@@ -1476,7 +1484,7 @@ button.ach-card__ava:hover, button.ach-card__ava:focus-visible { border-color: v
 @media (max-aspect-ratio:4/3), (max-width:760px) {
   .lobby-hub .hub-stage { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; gap:20px; padding:20px; }
   .lobby-hub .hub-center, .lobby-hub .hub-side, .lobby-hub .hub-right, .lobby-hub .hub-entries { grid-column:1; grid-row:auto; width:100%; }
-  .lobby-hub .hub-side { order:3; min-height:auto; overflow:visible; }
+  .lobby-hub .hub-side { order:3; min-height:auto; overflow-x:clip; overflow-y:visible; }
   .lobby-hub .hub-right { order:4; min-height:240px; }
   .lobby-hub .hub-center { padding:24px 0; }
   .lobby-hub .hub-entries { padding-bottom:0; }

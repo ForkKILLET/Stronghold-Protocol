@@ -1369,8 +1369,9 @@ setting writes `sp.pref.loadout.view` null so 干员调配 opens on the setting'
 Tests: `test/ui/regulation-lobby.test.js`, `test/ui/protocol-db.test.js`, `gameLogic.test.js` (`classicUi`),
 `lobby-hub.e2e.test.js` (规程 desktop, two phones, 经典界面, 协议数据库 on a desktop and a phone).
 
-The main lobby uses symmetric side rails on desktop, with the emblem at the horizontal viewport center, utilities on the
-left and 作战提示 on the right. Compact portrait layouts stack the start actions, utilities and tips without overlapping.
+The main lobby uses symmetric side rails, with the emblem and mode entry grid at the horizontal viewport center,
+utilities on the left and 作战提示 on the right. The utility rail wraps long labels and badges and scrolls only
+vertically. Compact portrait layouts stack the start actions, utilities and tips without overlapping.
 
 ### 规程 theme screen 「更换主题」 (§37.404)
 
