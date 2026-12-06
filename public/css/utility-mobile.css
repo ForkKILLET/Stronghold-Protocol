@@ -632,7 +632,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
 .room-options__actions .btn { min-height:44px; }
 
 @media (max-height:560px) and (orientation:landscape) {
-  .lobby-hub .hub-stage { min-height:0; grid-template-rows:minmax(48px,1fr) auto; padding:8px 16px; gap:8px 20px; }
+  .lobby-hub .hub-stage { min-height:0; grid-template-rows:minmax(100px,1fr) auto; padding:8px 16px; gap:8px 20px; }
   .lobby-hub .hub-center { min-height:48px; }
   .lobby-hub .hub-entries { padding:0; }
   .lobby-hub .hub-entry { height:clamp(72px,21vh,96px); padding:6px 12px; }
@@ -793,3 +793,7 @@ html:not(.sp-in-match) .toast__count { font-size:max(11px,calc(.14 * var(--t)));
 .resource-modal .resource-status__head .resource-choice { flex:none; min-height:36px; color:var(--text-hi); }
 .resource-modal p.resource-description { font-size:max(12px,calc(.14 * var(--utility-text,var(--t)))); color:var(--text-md); line-height:1.65; }
 .resource-modal .resource-manager__status > .resource-description { margin-top:10px; }
+
+@media (max-width:760px) and (max-height:560px) and (orientation:landscape) {
+  .lobby-hub .hub-stage { grid-template-rows:none; }
+}

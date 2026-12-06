@@ -961,8 +961,8 @@ export function LobbyScreen() {
           <span class="hub-plate__glyph"><${Icon} name="image" /></span><span class="hub-plate__label">${t('更换主题')}</span>
         </button>` : null}
         <${LoadoutButton} from="lobby" size="lg" class="lobby-loadout hub-plate hub-plate--loadout" label=${t('干员调配')} />
-        <${TipsPanel} />
       </aside>
+      <aside class="hub-right"><${TipsPanel} /></aside>
       <section class="hub-entries" aria-label=${t('模拟方式')}>
         ${matchQueue ? html`<${MatchQueuePanel} queue=${matchQueue} onCancel=${cancelMatchmaking} prepMultiplier=${prepChoiceMultiplier(prepChoice)} battleSpeed=${battleSpeed} onOptions=${()=>setOptionsOpen(true)} />` : null}
         <div class="hub-entries__context"><${VersionSwitch} /><${ResumeMatchButton} /></div>

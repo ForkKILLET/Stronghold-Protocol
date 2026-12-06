@@ -1,9 +1,9 @@
-// 「更换主题」 (§37.404): the official 规程 theme screen, after the owner's recording of 2026-11-30 (video 1, 3:25–4:44).
+// 「更换主题」 (§37.404): theme management with the shared PageHeader, plus in-match previews.
 // A full-screen overlay over any route (<ThemeScreenHost/>, mounted once by main.js), opened from the 规程 lobby's
-// bottom-left 更换主题 (ThemeEntry; outside 设置「经典界面」) and from 设置 → 界面主题 (ui/themeSettings.js).
+// left-hand 更换主题 (outside 设置「经典界面」) and from 设置 → 界面主题 (ui/themeSettings.js).
 //   * Browse: the chosen theme's preview picture (the pack's preview.webp, the official skin_pre_*: a match in that
 //     theme with its HUD and shop) at the left; down the right the installed themes as their thumbnails (更新时间 on top
-//     flips the order) — the white select frame on the chosen one, the official applied mark on the one in use; along the
+//     flips the order) — the mint select frame on the chosen one, the official applied mark on the one in use; along the
 //     bottom its name and description, 卫戍语音 (a theme with voice lines), 效果预览 and 设置主题 / 已设置, which applies
 //     it as 设置 → 界面主题's 使用 does (uiTheme.js applyThemeChoice). Under the list, 导入主题包 (not in the official
 //     screen; the owner's request of 2026-11-30): a theme pack .zip imported as 设置 → 界面主题 imports it (uiTheme.js
@@ -18,10 +18,11 @@
 //   * 卫戍语音: the theme's background art and its lines (official titles, ui/themeScreenModel.js voiceRows) in the
 //     player's 语音语言 (Chinese where the theme has no such dub, as a match speaks them); a tap plays the line at the
 //     干员语音 volume (uiTheme.js playThemeVoiceLine), another tap stops it.
-// The back plate (and Esc) goes back from a sub-view, then closes. Styles: css/screens/theme.css.
+// The shared back button (and Esc) goes back from a sub-view, then closes. Styles: css/screens/theme.css.
 
-import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
-import { html, Icon, useModalFocus } from '../ui/components.js';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
+import { html, Button, Icon, useModalFocus } from '../ui/components.js';
+import { PageHeader } from '../ui/pageHeader.js';
 import { Img, PlayerAvatar } from '../ui/gameComponents.js';
 import { data, useData, localAsset } from '../data.js';
 import { createStore, useStore, selectRoute } from '../store.js';
@@ -187,7 +188,7 @@ function ThemeScreen() {
       const target = view === 'effects' ? box.querySelector('.tscr-fx__btn')
         : view === 'voice' ? box.querySelector('.tscr-vo__row')
         : box.querySelector(from === 'voice' ? '[data-testid="theme-voice"]' : '[data-testid="theme-effects"]');
-      (target || box.querySelector('.tscr__back'))?.focus();
+      (target || box.querySelector('.app-back'))?.focus();
     });
     return () => cancelAnimationFrame(id);
   }, [view]);
@@ -228,9 +229,9 @@ function ThemeScreen() {
   return html`<div class="tscr" ref=${boxRef} role="dialog" aria-modal="true" aria-label=${t('更换主题')} tabindex="-1"
       data-testid="theme-screen" data-view=${view}>
     <div class="tscr__bg" aria-hidden="true"></div>
-    <button type="button" class="tscr__back" onClick=${back} title=${t('返回')} aria-label=${t('返回')} data-testid="theme-screen-back">
-      <${Icon} name="chevronLeft" />
-    </button>
+    <${PageHeader} onBack=${back} backTestId="theme-screen-back" title=${view === 'effects' ? t('效果预览') : view === 'voice' ? t('卫戍语音') : t('更换主题')}
+      micro=${view === 'effects' ? 'THEME EFFECTS' : view === 'voice' ? 'THEME VOICE' : 'UI THEME'} />
+    <main class="tscr__body">
     ${chosen && view === 'browse' ? html`<${ThemeBrowse} entries=${entries} chosen=${chosen} activeId=${activeId} order=${order}
       onOrder=${() => setOrder((o) => (o === 'desc' ? 'asc' : 'desc'))} onChoose=${(id) => { setChosenId(id); setBroken(false); setNote(null); }}
       voice=${hasVoice(chosen, groups)} busy=${busy} broken=${broken} note=${note} onApply=${apply}
@@ -238,6 +239,7 @@ function ThemeScreen() {
     ${chosen && view === 'effects' ? html`<${ThemeEffects} key=${chosen.id} entry=${chosen} groups=${groups} still=${still} />` : null}
     ${chosen && view === 'voice' ? html`<${ThemeVoice} key=${chosen.id} entry=${chosen} groups=${groups} lang=${settings.voiceLang}
       quiet=${settings.muted === true || !(Number(settings.voice) > 0)} />` : null}
+    </main>
     <input ref=${zipRef} type="file" accept=".zip,application/zip" class="theme-file" tabindex="-1" aria-hidden="true"
       data-testid="theme-screen-import-zip" onChange=${onZip} />
   </div>`;
@@ -309,20 +311,10 @@ function ThemeBrowse({ entries, chosen, activeId, order, onOrder, onChoose, voic
         ${note ? html`<p class=${cx('tscr__note', note.ok && 'is-ok')} role="status" data-testid="theme-screen-import-note">${note.text}</p>` : null}
       </div>
       <div class="tscr__acts">
-        ${voice ? html`<button type="button" class="tscr__small" onClick=${onVoice} data-testid="theme-voice">
-          <${Img} src=${outer('variant_skin_voice_icon')} class="tscr__smallico" fallback=${html`<${Icon} name="mic" class="tscr__smallico" />`} />
-          <span>${t('卫戍语音')}</span>
-        </button>` : null}
-        <button type="button" class="tscr__small" onClick=${onEffects} data-testid="theme-effects">
-          <${Img} src=${outer('variant_skin_effect_icon')} class="tscr__smallico" fallback=${html`<${Icon} name="search" class="tscr__smallico" />`} />
-          <span>${t('效果预览')}</span>
-        </button>
-        <button type="button" class=${cx('tscr__apply', applied && 'is-applied', outer('variant_skin_btn_confirm') && 'has-art')} disabled=${applied || busy}
-            onClick=${onApply} data-testid="theme-apply"
-            style=${outer('variant_skin_btn_confirm') ? { '--tscr-btn': `url("${outer(applied ? 'variant_skin_btn_selected' : 'variant_skin_btn_confirm')}")` } : null}>
-          <span class="tscr__applyico" aria-hidden="true"><${Icon} name="check" /></span>
-          <span class="tscr__applytxt">${applied ? t('已设置') : t('设置主题')}</span>
-        </button>
+        ${voice ? html`<${Button} class="tscr__small" icon="mic" onClick=${onVoice} data-testid="theme-voice">${t('卫戍语音')}<//>` : null}
+        <${Button} class="tscr__small" icon="search" onClick=${onEffects} data-testid="theme-effects">${t('效果预览')}<//>
+        <${Button} variant="primary" class=${cx('tscr__apply', applied && 'is-applied')} icon="check" disabled=${applied} loading=${busy}
+          onClick=${onApply} data-testid="theme-apply">${applied ? t('已设置') : t('设置主题')}<//>
       </div>
     </footer>`;
 }
@@ -409,6 +401,17 @@ function ThemeEffects({ entry, groups, still }) {
   const [bannerSeq, setBannerSeq] = useState(-1);
   const seq = useRef(0);
   const listRef = useRef(null);
+  const stageRef = useRef(null);
+  // Fit the board to the available preview box below the shared header.
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+    const fit = () => stage.style.setProperty('--map-fit', `${Math.min(stage.clientWidth, stage.clientHeight * 1.864)}px`);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (!packId) return undefined;
     let live = true;
@@ -435,7 +438,7 @@ function ThemeEffects({ entry, groups, still }) {
   // 可露希尔's shop trap stands on the board through every effect, under the HUD and the banners (PREVIEW_TRAP_FILE)
   const trap = previewTrapUrl(groups, packId);
   return html`
-    <section class="tscr-fx__stage" aria-label=${t('效果预览')} data-testid="theme-effect-stage">
+    <section class="tscr-fx__stage" ref=${stageRef} aria-label=${t('效果预览')} data-testid="theme-effect-stage">
       <${Img} src=${outer('variant_skin_effect_preview_map')} class="tscr-fx__map" fallback=${html`<i class="tscr-fx__map tscr-fx__map--none"></i>`} />
       ${trap ? html`<img class="tscr-fx__trap" src=${trap} alt="" draggable=${false} style=${TRAP_STYLE} data-testid="theme-effect-trap" />` : null}
       ${scene?.hud ? html`<${PreviewHud} key=${`hud${play.seq}`} pack=${pack} hud=${scene.hud} still=${still} />` : null}
@@ -446,18 +449,18 @@ function ThemeEffects({ entry, groups, still }) {
         onDone=${() => setBannerSeq((s) => (s === play.seq ? -1 : s))} />` : null}
       ${picture ? html`<img key=${`pic${play.seq}`} class=${cx('tscr-fx__pic', still && 'is-still')} src=${picture.url} alt=${effectTitle(picture.n)} />` : null}
       ${!list.length && !waiting ? html`<p class="tscr-fx__none" role="status">${t('这个主题没有可以预览的效果。')}</p>` : null}
+      ${play ? html`<span class="tscr-fx__now" data-testid="theme-effect-now">${effectTitle(play.n)}</span>` : null}
     </section>
     <aside class="tscr-fx__side">
       <${Img} src=${outer('variant_skin_effect_list_desc')} class="tscr-fx__head" fallback=${html`<span class="tscr-fx__head tscr-fx__head--none">STRONGHOLD PROTOCOL</span>`} />
       <div class="tscr-fx__list" ref=${listRef} role="group" aria-label=${t('效果预览')}>
         ${list.map((e) => html`<button key=${e.n} type="button" class=${cx('tscr-fx__btn', play?.n === e.n && 'is-on')} data-effect=${e.n}
             aria-pressed=${play?.n === e.n ? 'true' : 'false'} onClick=${(ev) => start(e.n, ev.currentTarget)}>
-          <${Img} src=${outer(effectIcon(iconTheme, e.n))} class="tscr-fx__ico" fallback=${html`<i class="tscr-fx__ico tscr-fx__ico--none"></i>`} />
+          <${Img} src=${outer(effectIcon(iconTheme, e.n))} class="tscr-fx__ico" fallback=${html`<${Icon} name="play" class="tscr-fx__ico" />`} />
           <span class="tscr-fx__name">${effectTitle(e.n)}</span>
         </button>`)}
       </div>
-    </aside>
-    ${play ? html`<span class="tscr-fx__now" data-testid="theme-effect-now">${effectTitle(play.n)}</span>` : null}`;
+    </aside>`;
 }
 
 // ---- 卫戍语音 ----------------------------------------------------------------------------------------------------------
@@ -482,8 +485,6 @@ function ThemeVoice({ entry, groups, quiet, lang }) {
     stop.current = playThemeVoiceLine(row.url, () => setPlaying((k) => (k === row.key ? null : k)));
   };
   const art = entry.background || entry.preview || null;
-  const playingArt = outer('variant_skin_audio_voice_item_playing');
-  const normalArt = outer('variant_skin_audio_voice_item_normal');
   return html`
     <section class="tscr-vo__stage" aria-hidden="true">
       ${art ? html`<img class="tscr-vo__art" src=${art} alt="" draggable=${false} />` : null}
@@ -494,9 +495,8 @@ function ThemeVoice({ entry, groups, quiet, lang }) {
         ${rows == null ? html`<p class="tscr-vo__wait">${t('加载中')}</p>` : null}
         ${rows?.map((row) => {
           const on = playing === row.key;
-          const bg = on ? playingArt : normalArt;
-          return html`<button key=${row.key} type="button" class=${cx('tscr-vo__row', on && 'is-playing', bg && 'has-art')} aria-pressed=${on ? 'true' : 'false'}
-              onClick=${() => toggle(row)} style=${bg ? { '--tscr-row': `url("${bg}")` } : null}>
+          return html`<button key=${row.key} type="button" class=${cx('tscr-vo__row', on && 'is-playing')} aria-pressed=${on ? 'true' : 'false'}
+              onClick=${() => toggle(row)}>
             <span class="tscr-vo__ico" aria-hidden="true">${on ? html`<i class="tscr-vo__stop"></i>` : html`<${Icon} name="play" />`}</span>
             <span class="tscr-vo__name">${voiceRowName(row)}</span>
           </button>`;

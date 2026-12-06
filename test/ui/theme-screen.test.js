@@ -262,9 +262,10 @@ test('wiring: the lobby entry in every version outside 经典界面, 设置 → 
 
 test('the stylesheet: an overlay like 干员调配, the phone block, reduced motion, no container queries', () => {
   const css = read('public/css/screens/theme.css');
+  assert.match(read('public/js/screens/themeScreen.js'), /<\$\{PageHeader\} onBack=\$\{back\}/);
   assert.match(css, /\.tscr \{\s*position: fixed; inset: 0; z-index: 55;/);
-  assert.match(css, /@media \(max-height: 520px\) \{/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.tscr, \.tscr__preview, \.tscr-fx__pic, \.tscr-vo__art, \.theme-entry \{ animation: none; \}/);
+  assert.match(css, /@media \(max-height: 560px\) and \(orientation: landscape\) \{/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.tscr__preview, \.tscr-fx__pic, \.tscr-vo__art, \.theme-entry \{ animation: none; \}/);
   assert.doesNotMatch(css, /container-type|@container|cq[whib]\b/, 'Firefox ESR 115 / Safari 15 have no container queries');
   assert.match(css, /contain: layout paint; \/\* the banners' fixed \.mpop fills this stage, not the screen \*\//);
   // the size floors themselves: test/ui/ui-size.test.js

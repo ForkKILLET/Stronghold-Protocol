@@ -21,7 +21,7 @@ const STATUS_TEXT = {
 };
 
 /** Every page uses the same navigation geometry; only its title and return action vary. */
-export function PageHeader({ onBack, backTitle, backBusy = false, title = null, micro = null, subtitle = null, heading = null, variant = 'page', brandMark = null, language = null, visitor = false }) {
+export function PageHeader({ onBack, backTitle, backBusy = false, backTestId = undefined, title = null, micro = null, subtitle = null, heading = null, variant = 'page', brandMark = null, language = null, visitor = false }) {
   const connection = useStore(s => s.connection, shallowEqual);
   const presence = useStore(s => s.presence, shallowEqual);
   const me = useStore(s => s.me, shallowEqual);
@@ -33,7 +33,7 @@ export function PageHeader({ onBack, backTitle, backBusy = false, title = null, 
   const backButton = isTitle ? html`<span class="app-header__connection" data-back-label=${t('返回')} title=${connectionLabel} role=${connection.lastError?.code === 'SERVER_FULL' ? 'alert' : 'status'}>
     <span class="app-header__mark" aria-hidden="true">${brandMark || html`<${Icon} name="rook" />`}</span>
     <span class="sr-only">${connectionLabel}</span>
-  </span>` : html`<${BackButton} onClick=${onBack} title=${backTitle || t('返回')} busy=${backBusy} />`;
+  </span>` : html`<${BackButton} onClick=${onBack} title=${backTitle || t('返回')} busy=${backBusy} data-testid=${backTestId} />`;
   const status = html`<div class="app-header__status connection-status">
     ${visitor?html`<span class="doctor-visitor-status">${t('只读访问')}</span>`:html`
       <${PingPill} ms=${connection.ping} online=${connection.status === 'online'} />

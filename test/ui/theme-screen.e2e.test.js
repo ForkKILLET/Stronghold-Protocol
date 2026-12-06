@@ -34,7 +34,7 @@ describe('更换主题 (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 and
   before(async () => {
     const { startServer } = await import('../../server/index.js');
     puppeteer = (await import('puppeteer-core')).default;
-    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { enabled: 'all' } });
+    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, clientBuild: false, userFile: ':memory:', versions: { enabled: 'all' } });
     base = `http://127.0.0.1:${srv.port}`;
   });
 
@@ -45,9 +45,23 @@ describe('更换主题 (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 and
   /** A 规程 lobby (fresh browser). */
   async function lobby(opts = {}) {
     const c = new Client(puppeteer, base, 'theme', { w: 1920, h: 1280, lobbyVersion: REG, loadoutView: null, ...opts });
-    await c.open();
-    await c.enter('凯尔希');
-    return c;
+    try {
+      await c.open();
+      // Theme tests start as a returning player; the title's account/entry film is tested separately.
+      await c.page.evaluateOnNewDocument(() => {
+        if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+        localStorage.setItem('sp.name', '凯尔希');
+        sessionStorage.setItem('sp.entered', '1');
+        globalThis.__SP_ENTRY_FILM__ = 'off';
+      });
+      await c.page.reload({ waitUntil: 'domcontentloaded' });
+      await c.page.waitForSelector('.lobby-hub');
+      await c.page.waitForFunction(() => globalThis.__SP__?.store.get().connection.status === 'online');
+      return c;
+    } catch (error) {
+      await c.close();
+      throw error;
+    }
   }
   const settingsOf = (c) => c.page.evaluate(() => JSON.parse(localStorage.getItem('sp.pref.settings') || '{}'));
   const text = (c, sel) => c.page.evaluate((s) => document.querySelector(s)?.textContent?.trim() ?? null, sel);
@@ -260,9 +274,9 @@ describe('更换主题 (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 and
     const c = await lobby();
     try {
       const openAppearance = async () => {
-        await c.click('.lobby-settings');
+        await c.click('.lobby-hub [data-testid="settings-btn"]');
         await c.page.waitForSelector('.settings-modal', { timeout: 5000 });
-        await c.click('.settings-modal button', '外观', { optional: true, timeout: 3000 });
+        await c.click('[data-settings-tab="appearance"]');
         await c.page.waitForSelector('[data-testid="ui-theme-page"]', { timeout: 5000 });
       };
       await openAppearance();
@@ -305,7 +319,7 @@ describe('更换主题 (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 and
     }
   });
 
-  test('a phone held sideways (844 × 390): the screen, its bar and the effect list fit, taps ≥ 44 px', { timeout: 120000 }, async () => {
+  test('a phone held sideways (844 × 390): the screen, its bar and the effect list fit with the shared navigation', { timeout: 120000 }, async () => {
     const c = await lobby({ w: 844, h: 390 });
     try {
       await c.click('[data-testid="theme-screen-open"]');
@@ -314,13 +328,13 @@ describe('更换主题 (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 and
         const r = (s) => document.querySelector(s)?.getBoundingClientRect() || null;
         const inside = (b) => !!b && b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5;
         return {
-          back: inside(r('.tscr__back')), apply: inside(r('[data-testid="theme-apply"]')), effects: inside(r('[data-testid="theme-effects"]')),
-          item: inside(r('.tscr__item')), applyH: r('[data-testid="theme-apply"]')?.height || 0, backH: r('.tscr__back')?.height || 0,
+          back: inside(r('.tscr .app-back')), apply: inside(r('[data-testid="theme-apply"]')), effects: inside(r('[data-testid="theme-effects"]')),
+          item: inside(r('.tscr__item')), applyH: r('[data-testid="theme-apply"]')?.height || 0, backH: r('.tscr .app-back')?.height || 0,
           scrollX: document.documentElement.scrollWidth <= innerWidth,
         };
       });
       assert.deepEqual(layout, { ...layout, back: true, apply: true, effects: true, item: true, scrollX: true });
-      assert.ok(layout.applyH >= 44 && layout.backH >= 44, `taps ≥ 44 px: ${layout.applyH}, ${layout.backH}`);
+      assert.ok(layout.applyH >= 44 && layout.backH >= 36, `apply ≥ 44 px and shared back ≥ 36 px: ${layout.applyH}, ${layout.backH}`);
       if (PACKS) {
         await c.click('.tscr__item[data-theme-id="ac_n_iron"]');
         await c.click('[data-testid="theme-effects"]');
