@@ -149,14 +149,13 @@ export function ReplayScreen({replay,selfId,onBack,visitor=false}){
  const showShop=!!priv?.shop&&priv.alive!==false&&['PREP','ROUND_START','SP_DRAFT'].includes(pub.phase);
  return html`<div class="st st--playback" role="dialog" aria-modal="true" aria-label=${t('对局回放')}>
   <${PageHeader} onBack=${onBack} title=${t('对局回放')} micro="MATCH REPLAY" visitor=${visitor} />
-  ${versionState.error?html`<p class="st-note is-warn" role="alert">${versionState.error}</p>`:null}
   <main class="replay-main">
    ${ready?html`<${ReplayCanvas} timeline=${timeline} state=${state} time=${cursor} playerId=${playerId} field=${field} onBuffering=${buffer} navigation=${html`<${ReplayTeam} replay=${replay} state=${state} homeId=${homeId} playerId=${playerId} allowed=${allowed} onPlayer=${changePlayer} />
-   ${field?html`<div class="replay-field-nav"><${FieldSwitcher} fields=${battleFields} watching=${field.fieldId} label=${fieldLabel} onWatch=${id=>setFieldChoice(id===playerField?.fieldId?null:{round,id})} /></div>`:null}`} shop=${showShop?html`<${ReplayShop} key=${playerId} priv=${priv} pub=${pub} />`:null} />`:html`<div class="replay-field"><div class="replay-field-status"><${Spinner} />${t('正在读取…')}</div></div>`}
+   ${field?html`<div class="replay-field-nav"><${FieldSwitcher} fields=${battleFields} watching=${field.fieldId} label=${fieldLabel} onWatch=${id=>setFieldChoice(id===playerField?.fieldId?null:{round,id})} /></div>`:null}`} shop=${showShop?html`<${ReplayShop} key=${playerId} priv=${priv} pub=${pub} />`:null} />`:html`<div class="replay-field"><div class="replay-field-status">${versionState.error?html`<span role="alert">${versionState.error}</span>${versionState.retry?html`<${Button} size="sm" variant="secondary" onClick=${versionState.retry}>${t('重试')}<//>`:null}`:html`<${Spinner} />${t('正在读取…')}`}</div></div>`}
    <aside class="replay-intel">
     <header class="replay-intel-head"><div><h3>${t('操作记录')}</h3><${MicroLabel}>OPERATION RECORD<//></div>
      <p><span>${replay.players.find(p=>p.playerId===playerId)?.name}</span><span class="replay-phase">${t(PHASES[pub.phase]||N_('正在读取…'))}</span></p></header>
-    <div class="replay-intel-info">
+    ${ready?html`<div class="replay-intel-info">
     ${pub.draft?html`<div class="replay-choices">${t('策略选择')}<pre>${replay.players.map(p=>p.name+': '+(data.lookup('bands',pub.draft.picks?.[p.playerId] || pub.draft.focus?.[p.playerId])?.name || t('尚未选择'))).join('\n')}</pre></div>`:null}
     ${pub.bondChoice ? html`<div class="replay-choices"><b>${t('选择盟约组')}</b><span>${pub.bondChoice.picked==null?t('尚未选择'):t('第 {n} 组',{n:pub.bondChoice.picked+1})}</span></div>`:null}
     ${pub.diyCheck ? html`<div class="replay-choices"><b>${t('选择自编')}</b><span>${Array.isArray(pub.diyCheck.picks?.[playerId])?pub.diyCheck.picks[playerId].map(id=>data.lookup('backups', 'units')?.[priv?.diy?.[id]?.charId]?.name || priv?.diy?.[id]?.charId || id).join('、') || t('不带入自选'):t('尚未选择')}</span></div>`:null}
@@ -164,7 +163,7 @@ export function ReplayScreen({replay,selfId,onBack,visitor=false}){
     ${priv?.commandDraft?.cards ? html`<div class="replay-choices"><b>${t('更换指令')}</b>${priv.commandDraft.cards.map(c=>html`<${RichText} as="p" text=${commandText(c)} />`)}</div>`:null}
     ${pub.sp?html`<div class="replay-choices">${pub.sp.name || t('选择奖励')}${pub.sp.cards.map(c=>html`<span>${c.name || c.id}${pub.sp.taken?.[c.idx]?t('（已选）'):''}</span>`)}</div>`:null}
     ${priv?.personalChoice?.cards?html`<div class="replay-choices">${t('选择奖励')}${priv.personalChoice.cards.map(c=>html`<span>${c.name || c.id}</span>`)}</div>`:null}
-    </div>
+    </div>`:null}
     <${ReplayOperations} rounds=${timeline.rounds} round=${round} actions=${actions} active=${active} playerId=${playerId}
       seekRevision=${seekRevision} onSeek=${seek} />
    </aside>

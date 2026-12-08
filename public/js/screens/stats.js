@@ -178,9 +178,9 @@ export function Overview({ agg, gd, account }) {
 }
 
 /** 策略: per-band used / passed / pass rate, most used first (the user's headline ask). */
-export function Bands({ agg, gd }) {
+export function Bands({ agg, gd, version = null }) {
   const rows = Object.entries(agg.bands).sort((a, b) => (b[1].games - a[1].games) || (b[1].wins - a[1].wins));
-  const lookupBand = useArchiveBands(rows.map(([id]) => id), gd);
+  const lookupBand = useArchiveBands(rows.map(([id]) => id), gd, version);
   return html`<${Section} title=${t('策略')} micro="STRATEGIES">
     ${rows.length ? html`<div class="st-tablewrap"><table class="st-table">
       <thead><tr><th>${t('策略')}</th><th class="num">${t('使用局数')}</th><th class="num">${t('通过局数')}</th><th class="st-rate">${t('通过率')}</th></tr></thead>
@@ -271,8 +271,7 @@ function HistoryRow({ rec, gd, onOpen, onPlay, onPin, onShare, publicId, allowSh
   const quit = rec.end === 'quit';
   const counted = countsTowardStats(rec);
   const won = self ? !!self.victory : !!rec.victory;
-  const currentVersion = useStore(shownVersion);
-  const band = self?.bandId && recordVersion(rec) === currentVersion ? gd.band(self.bandId) : null;
+  const band = useArchiveBands([self?.bandId], gd, recordVersion(rec))(self?.bandId);
   const rounds = roundsOf(rec);
   const known = Number.isFinite(self?.roundsPassed) || Number.isFinite(rec.roundsPassed);
   // another version's settlement needs its data on the page (see the header): offered as a switch outside a room
@@ -293,7 +292,7 @@ function HistoryRow({ rec, gd, onOpen, onPlay, onPin, onShare, publicId, allowSh
     <td class="st-t">${dateTime(rec.t)}${rec.deviceOnly?html`<em class="st-chip">${t('仅此设备')}</em>`:null}</td>
     <td>${difficultyName(rec.difficulty)}</td>
     <td>${rec.roomMode === 'solo' ? t('单人') : rec.roomMode === 'coop' ? t('同盟') : '—'}</td>
-    <td><span class="st-band">${band ? html`<${BandIcon} bandId=${band.bandId} size="xs" />${band.name}` : self?.bandId || '—'}</span></td>
+    <td><span class="st-band">${band ? html`<${BandIcon} bandId=${band.bandId} rec=${band} size="xs" />${band.name}` : self?.bandId || '—'}</span></td>
     <td class="st-res">${quit ? html`<span class="t-quit">${t('中途退出')}</span>` : html`<span class=${won ? 't-win' : 't-lose'}>${won ? t('胜') : t('负')}</span>`}
       ${!counted ? html`<em class="st-chip">${t('不计入统计')}</em>` : null}
       <${VersionTag} version=${rec.version ?? null} compact=${true} class="st-chip" />${isModdedRecord(rec) ? html`<em class="st-chip">${t('非官方')}</em>` : null}</td>
@@ -355,7 +354,7 @@ function Replay({ rec, actions, offline }) {
     }catch{if(!controller.signal.aborted)setMetrics(current=>({...current,offline:true}));}
     finally{if(!controller.signal.aborted)setMetricsLoading(false);flight.current=null;}
   };
-  if (versionState.error) return html`<p class="st-note is-warn" role="alert">${versionState.error}</p>`;
+  if (versionState.error) return html`<p class="st-note is-warn" role="alert">${versionState.error}${versionState.retry?html`<${Button} size="sm" variant="secondary" onClick=${versionState.retry}>${t('重试')}<//>`:null}</p>`;
   if (!gd.ready || !versionState.ready) return html`<div class="st-loading"><${Spinner} size="md" /></div>`;
   return html`<${ResultView} res=${res} pub=${null} myId=${rec.selfId} quiet=${true} actions=${actions} metricsRunner=${metrics} metricsLoading=${metricsLoading} onMetricsOpen=${loadMetrics} content=${rec.content ? { cs: rec.content.cs, vanilla: false, plugins: rec.content.plugins } : null} />`;
 }
@@ -535,7 +534,7 @@ function StatsScreen({ tab }) {
         : stats.newer&&!profile.enabled ? html`<p class="st-empty">${t('检测到更新版本的统计数据，请先升级客户端再查看，以免覆盖数据。')}</p>`
         : tab==='achievements' ? achievement?html`<${AchievementContent} s=${achievement} gd=${gd} />`:html`<div class="st-loading"><${Spinner} size="md" /></div>`
         : !agg.count ? html`<div class="st-empty"><p>${loading?t('正在读取…'):offline&&!account?t('此设备尚无档案缓存，请稍后刷新；已有本机记录仍可查看。'):t('还没有记录 —— 完成一局对局后，这里会开始积累。')}</p>${!empty?html`<${Button} variant="secondary" onClick=${()=>statsStore.set({tab:'history'})}>${t('查看此设备的旧记录')}<//>`:null}</div>`
-        : tab==='bands' ? html`<${Bands} agg=${agg} gd=${gd} />`
+        : tab==='bands' ? html`<${Bands} agg=${agg} gd=${gd} version=${filterVersion} />`
         : tab==='totals' ? html`<${CombatSums} agg=${agg} />`
         : html`<${Overview} agg=${agg} gd=${gd} account=${profile.enabled} />`}
     </main>

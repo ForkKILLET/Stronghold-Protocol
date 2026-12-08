@@ -31,3 +31,16 @@ test('archive lookup stops after resolving IDs and never requests an unavailable
   assert.deepEqual(await catalog(['band_unknown'], ['unavailable-version']), {});
   assert.equal(requests.length, 1);
 });
+
+test('record-specific strategy lookup never substitutes another version for an unknown ID', async () => {
+  const requests = [];
+  const catalog = createArchiveBandCatalog({fetch:async url => {
+    requests.push(url);
+    return Response.json(JSON.parse(readFileSync(new URL(`../..${url}`,import.meta.url),'utf8')));
+  }});
+  const reg='act3autochess@V3_1_1';
+  const bands=await catalog(['band_takecare','band_bldsk'],[reg],true);
+  assert.equal(bands.band_takecare.name,'华法琳');
+  assert.equal(bands.band_bldsk,undefined);
+  assert.deepEqual(requests,['/data/versions/act3autochess-v3_1_1/bands.json']);
+});
