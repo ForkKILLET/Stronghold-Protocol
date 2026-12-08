@@ -67,7 +67,7 @@ for (const [engine, executablePath] of [
       localStorage.setItem('sp.pref.lobby.version', JSON.stringify(version));
     }, VERSION);
     await page.goto(srv.url, { waitUntil: 'domcontentloaded' });
-    await page.setViewport({ width: 1600, height: 900 });
+    await page.setViewport({ width: 1536, height: 960, deviceScaleFactor: 2 });
     await page.waitForSelector('.lobby-hub');
     await page.waitForFunction(() => globalThis.__SP__.store.get().connection.status === 'online');
     await sleep(1200); // The initial hello/content sync shares the heavy request budget.

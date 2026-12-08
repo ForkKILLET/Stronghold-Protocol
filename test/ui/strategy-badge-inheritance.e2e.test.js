@@ -24,7 +24,7 @@ for (const [engine, executablePath] of [
 ]) test(`${engine}: the current season inherits the strategy mark and pass count from historical records`, {
   skip: process.env.SP_E2E !== '1' || !existsSync(executablePath), timeout: 180000,
 }, async () => {
-  const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, roomWorkers: 0, matchWorkers: 0 });
+  const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, workers: 0, roomWorkers: 0, matchWorkers: 0, userFile: '', serverConfigFile: false });
   let browser, page;
   const problems = [];
   try {
@@ -34,7 +34,7 @@ for (const [engine, executablePath] of [
       extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2, 'fission.autostart': false, 'network.proxy.type': 0, 'webgl.disabled': true } });
     page = await browser.newPage();
     page.on('pageerror', e => problems.push(e.message));
-    page.on('response', r => { if (r.status() >= 400) problems.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    page.on('response', r => { if (r.status() >= 400 && !(r.status() === 503 && new URL(r.url()).pathname === '/api/user')) problems.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     await seedReleaseRead(page);
     await page.evaluateOnNewDocument((version, stats) => {
       if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
