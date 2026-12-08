@@ -344,7 +344,7 @@ export class Room {
       prepMultiplier: this.prepMultiplier,
       battleSpeed: this.battleSpeed,
       seats: this.seats.map((s) => (s
-        ? { seat: s.seat, playerId: s.playerId, name: s.name, ...(s.avatarId?{avatarId:s.avatarId}:{}), isBot: s.isBot, ready: s.ready, connected: s.connected && !s.left,
+        ? { seat: s.seat, playerId: s.playerId, name: s.name, ...(s.avatarId?{avatarId:s.avatarId}:{}), ...(s.publicId?{publicId:s.publicId}:{}), isBot: s.isBot, ready: s.ready, connected: s.connected && !s.left,
           ...(!s.isBot && s.card ? { card: s.card } : {}),
           ...(this.modded && !s.isBot ? { content: s.content || 'loading' } : {}) }
         : null)),
@@ -597,6 +597,7 @@ export class Lobby {
     // live socket) answers the requester alone, so hello spam cannot amplify into room-wide traffic.
     let changed = !seat.connected;
     if(seat.avatarId !== session.avatarId){seat.avatarId=session.avatarId;changed=true;}
+    if(seat.publicId !== session.publicId){seat.publicId=session.publicId;changed=true;}
     seat.connected = true;
     if (!room.match && seat.name !== session.name) { seat.name = session.name; changed = true; }
     if (!room.hostId) { this.migrateHost(room); changed = true; }
@@ -845,6 +846,8 @@ export class Lobby {
           seat: s.seat,
           playerId: s.playerId,
           name: session?.name || (typeof s.name === 'string' && s.name ? s.name : t('博士')),
+          avatarId: session?.avatarId || s.avatarId || null,
+          publicId: session?.publicId || s.publicId || null,
           isBot,
           ready: !!s.ready,
           connected: false,
@@ -982,7 +985,7 @@ export class Lobby {
     const difficulty = typeof checkpoint.difficulty === 'string' && checkpoint.difficulty ? checkpoint.difficulty : 'NORMAL';
     try {
       const match = new this.MatchClass({
-        userPersistence:!!this.users, roomCode, mode, difficulty, modeId: modeIdFor(mode, difficulty), seats,
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode, mode, difficulty, modeId: modeIdFor(mode, difficulty), seats,
         consoleEnabled: false, aiPicksLast: !!checkpoint.aiPicksLast, seed: Number(checkpoint.seed) >>> 0, matchNo: room ? Math.max(1, room.matchCount) : 1,
         data: this.safeData(), workerPool: this.workerPoolFor(room?.code || roomCode), log: this.log, now: this.now,
         send: (playerId, msg, encoded) => (ctx.live ? this.queueMatchSend(ctx, playerId, msg, encoded) : false),
@@ -1034,7 +1037,7 @@ export class Lobby {
       members: seats, lastPublic: null, sharedResult: null, results: new Map(), profileUsers:Object.fromEntries(seats.map(s=>[s.playerId,s.userId || this.registry.byId(s.playerId)?.userId || null])) };
     try {
       const match = await this.matchWorkerPool.create(roomCode, {
-        userPersistence:!!this.users, roomCode, mode, difficulty, modeId: modeIdFor(mode, difficulty), seats, consoleEnabled: false, aiPicksLast: !!checkpoint.aiPicksLast,
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode, mode, difficulty, modeId: modeIdFor(mode, difficulty), seats, consoleEnabled: false, aiPicksLast: !!checkpoint.aiPicksLast,
         seed: Number(checkpoint.seed) >>> 0, matchNo: room ? Math.max(1, room.matchCount) : 1,
       }, {
         created: (match) => this.attachQueuedWorker(ctx, room, match),
@@ -2078,11 +2081,11 @@ export class Lobby {
     if (host && !checkpoint) host.ready = true;
     const seats = checkpoint
       ? checkpoint.players.map((p) => ({
-        seat: p.seat, playerId: p.playerId, name: p.name, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || null, isBot: !!p.isBot, connected: false,
+        seat: p.seat, playerId: p.playerId, name: p.name, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || null, publicId:p.publicId || null, isBot: !!p.isBot, connected: false,
         skins: p.isBot ? null : p.skins || null, loadout: p.isBot ? null : (p.loadout || null), ops: p.isBot ? null : p.ops || null, notOwned: p.isBot ? null : p.standIns || null, diy: p.isBot ? null : p.diy || null,
       }))
       : room.seats.filter(Boolean).map((s) => ({
-        seat: s.seat, playerId: s.playerId, name: s.name, userId:this.registry.byId(s.playerId)?.userId || null, avatarId:s.avatarId || null, isBot: s.isBot, connected: s.connected,
+        seat: s.seat, playerId: s.playerId, name: s.name, userId:this.registry.byId(s.playerId)?.userId || null, avatarId:s.avatarId || null, publicId:s.publicId || this.registry.byId(s.playerId)?.publicId || null, isBot: s.isBot, connected: s.connected,
         skins: s.isBot ? null : s.skins || null, loadout: s.isBot ? null : s.loadout || null, ops: s.isBot ? null : s.ops || null, notOwned: s.isBot ? null : s.notOwned || null, diy: s.isBot ? null : s.diy || null,
       }));
     const ctx = { live: false, ended: false, disposed: false, match: null, workerKey: room.code,
@@ -2093,7 +2096,7 @@ export class Lobby {
     const matchNo = checkpoint ? Math.max(1, room.matchCount) : room.matchCount + 1;
     try {
       const match = await this.matchWorkerPool.create(room.code, {
-        userPersistence:!!this.users, roomCode: room.code, mode: room.mode, difficulty: room.difficulty, modeId: modeIdFor(room.mode, room.difficulty),
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode: room.code, mode: room.mode, difficulty: room.difficulty, modeId: modeIdFor(room.mode, room.difficulty),
         seats, spectators: room.spectators.map((s) => s.playerId), consoleEnabled: !!room.consoleEnabled,
         hostId: room.hostId, ...(room.content ? { cs: room.content.cs } : {}),
         seed, matchNo, aiPicksLast: !!room.aiPicksLast,
@@ -2145,11 +2148,11 @@ export class Lobby {
     if (host && !checkpoint) host.ready = true;
     const seats = checkpoint
       ? checkpoint.players.map((p) => ({
-        seat: p.seat, playerId: p.playerId, name: p.name, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || null, isBot: !!p.isBot, connected: false,
+        seat: p.seat, playerId: p.playerId, name: p.name, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || null, publicId:p.publicId || null, isBot: !!p.isBot, connected: false,
         skins: p.isBot ? null : p.skins || null, loadout: p.isBot ? null : (p.loadout || null), ops: p.isBot ? null : p.ops || null, notOwned: p.isBot ? null : p.standIns || null, diy: p.isBot ? null : p.diy || null,
       }))
       : room.seats.filter(Boolean).map((s) => ({
-        seat: s.seat, playerId: s.playerId, name: s.name, userId:this.registry.byId(s.playerId)?.userId || null, avatarId:s.avatarId || null, isBot: s.isBot, connected: s.connected,
+        seat: s.seat, playerId: s.playerId, name: s.name, userId:this.registry.byId(s.playerId)?.userId || null, avatarId:s.avatarId || null, publicId:s.publicId || this.registry.byId(s.playerId)?.publicId || null, isBot: s.isBot, connected: s.connected,
         // DESIGN §16: the human's checked operator loadout (bots fight with the defaults)
         skins: s.isBot ? null : s.skins || null, loadout: s.isBot ? null : s.loadout || null, ops: s.isBot ? null : s.ops || null, notOwned: s.isBot ? null : s.notOwned || null, diy: s.isBot ? null : s.diy || null,
       }));
@@ -2163,7 +2166,7 @@ export class Lobby {
     if (!checkpoint) for (const seat of seats) if (!seat.isBot) Object.assign(seat, this.seatSettings(room, room.seatOf(seat.playerId), data));
     try {
       const opts = {
-        userPersistence:!!this.users, roomCode: room.code,
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode: room.code,
         mode: room.mode,
         difficulty: room.difficulty,
         // a plugin mode the host chose (header "Gameplay plugins"), else the official mode of the difficulty
@@ -2278,7 +2281,7 @@ export class Lobby {
       let seat = Number.isInteger(p.seat) && p.seat >= 0 && p.seat < MAX_SEATS && !used.has(p.seat) ? p.seat : -1;
       if (seat < 0) { for (let j = 0; j < MAX_SEATS; j++) if (!used.has(j)) { seat = j; break; } }
       used.add(seat);
-      return { ...p, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || this.registry.byId(p.playerId)?.avatarId || null, seat, connected: p.isBot ? true : p.connected !== false };
+      return { ...p, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || this.registry.byId(p.playerId)?.avatarId || null, publicId:p.publicId || this.registry.byId(p.playerId)?.publicId || null, seat, connected: p.isBot ? true : p.connected !== false };
     }).sort((a, b) => a.seat - b.seat);
     const allHumanIds = seats.filter((p) => !p.isBot).map((p) => p.playerId);
     const matchCode = room?.code || `M${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -2288,7 +2291,7 @@ export class Lobby {
     try { seed = this.seedFn() >>> 0; } catch { seed = randomInt(2 ** 32); }
     try {
       const match = await this.matchWorkerPool.create(matchCode, {
-        userPersistence:!!this.users, roomCode: matchCode, mode: owner.mode, difficulty: owner.difficulty, modeId: modeIdFor(owner.mode, owner.difficulty),
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode: matchCode, mode: owner.mode, difficulty: owner.difficulty, modeId: modeIdFor(owner.mode, owner.difficulty),
         seats, consoleEnabled: !!room?.consoleEnabled, aiPicksLast: !!room?.aiPicksLast, seed, matchNo: room ? room.matchCount + 1 : 1,
       }, {
         created: (match) => {
@@ -2338,7 +2341,7 @@ export class Lobby {
       let seat = Number.isInteger(p.seat) && p.seat >= 0 && p.seat < MAX_SEATS && !used.has(p.seat) ? p.seat : -1;
       if (seat < 0) { for (let j = 0; j < MAX_SEATS; j++) if (!used.has(j)) { seat = j; break; } }
       used.add(seat);
-      return { ...p, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || this.registry.byId(p.playerId)?.avatarId || null, seat, connected: p.isBot ? true : p.connected !== false };
+      return { ...p, userId:p.userId || this.registry.byId(p.playerId)?.userId || null, avatarId:p.avatarId || this.registry.byId(p.playerId)?.avatarId || null, publicId:p.publicId || this.registry.byId(p.playerId)?.publicId || null, seat, connected: p.isBot ? true : p.connected !== false };
     }).sort((a, b) => a.seat - b.seat);
     const allHumanIds = seats.filter((p) => !p.isBot).map((p) => p.playerId);
     const ctx = { live: true, ended: false, disposed: false, queue: true, match: null, workerKey: null, room, members: seats,
@@ -2349,7 +2352,7 @@ export class Lobby {
     ctx.workerKey = matchCode;
     try {
       const match = new this.MatchClass({
-        userPersistence:!!this.users, roomCode: matchCode,
+        userPersistence:!!this.users, replayMaxBytes:this.replayMaxBytes || 0, roomCode: matchCode,
         mode: owner.mode,
         difficulty: owner.difficulty,
         modeId: modeIdFor(owner.mode, owner.difficulty),
@@ -2395,6 +2398,7 @@ export class Lobby {
   }
 
   recordUserResult(ctx,summary,room=null){
+    const {replay,...settlement}=summary || {};summary=settlement;
     if(!this.users || !summary?.matchId || !Array.isArray(summary.players))return;
     const frame={...summary,roomMode:room?.mode || (summary.modeId?.includes('_single_')?'solo':'coop'),
       content:room?.modded?{cs:room.content.cs,plugins:(room.content.plugins || []).map(p=>`${p.id}@${p.version}`)}:null};
@@ -2402,7 +2406,7 @@ export class Lobby {
       playerId:p.playerId,victory:!!p.victory,rounds:Number(p.roundsPassed)||0,payload:{...p,frame:Object.fromEntries(Object.entries(frame).filter(([key])=>key!=='players'))}})).filter(p=>p.userId);
     if(!rows.length)return;
     if(!this.userOutbox.has(summary.matchId)){
-      this.userOutbox.set(summary.matchId,{id:summary.matchId,endedAt:Date.now(),mode:summary.modeId || '',difficulty:summary.difficulty || '',source:'server',rows});
+      this.userOutbox.set(summary.matchId,{id:summary.matchId,endedAt:Date.now(),mode:summary.modeId || '',difficulty:summary.difficulty || '',source:'server',rows,replay});
       this.onUserResultStaged?.();
     }
     this.flushUserResults();
@@ -2456,6 +2460,7 @@ export class Lobby {
   onQueuedMatchEnd(ctx, summary) {
     if (!ctx || ctx.ended || !ctx.live) return;
     this.recordUserResult(ctx,summary);
+    if(summary){summary={...summary};delete summary.replay;}
     const room = ctx.room;
     for (const p of ctx.members) if (!p.isBot) {
       const session = this.registry.byId(p.playerId);
@@ -2484,6 +2489,7 @@ export class Lobby {
   onMatchEnd(room, ctx, summary) {
     if (ctx.ended || !ctx.live || room.matchCtx !== ctx || room.disposed) return;
     this.recordUserResult(ctx,summary,room);
+    if(summary){summary={...summary};delete summary.replay;}
     ctx.ended = true;
     room.lastSummary = summary ?? null;
     room.match = null;
@@ -2762,7 +2768,7 @@ export class Lobby {
     // Main-thread membership is authoritative even before a Worker acknowledges onLeave.
     member.left = true;
     member.connected = false;
-    this.callMatchContext(ctx, 'onLeave', playerId);
+    this.holdRoomDeparture(ctx.room,this.callMatchContext(ctx, 'onLeave', playerId));
     const session = this.registry.byId(playerId);
     if (session?.activeMatchCtx === ctx) session.activeMatchCtx = null;
     if (ctx.room) this.disposeEmptyRoom(ctx.room);
@@ -2856,7 +2862,7 @@ export class Lobby {
   /** @returns {Seat} */
   humanSeat(idx, session) {
     return {
-      seat: idx, playerId: session.playerId, name: session.name, avatarId:session.avatarId || null, isBot: false, ready: false, connected: session.connected, left: false,
+      seat: idx, playerId: session.playerId, name: session.name, avatarId:session.avatarId || null, publicId:session.publicId || null, isBot: false, ready: false, connected: session.connected, left: false,
       skins: session.skins || null,
       card: session.card || null,
       loadout: session.loadout || null,
@@ -2889,7 +2895,7 @@ export class Lobby {
       seat.connected = false;
       seat.ready = false;
       if (room.matchCtx?.queue) this.leaveQueuedMatchPlayer(room.matchCtx, playerId);
-      else this.callMatch(room, 'onLeave', playerId);
+      else this.holdRoomDeparture(room,this.callMatch(room, 'onLeave', playerId));
       if (session?.activeMatchCtx === room.matchCtx) session.activeMatchCtx = null;
     } else {
       room.seats[seat.seat] = null;
@@ -2902,7 +2908,15 @@ export class Lobby {
   }
 
   /** An empty party is not an empty match: retain the original code/lane while external humans still own it. */
+  holdRoomDeparture(room,result){
+    if(!room || !room.matchCtx?.live || room.match?.ready===false || !result || typeof result.then!=='function')return;
+    room.pendingDepartures=(room.pendingDepartures || 0)+1;
+    const done=()=>{room.pendingDepartures--;this.disposeEmptyRoom(room);};
+    result.then(done,done);
+  }
+
   disposeEmptyRoom(room) {
+    if(room.pendingDepartures)return;
     if (room.disposed || room.activeHumans().length) return;
     const ctx = room.matchCtx;
     if (ctx?.queue && !ctx.ended && !ctx.disposed && ctx.members.some((p) =>
