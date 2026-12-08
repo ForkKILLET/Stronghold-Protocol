@@ -1,5 +1,7 @@
 # 合并上游时的仓库约定
 
+- 2026-12-08 按用户要求整理本服完整对局回放参考草稿 [Fork #6](https://github.com/ForkKILLET/Stronghold-Protocol/pull/6)，在历史账户基础上隔离原录制／公开分享两笔提交，附当前维护版本的代码索引、权限及时间戳边界，浏览器路径按上游环境变量惯例；此为参考而非直接合并上游 dev 的候选。参考和本服各 15 项录制／SQLite／权限／恢复回归通过，本服 Chrome／Firefox 静音验证档案入口、经营／战斗、切换视角与只读回放，截图链接已回读 200。另在上游 #1068 原 head 3199a9f32 实验：原测试 5 通过，新增 3 项分别复现同房间连续对局串局、真实双人 Boss Worker 在途 step 导致池更新／结束记录 tick 0 而实际 tick 15、损坏玩家记录仍可导入。已提交[评审意见](https://github.com/sganggs/Stronghold-Protocol/pull/1068#pullrequestreview-6233031545)并链接参考草稿。收据 `.state/pr1068-review-20261208`；限额串行零 OOM，未修改本服运行源码、未合并部署。
+
 - 2026-12-07 主线反馈：#1052–#1056 均已合入 dev。维护者在 `50bd3bae9` 修复 #1052、#1055 的 Chrome 默认路径（NixOS 路径在 macOS 上会因 existsSync 直接静默跳过）；后续公共 PR 的浏览器测试必须沿用目标分支的浏览器发现／默认路径约定（当前 Chrome 为 `process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`，可复用 `test/e2e/client.mjs` 的 CHROME），禁止将本机绝对路径用作公共测试默认值。本机 NixOS 执行时显式传 `CHROME_PATH`／`FIREFOX_PATH`；其它浏览器、素材与输出路径同样遵循上游惯例，路径依赖只放环境变量或本地夹具，认真核对预期运行的浏览器测试未被静默跳过。#1052 关闭浮窗后客户端 DOM 隐藏不代表服务端已处理 WS 退订消息；跨端状态断言应等待实际目标条件后再断言。正常合入主线时保留这两处修正。
 
 - 2026-12-06 用户要求正常发布在对局／匹配全部清空后先原子关闭新建房间、开局和匹配入口；仍有在线 WebSocket 连接时挂维护通知，等待至少 120 秒给玩家查看结算，切换后撤通知并开放入口。无人时沿用 30 秒空服复核；保留停止后的运行态保护和回滚，临时许可持久化且五分钟自动过期，取消发布也撤销。部署脚本位于个人配置仓库；仅首次由不支持维护许可的旧服务器升级时显式使用 `--allow-legacy-maintenance`，不得强制中断原局。维护入口实际 WS、队列／后台开局竞争、重启后许可与到期测试通过；类型及改动 lint 通过。收据 `.state/release-lobby-badge-20261206/maintenance`。
