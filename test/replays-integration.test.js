@@ -51,7 +51,7 @@ for(const matchWorkers of [0,1])test(`account HTTP and ${matchWorkers?'Worker':'
  const a=await api('/api/user'),cookie=a.headers.get('set-cookie').split(';')[0];
  const stranger=await api('/api/user'),other=stranger.headers.get('set-cookie').split(';')[0];
  const c=await TestClient.connect(srv.url.replace('http:','ws:')+'/ws',{wsOptions:{headers:{Cookie:cookie}}});clients.push(c);await c.hello('ReplayDoctor');
- assert.equal((await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL'})).t,'ok');
+ assert.equal((await c.request({t:'room.create',mode:'solo',difficulty:'NORMAL',version:'act2autochess'})).t,'ok');
  const room=srv.lobby.roomOf([...srv.registry.all()].find(s=>s.userId===a.data.user.id));
  assert.equal((await c.request({t:'room.start'})).t,'ok');await c.waitFor('m.public',p=>p.phase==='INFO_CHECK');
  const checkpoint=await (room.match.remote?room.match.snapshot():snapshotMatch(room.match));assert.ok(checkpoint.replayArchive);

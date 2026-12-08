@@ -107,6 +107,7 @@ for (const [engine, executablePath] of [
         throw error;
       }
       assert.equal(await page.evaluate(() => globalThis.__SP__.store.get().match.private), null);
+      for (let i = 0; i < 100 && !match._peekSubs.has(ownSpectator); i++) await sleep(50);
       assert.equal(match._peekSubs.has(ownSpectator), true);
     };
     await click(ids[0]);
