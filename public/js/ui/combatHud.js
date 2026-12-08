@@ -43,7 +43,6 @@ export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectatin
   const fields = (Array.isArray(pub?.fields) ? pub.fields : []).filter((f) => f && f.live !== false);
   // the watched field may already have finished (not live): still name it
   const label = switcherLabel(pub, watching, myId, spectating);
-  const canCycle = fields.length > 1;
   return html`<div class="chud">
     <${DpCounter} dp=${hud?.dp} />
     <div class="chud__bottom">
@@ -52,14 +51,20 @@ export function CombatHud({ pub, myId, watching, hud, myDone, onWatch, spectatin
         ${spectator ? html`<${GIcon} name="eye" /><span>${t('观战中')}</span>`
           : html`<${Icon} name="close" /><span>${t('你已被淘汰，正在观战')}</span>`}
       <//>` : null}
-      ${fields.length ? html`<div class=${cx('vswitch', !canCycle && 'is-single')}>
-        <button type="button" class="vswitch__arrow" disabled=${!canCycle} aria-label=${t('上一个战场')}
-          onClick=${() => { const n = cycleField(fields, watching, -1); if (n && n !== watching) onWatch(n); }}><${Icon} name="chevronLeft" /></button>
-        <span class="vswitch__label">${label}</span>
-        <button type="button" class="vswitch__arrow" disabled=${!canCycle} aria-label=${t('下一个战场')}
-          onClick=${() => { const n = cycleField(fields, watching, 1); if (n && n !== watching) onWatch(n); }}><${Icon} name="chevronRight" /></button>
-      </div>` : null}
+      <${FieldSwitcher} fields=${fields} watching=${watching} label=${label} onWatch=${onWatch} />
     </div>
+  </div>`;
+}
+
+/** The same arrow navigation is used in the read-only replay, with recorded fields. */
+export function FieldSwitcher({ fields, watching, label, onWatch }) {
+  if (!fields.length) return null;
+  const canCycle = fields.length > 1;
+  const step = dir => { const next = cycleField(fields, watching, dir); if (next && next !== watching) onWatch(next); };
+  return html`<div class=${cx('vswitch', !canCycle && 'is-single')}>
+    <button type="button" class="vswitch__arrow" disabled=${!canCycle} aria-label=${t('上一个战场')} onClick=${() => step(-1)}><${Icon} name="chevronLeft" /></button>
+    <span class="vswitch__label">${label}</span>
+    <button type="button" class="vswitch__arrow" disabled=${!canCycle} aria-label=${t('下一个战场')} onClick=${() => step(1)}><${Icon} name="chevronRight" /></button>
   </div>`;
 }
 

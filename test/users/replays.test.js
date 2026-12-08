@@ -79,3 +79,21 @@ test('confirmed views, small patches, full operations and paused clocks reproduc
  assert.equal(JSON.stringify(replay).includes('private chat'),false);
  assert.equal(replay.states,undefined);assert.equal(replay.players[0].userId,undefined);
 });
+
+test('replay actions are indexed by the recorded round and player, with full ordered history including the pre-game',()=>{
+ const actions=(offset)=>Array.from({length:20},(_,i)=>({kind:'action',at:offset+i,playerId:i%2?'q':'p',action:'g.refresh'}));
+ const replay={v:1,duration:100,fields:[],events:[
+  {kind:'view',key:'public',at:0,full:{round:0}},
+  {kind:'action',at:1,playerId:'p',action:'g.infoReady'},
+  {kind:'view',key:'public',at:2,full:{round:1}},
+  ...actions(3),{kind:'view',key:'public',at:23,full:{round:2}},
+  ...actions(24),
+ ]};
+ const timeline=new ReplayTimeline(replay);
+ assert.deepEqual(timeline.actionsFor(0,'p').map(a=>a.action),['g.infoReady']);
+ assert.deepEqual(timeline.actionsFor(1,'p').map(a=>a.at),[3,5,7,9,11,13,15,17,19,21]);
+ assert.deepEqual(timeline.actionsFor(1,'q').map(a=>a.at),[4,6,8,10,12,14,16,18,20,22]);
+ assert.equal(timeline.actionsFor(2,'p').length,10);
+ assert.deepEqual(timeline.actionsFor(3,'p'),[]);
+ assert.equal(timeline.actions.length,41);
+});

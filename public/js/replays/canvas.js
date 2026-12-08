@@ -7,8 +7,8 @@ import {data} from '../data.js';
 import {DEFAULT_VERSION} from '../../../shared/versions.js';
 import {t} from '../../../shared/i18n.js';
 
-export function ReplayCanvas({timeline,state,time,playerId,field,onBuffering}){
- const host=useRef(null),live=useRef(null);live.current={state,time,playerId,field};
+export function ReplayCanvas({timeline,state,time,playerId,field,onBuffering,shop,navigation}){
+ const host=useRef(null),live=useRef(null);live.current={state,time,playerId,field,hasShop:!!shop};
  const [error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
   let alive=true,view=null,sim=null,raf=0,active=null,mode=null,poolIndex=0,pools=[];
@@ -38,7 +38,7 @@ export function ReplayCanvas({timeline,state,time,playerId,field,onBuffering}){
     if(content?.version!==replay.version)simError=t('回放所需的版本内容不可用，仍可查看经营记录。');
    }
    const source=content?{get:n=>content.data[n] || data.get(n),lookup:(n,id)=>content.data[n]?.[id] || data.lookup(n,id)}:data;
-   const options={data:source,assets,signal:controller.signal,settings:settingsStore.get(),padding:()=>({top:16,bottom:16,left:16,right:16}),hud:()=>({top:0,bottom:0})};
+   const options={data:source,assets,signal:controller.signal,settings:settingsStore.get(),padding:()=>({top:16,bottom:16,left:16,right:16}),hud:()=>({top:0,bottom:host.current?.closest('.replay-field')?.querySelector('.replay-shop')?.offsetHeight || 0})};
    try{
     if(new URLSearchParams(location.search).get('render')==='fallback')throw new Error('fallback');
     view=await createFieldView(host.current,options);host.current.dataset.renderer='engine';
@@ -85,7 +85,7 @@ export function ReplayCanvas({timeline,state,time,playerId,field,onBuffering}){
       if(priv){
        view.setPrep(priv,{editable:false});
        for(const p of priv.board || [])view.setPieceDir?.(p.uid,p.dir);
-       const camera=prepCameraFor(pub,current.playerId,true);view.setCamera(camera.kind,{...camera.opts,instant:true});
+       const camera=prepCameraFor(pub,current.playerId,!current.hasShop);view.setCamera(camera.kind,{...camera.opts,instant:true});
       }
      }
      raf=requestAnimationFrame(frame);
@@ -95,5 +95,5 @@ export function ReplayCanvas({timeline,state,time,playerId,field,onBuffering}){
   })().catch(()=>{if(alive){setError(t('回放画面加载失败，请返回后重试。'));setLoading(false);onBuffering(false);}});
   return()=>{alive=false;controller.abort();cancelAnimationFrame(raf);sim?.stop();view?.destroy();onBuffering(false);};
  },[timeline]);
- return html`<div class="replay-field"><div ref=${host} class="replay-canvas" aria-label=${t('回放战场')} />${loading?html`<div class="replay-field-status"><${Spinner} />${t('正在读取…')}</div>`:null}${error?html`<p class="replay-field-status" role="status">${error}</p>`:null}</div>`;
+ return html`<div class="replay-field"><div class="replay-board"><div ref=${host} class="replay-canvas" aria-label=${t('回放战场')} />${loading?html`<div class="replay-field-status"><${Spinner} />${t('正在读取…')}</div>`:null}${error?html`<p class="replay-field-status" role="status">${error}</p>`:null}</div>${shop}${navigation}</div>`;
 }

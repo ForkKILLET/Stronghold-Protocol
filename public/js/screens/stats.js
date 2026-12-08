@@ -406,7 +406,7 @@ function StatsScreen({ tab }) {
   useEffect(() => {
     const onKey = (e) => {
       if(publicDoctorStore.get().open||boxRef.current?.querySelector('.combat-metrics'))return;
-      if (e.key !== 'Escape' || document.querySelector('.modal,.game-select-popover')) return; // a confirm dialog on top takes the Esc
+      if (e.key !== 'Escape' || document.querySelector('.modal,.game-select-popover,.st--playback .team.has-fly')) return; // a confirm dialog on top takes the Esc
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
       if(playbackRef.current)setPlayback(null);else if (replayRef.current) setReplay(null); else closeStats();
     };

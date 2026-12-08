@@ -3971,5 +3971,8 @@
   "隐藏回合": "Hidden round",
   "需服务器更新": "Server update required",
   "从当前版本全部敌人中选择。保存后，每次普通战、首领战或木桩战都会额外出场，直到移除。联防不变。": "Choose any enemy in this version. Saved enemies join each regular, boss or practice battle until removed. Joint defense stays unchanged.",
-  "训练木桩": "Training dummy"
+  "训练木桩": "Training dummy",
+  "准备阶段": "Preparation",
+  "未记录阵容": "Lineup not recorded",
+  "本回合暂无操作": "No actions this round"
 }

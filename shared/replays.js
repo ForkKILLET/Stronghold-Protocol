@@ -1,9 +1,10 @@
 // Read-only timeline over recorded wire views; checkpoints are derived, never stored in the account schema.
 import {applyStatePatch} from './stateDelta.js';
+const NO_ACTIONS=Object.freeze([]);
 export class ReplayTimeline {
  constructor(replay){
   if(replay?.v!==1||!Array.isArray(replay.events)||!Array.isArray(replay.fields)||!Number.isFinite(replay.duration))throw new Error('REPLAY_FORMAT');
-  this.replay=replay;this.checkpoints=[];this.rounds=[];this.actions=[];this.clocks=[];let states={},round=null,last=-1;
+  this.replay=replay;this.checkpoints=[];this.rounds=[];this.actions=[];this.actionsByRound=new Map();this.clocks=[];let states={},round=null,last=-1;
   replay.events.forEach((e,index)=>{
    if(!Number.isFinite(e.at)||e.at<last)throw new Error('REPLAY_TIMELINE');last=e.at;
    if(e.kind==='view'){
@@ -14,10 +15,18 @@ export class ReplayTimeline {
      this.clocks.push({at:e.at,speed:pub.paused?0:Number(pub.battleSpeed)||2});
     }
    }
-   if(e.kind==='action')this.actions.push(e);
+   if(e.kind==='action'){
+    this.actions.push(e);
+    const r=round??0;
+    if(!this.actionsByRound.has(r))this.actionsByRound.set(r,new Map());
+    const seats=this.actionsByRound.get(r);
+    if(!seats.has(e.playerId))seats.set(e.playerId,[]);
+    seats.get(e.playerId).push(e);
+   }
    if(index%100===0)this.checkpoints.push({index,at:e.at,states});
   });
  }
+ actionsFor(round,playerId){return this.actionsByRound.get(round)?.get(playerId) || NO_ACTIONS; }
  at(time){
   const ms=Math.max(0,Math.min(this.replay.duration,Number(time)||0));
   let lo=0,hi=this.checkpoints.length-1,point=null;

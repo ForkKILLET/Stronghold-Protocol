@@ -33,7 +33,7 @@ const { screenFieldId, bondOwnerId, ownerBonds, withLiveLayers, ownerBoard, stri
   detailBondOwner, toggleBond, popupView } = await import('../../public/js/ui/watchBonds.js');
 const { bondMembers, memberHeadCount } = await import('../../public/js/ui/gameLogic.js');
 const { BondStrip, BondPopup } = await import('../../public/js/ui/bondStrip.js');
-const { CombatHud } = await import('../../public/js/ui/combatHud.js');
+const { CombatHud, FieldSwitcher } = await import('../../public/js/ui/combatHud.js');
 const { cameraLayers } = await import('../../public/js/battle/observe.js');
 const { BOND_LAYER_CAP } = await import('../../shared/constants.js');
 const { data } = await import('../../public/js/data.js');
@@ -287,7 +287,8 @@ describe('§20.15 the ‹ › pill of a shared field watched with 前往查看 (
     assert.ok([...walk(shared)].some(v => hasClass(v, 'chud__layers')));
     assert.ok(![...walk(shared)].some(v => hasClass(v, 'chud__msg')));
     const legacy = CombatHud({ hintDismissed: true, spectating: true, spectator: true, pub: { fields: [{ fieldId: 'n:p2', players: ['p2'] }] }, watching: 'n:p2' });
-    assert.ok([...walk(legacy)].some(v => hasClass(v, 'vswitch')));
+    const switcher=[...walk(legacy)].find(v=>v.type===FieldSwitcher);
+    assert.ok(switcher&&[...walk(FieldSwitcher(switcher.props))].some(v=>hasClass(v,'vswitch')));
     assert.ok(![...walk(legacy)].some(v => hasClass(v, 'chud__msg')));
   });
 });

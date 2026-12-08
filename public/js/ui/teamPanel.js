@@ -374,7 +374,7 @@ function BandPopup({ band, onHold, onLeave }) {
  * roster heights (`rowH`, measured by TeamPanel), so each player stays aligned with their information. Every cell
  * pans sideways on its own (mouse drag or native touch pan); each close/reopen starts at the leftmost bond again.
  */
-function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, flyOps = null, seatBonds = null, onOp = null, rowH = null, layersDisabled = false }) {
+function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, flyOps = null, seatBonds = null, onOp = null, rowH = null, layersDisabled = false, replay = false, unavailableOps = null }) {
   const rows = useRef(null);
   const drag = useRef(null);
   const dragged = useRef(false);
@@ -394,7 +394,7 @@ function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, fly
       closeBand();
     };
     const key = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('.modal, .guide, .st, .offerov[role="dialog"]')) return;
+      if (e.key !== 'Escape' || document.querySelector('.modal, .guide, .offerov[role="dialog"]') || (!replay && document.querySelector('.st'))) return;
       e.stopPropagation();
       closeBand();
     };
@@ -455,7 +455,7 @@ function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, fly
     return html`<div key=${p.playerId} class=${cx('team__fly-row', p.playerId === myId && 'is-self')}
         style=${h ? `--fly-row-h:${h}px` : undefined}>
       ${cell('team__fly-bonds', dead, html`<${FlyBonds} bonds=${seatBonds?.[p.playerId] ?? p.bonds} ownerId=${p.playerId} onBond=${onBond} layersDisabled=${layersDisabled} />`)}
-      ${cell('team__fly-ops', dead, html`<${FlyOps} ops=${flyOps?.[p.playerId]} onOp=${onOp ? (u) => onOp(u, p) : null} />`)}
+      ${cell('team__fly-ops', dead, unavailableOps?.has(p.playerId) ? html`<span class="team__fly-unavailable" title=${t('未记录阵容')}>—</span>` : html`<${FlyOps} ops=${flyOps?.[p.playerId]} onOp=${onOp ? (u) => onOp(u, p) : null} />`)}
       <${FlyBand} bandId=${dead ? null : p.bandId} owner=${p.playerId === myId ? null : p.name}
         shown=${bandPop?.playerId === p.playerId} onOpen=${(id, owner, el) => openBand(id, owner, el, p.playerId)}
         onClose=${closeBand} onLeave=${leaveBand} />
@@ -490,7 +490,7 @@ function BondsFlyout({ players, myId, open, mounted, leaving, onBond = null, fly
  *   onFlyToggle: 浮窗展开 / 收起（game.js actions.peek → g.peek），服务端据此订阅 / 解除，观战席同样使用。
  *   online: 连接是否在线 —— false → true 的边沿会收起浮窗（服务端此时已丢弃订阅）
  */
-export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null }) {
+export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = false, observe = null, self: selfLive = null, cap = 10, uniteLocal = null, flyOps = null, seatBonds = null, onBond = null, onOp = null, layersDisabled = false, onFlyToggle = null, online = null, badges = null, replay = false, canWatchPlayer = null, unavailableOps = null }) {
   const [openPid, setOpenPid] = useState(null);
   const bondsOpen = openPid !== null;
   const [flyMounted, flyLeaving] = usePresence(bondsOpen, 200);
@@ -547,19 +547,21 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const box = el.getBoundingClientRect();
       const gutter = 6;
       const vw = globalThis.innerWidth || document.documentElement.clientWidth || 1920;
+      const boundary = replay ? el.closest('.replay-field')?.getBoundingClientRect() : null;
+      const rightEdge = boundary?.right ?? vw;
       const square = heights.length ? Math.round(Math.min(...heights)) : 64;
       const left = anchor();
       // the right-hand 指令 / 效果 column (game.js .gm__effects): keep its width free, plus a small gutter
-      const fx = el.closest('.gm__hud')?.querySelector('.gm__effects') || document.querySelector('.gm__effects');
+      const fx = replay ? null : el.closest('.gm__hud')?.querySelector('.gm__effects') || document.querySelector('.gm__effects');
       const fxRect = fx ? fx.getBoundingClientRect() : null;
       const reserve = fxRect && fxRect.width > 0 ? Math.round(vw - fxRect.left) + 8 : 18;
       el.style.setProperty('--fly-left', `${left}px`);
       el.style.setProperty('--fly-square', `${square}px`);
-      let width = Math.round(vw - box.left - left - gutter - reserve);
+      let width = Math.round(rightEdge - box.left - left - gutter - reserve);
       // a short viewport (640×360) lifts the shop's 剩余可放置角色 / 冻结 / 刷新 into the roster's height: the window ends
       // left of them, so a tap there still reaches the button (and closes the flyout) instead of landing in `.team`
       const start = box.left + left + gutter;
-      for (const tool of document.querySelectorAll('.shopbar__tools .toolbtn, .shopbar__tools .shopbar__remain')) {
+      for (const tool of (replay ? el.closest('.replay-field') : document).querySelectorAll('.shopbar__tools .toolbtn, .shopbar__tools .shopbar__remain')) {
         const r = tool.getBoundingClientRect();
         if (r.width > 0 && r.top < box.bottom && r.bottom > box.top && r.right > start) width = Math.min(width, Math.round(r.left - start - 8));
       }
@@ -598,10 +600,11 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
     const schedule = () => { if (frame == null) frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
     observer.observe(el);
+    if (replay && el.closest('.replay-field')) observer.observe(el.closest('.replay-field'));
     for (const row of el.querySelectorAll('.team__row')) observer.observe(row);
     for (const track of el.querySelectorAll('.team__fly-track')) observer.observe(track);
     // Commands and shop tools can change size while the flyout stays open, independently of the roster.
-    for (const obstacle of (el.closest('.gm') || document).querySelectorAll('.gm__effects, .shopbar, .shopbar__tools')) {
+    for (const obstacle of (el.closest('.replay-field') || el.closest('.gm') || document).querySelectorAll('.gm__effects, .shopbar, .shopbar__tools')) {
       observer.observe(obstacle);
     }
     measure();
@@ -624,7 +627,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       select(null);
     };
     const onKey = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('.bpop, .dpanel, .team__fly-bandpop, .modal, .guide, .st, .offerov[role="dialog"]')) return;
+      if (e.key !== 'Escape' || document.querySelector('.bpop, .dpanel, .team__fly-bandpop, .modal, .guide, .offerov[role="dialog"]') || (!replay && document.querySelector('.st'))) return;
       e.stopPropagation();
       select(null);
       const row = [...(aside.current?.querySelectorAll('.team__row') || [])].find(el => el.dataset.pid === openPid);
@@ -649,7 +652,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
     if (action === 'open') { select(p.playerId); return; }
     select(null);
     if (action === 'back') { noteAsked(p); observe.onBack(); }
-    else if (action === 'watch') { noteAsked(p); onWatch(p); }
+    else if (action === 'watch' && (!canWatchPlayer || canWatchPlayer(p))) { noteAsked(p); onWatch(p); }
   };
   return html`<aside ref=${aside} class=${cx('team', compact && 'team--compact', bondsOpen && 'has-fly')} aria-label=${t('同盟成员')}>
     ${players.map((p) => {
@@ -662,7 +665,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const open = bondsOpen && openPid === p.playerId;
       const back = self && (observe ? observe.observing : !!watching && !teammateFieldShown(watching, p));
       const returning = self && (back || (bondsOpen && openPid !== myId));
-      const viewing = !self && open;
+      const viewing = !self && open && (!canWatchPlayer || canWatchPlayer(p));
       const title = returning ? t('返回战场') : viewing ? t('前往查看') : `${t('同盟盟约速查')} · ${p.name}`;
       const lp = rowLp(p, pub, self ? selfLive : null, { uniteLocal, cap });
       const level = p.shopLevel;
@@ -672,7 +675,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       const streakLevel = p.alive === false ? 0 : Math.trunc(Number(p.winStreakLevel) || 0);
       const damageLevel = p.alive === false ? 0 : Math.trunc(Number(p.bossDamageLevel) || 0);
       const tip = [inTeam && !self ? `${title} · ${t('与你在同一战场')}` : title, ...avatarBadgeTips(p)].join('\n');
-      return html`<div key=${p.playerId} data-pid=${p.playerId} class=${cx('team__row', self && 'is-self', inTeam && 'is-team', watched && 'is-watched', p.alive === false && 'is-dead', open && 'is-open')}>
+      return html`<div key=${p.playerId} data-pid=${p.playerId} data-can-watch=${replay ? String(!canWatchPlayer || canWatchPlayer(p)) : undefined} class=${cx('team__row', self && 'is-self', inTeam && 'is-team', watched && 'is-watched', p.alive === false && 'is-dead', open && 'is-open')}>
         <button type="button" class=${cx('team__btn', (returning || viewing) && 'has-action')} onClick=${() => click(p, self)} title=${tip} aria-expanded=${String(bondsOpen)} aria-controls="team-bonds"
           onKeyDown=${(e) => { if (e.key === ' ') e.stopPropagation(); }}>
           <${PlayerAvatar} player=${p} self=${self} />
@@ -686,7 +689,7 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
             <${Icon} name=${returning ? 'return' : 'eye'} /></span>` : null}
         </button>
         <div class="team__info">
-          <${DoctorName} player=${p} class="team__name" />
+          ${replay ? html`<span class="team__name">${p.name}</span>` : html`<${DoctorName} player=${p} class="team__name" />`}
           <div class="team__line">
             <${LpTower} value=${lp.lp} size="sm" tone=${Number.isFinite(lp.lp) && lp.lp - lp.pending <= 5 ? 'danger' : null} pending=${lp.pending}
               tip=${rowLpTip(lp, cap)} />
@@ -706,6 +709,6 @@ export function TeamPanel({ pub, myId, watching, bubbles, onWatch, compact = fal
       </div>`;
     })}
     <${BondsFlyout} players=${players} myId=${myId} open=${bondsOpen} mounted=${flyMounted} leaving=${flyLeaving}
-      onBond=${onBond} flyOps=${flyOps} seatBonds=${seatBonds} onOp=${onOp} rowH=${rowH} layersDisabled=${layersDisabled} />
+      onBond=${onBond} flyOps=${flyOps} seatBonds=${seatBonds} onOp=${onOp} rowH=${rowH} layersDisabled=${layersDisabled} replay=${replay} unavailableOps=${unavailableOps} />
   </aside>`;
 }

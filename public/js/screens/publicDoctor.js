@@ -53,7 +53,7 @@ function PublicDoctorScreen({publicId,replayId,standalone,preview}){
  useEffect(()=>{if(!loading&&page&&initialReplay.current){const id=initialReplay.current;initialReplay.current=null;play(id);}},[loading,page]);
  useLayoutEffect(()=>{
   const previous=document.activeElement;
-  const key=e=>{if(e.key!=='Escape'||document.querySelector('.modal,.game-select-popover'))return;e.preventDefault();e.stopImmediatePropagation();if(playbackRef.current)setPlayback(null);else close();};
+  const key=e=>{if(e.key!=='Escape'||document.querySelector('.modal,.game-select-popover,.st--playback .team.has-fly'))return;e.preventDefault();e.stopImmediatePropagation();if(playbackRef.current)setPlayback(null);else close();};
   window.addEventListener('keydown',key,true);box.current?.focus();
   return()=>{window.removeEventListener('keydown',key,true);previous?.focus?.();};
  },[]);
