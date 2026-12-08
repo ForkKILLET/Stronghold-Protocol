@@ -29,6 +29,8 @@ SP_E2E=1 SP_E2E_BUILD=1 npm run check:local -- node --test --test-concurrency=1 
 
 所有工作树共用 `/run/user/<uid>/stronghold-protocol-check.lock`，防止本仓库的重任务叠跑。进程进入 `sp-local-check-*.scope`，离开 Paseo/编辑器的进程组；OOMPolicy=kill 使 scope 内的 OOM 终止该任务组。不要移除限制来重试超限测试；先检查泄漏、报告缓冲、Worker 数量或夹具规模。
 
+启动器在命令正常退出、失败或收到 HUP/INT/TERM 时回收本次 scope 的所有剩余进程，等待回收完成后才释放共享锁。浏览器即使另建进程会话，也仍在该 scope 中；中断时无需依赖 Puppeteer 的 `finally` 执行。停止超时为 5 秒，随后由 systemd 强制回收。可在本机运行 `bash tools/test-local-check.sh` 验证三种退出路径。
+
 浏览器也可能触及 `TasksMax=256`（`pthread_create` / `Target closed`，但 memory.events 没有 OOM）。先减少浏览器实例，使用隔离账户上下文；软件渲染可设 `LP_NUM_THREADS=2` 并通过 `taskset` 收窄到允许的两个 CPU。保持原线程和内存上限，不靠扩大预算掩盖失败。
 
 CI 仍按既有分片策略运行；本机不要通过设置 CI 环境变量绕过隔离。跨平台功能测试本身仍保留 Linux/Windows 支持，这个本机保护入口只针对 Linux。
