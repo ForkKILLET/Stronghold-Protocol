@@ -38,15 +38,24 @@ export function cardOperators(chessList, backups = null) {
   return [...by.values()].sort((a, b) => ((b.rarity ?? 0) - (a.rarity ?? 0)) || String(a.name).localeCompare(String(b.name), 'zh'));
 }
 
-/** Every viewer uses the seat owner's server-published choice, never their own local card. */
-export function seatPortrait(seat, { pool, m, byChar, pending = false }) {
-  if (!seat || seat.playerId == null || !Array.isArray(pool) || !pool.length) return null;
-  if (seat.isBot) return null;
-  const id = cardPortraitOperatorId(seat.card?.charId);
-  const chosen = byChar?.get(id) || pool.find((c) => c.charId === id);
+/** Resolve the published portrait once for the lobby, the intro art and its model. */
+export function seatCardAppearance(seat, { pool, byChar, pending = false }) {
+  if (!seat || seat.playerId == null || seat.isBot) return null;
+  const choice = seat.card?.charId || (typeof seat.card === 'string' ? seat.card : '');
+  const id = cardPortraitOperatorId(choice);
+  const chosen = byChar?.get(id) || pool?.find(c => c.charId === id);
   if (id && !chosen && pending) return null;
-  if (chosen) return cardPortraitUrl(seat.card.charId, m, chosen);
-  return chessPortraitUrl(m, pool[hash32(seat.playerId) % pool.length]);
+  if (chosen) return { chess: chosen, picked: true, skinId: choice !== id ? choice : null };
+  if (!Array.isArray(pool) || !pool.length) return null;
+  return { chess: pool[hash32(seat.playerId) % pool.length], picked: false, skinId: null };
+}
+
+/** Every viewer uses the seat owner's server-published choice, never their own local card. */
+export function seatPortrait(seat, ctx) {
+  const appearance = seatCardAppearance(seat, ctx);
+  if (!appearance) return null;
+  const { chess, picked, skinId } = appearance;
+  return picked ? cardPortraitUrl(skinId || chess.charId, ctx.m, chess) : chessPortraitUrl(ctx.m, chess);
 }
 
 /** Explicit profile portraits are independent of battle skins and avatars, just like profile avatars. */
@@ -101,15 +110,9 @@ export function cardContext(list, { pending = false, extra = [] } = {}) {
  * @param {{ myId?: any, myCard?: string }} [own]
  * @returns {{ chess: any, picked: boolean } | null}
  */
-export function seatOperator(seat, { byChar, pool, pending = false }, { myId, myCard } = {}) {
-  if (!seat || seat.playerId == null || seat.isBot) return null;
-  const choice = (seat.playerId === myId ? myCard : seat.card);
-  const pick = cardPortraitOperatorId(choice?.charId || choice || '');
-  const rec = pick && byChar ? byChar.get(pick) : null;
-  if (rec) return { chess: rec, picked: true };
-  if (pick && pending) return null;
-  if (!Array.isArray(pool) || !pool.length) return null;
-  return { chess: pool[hash32(seat.playerId) % pool.length], picked: false };
+export function seatOperator(seat, ctx, { myId, myCard } = {}) {
+  const appearance = seatCardAppearance(seat?.playerId === myId && seat ? { ...seat, card: myCard } : seat, ctx);
+  return appearance ? { chess: appearance.chess, picked: appearance.picked } : null;
 }
 
 /**
