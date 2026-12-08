@@ -22,7 +22,7 @@ function recording(cs){
  h.toPrep(2);h.m.finish({victory:false});const summary=h.ended;h.m.dispose();return summary;
 }
 
-for(const [engine,executablePath] of [['chrome','/run/current-system/sw/bin/google-chrome-stable'],['firefox','/run/current-system/sw/bin/firefox']]){
+for(const [engine,executablePath] of [['chrome',process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],['firefox',process.env.FIREFOX_PATH || '/Applications/Firefox.app/Contents/MacOS/firefox']]){
  test(`${engine}: full prep timeline, private archive controls, battle replay and mobile geometry`,{
   skip:process.env.SP_E2E!=='1'||!existsSync(executablePath),timeout:180000,
  },async()=>{
@@ -32,7 +32,7 @@ for(const [engine,executablePath] of [['chrome','/run/current-system/sw/bin/goog
   try{
    const summary=recording(srv.content.cs),{replay,...frame}=summary;delete frame.players;
    writeFileSync(new URL('fixture.json',out),JSON.stringify(replay));
-   browser=await puppeteer.launch({browser:engine,executablePath,headless:true,args:engine==='chrome'?['--no-sandbox','--no-proxy-server','--mute-audio','--use-angle=swiftshader']:[],extraPrefsFirefox:{'webgl.force-enabled':true}});
+   browser=await puppeteer.launch({browser:engine,executablePath,headless:true,args:engine==='chrome'?['--no-sandbox','--no-proxy-server','--mute-audio','--use-angle=swiftshader']:[],extraPrefsFirefox:{'webgl.force-enabled':true,'media.volume_scale':'0.0'}});
    const page=await browser.newPage(),errors=[],intents=[];
    page.on('pageerror',e=>errors.push(e.message));
 

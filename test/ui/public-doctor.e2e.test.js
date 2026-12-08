@@ -20,13 +20,13 @@ function recording(cs){
  h.sched.advance(500);assert.equal(h.m.handle(ps.playerId,{t:'g.freeze'}).ok,true);
  h.toPrep(2);h.m.finish({victory:false});const summary=h.ended;h.m.dispose();return summary;
 }
-for(const [engine,executablePath] of [['chrome','/run/current-system/sw/bin/google-chrome-stable'],['firefox','/run/current-system/sw/bin/firefox']])test(`${engine}: doctor privacy, anonymous links, teammate entry and public replay`,{
+for(const [engine,executablePath] of [['chrome',process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],['firefox',process.env.FIREFOX_PATH || '/Applications/Firefox.app/Contents/MacOS/firefox']])test(`${engine}: doctor privacy, anonymous links, teammate entry and public replay`,{
  skip:process.env.SP_E2E!=='1'||!existsSync(executablePath),timeout:180000,
 },async()=>{
  const server=await startServer({host:'127.0.0.1',port:0,workers:0,userFile:':memory:',quiet:true,announcementsFile:null,clientBuild:process.env.SP_E2E_BUILD==='1'});
  const out=process.env.SP_E2E_OUT||'/tmp/sp-public-doctor';mkdirSync(out,{recursive:true});let browser,guest;
  try{
-  browser=await puppeteer.launch({browser:engine,executablePath,headless:true,args:engine==='chrome'?['--no-sandbox','--mute-audio','--no-proxy-server','--use-angle=swiftshader']:[],extraPrefsFirefox:{'webgl.force-enabled':true}});
+  browser=await puppeteer.launch({browser:engine,executablePath,headless:true,args:engine==='chrome'?['--no-sandbox','--mute-audio','--no-proxy-server','--use-angle=swiftshader']:[],extraPrefsFirefox:{'webgl.force-enabled':true,'media.volume_scale':'0.0'}});
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewport({width:1440,height:900});
   await page.evaluateOnNewDocument(()=>{localStorage.setItem('sp.name','档案测试博士');sessionStorage.setItem('sp.entered','1');});
