@@ -68,6 +68,7 @@ export const SKIPPED_CI_STEPS = [
   { uses: 'actions/download-artifact', why: 'GitHub-only build transfer; local steps share their own public/build' },
   { job: 'windows', name: 'Windows compatibility tests', run: 'npm run test', why: 'manual OS lane; the local full test step already runs this command' },
   { job: 'golden', name: 'Full Golden regression check', run: 'npm run golden', why: 'run `npm run golden` separately for the full corpus' },
+  { job: 'golden-versions', name: 'Historical version Golden check', run: 'node tools/golden.mjs --version ${{ matrix.version }}', why: 'run `node tools/golden.mjs --version <id>` separately for each historical version' },
 ];
 
 /**

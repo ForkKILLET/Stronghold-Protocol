@@ -110,6 +110,24 @@ function byUnityOrder(a, b) {
   return (a.layer - b.layer) || (a.order - b.order) || (a.queue - b.queue) || (b.dist - a.dist) || (a.seq - b.seq);
 }
 
+/** Whether two clip/tweener uniform override maps carry identical values (allowing instanced draw merging). */
+export function sameOverrides(a, b) {
+  if (a === b || (!a && !b)) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i];
+    if (!Object.hasOwn(b, k)) return false;
+    const va = a[k], vb = b[k];
+    if (Array.isArray(va) || Array.isArray(vb)) {
+      if (!Array.isArray(va) || !Array.isArray(vb) || va.length !== vb.length) return false;
+      for (let j = 0; j < va.length; j++) if (!Object.is(va[j], vb[j])) return false;
+    } else if (!Object.is(va, vb)) return false;
+  }
+  return true;
+}
+
 export class OfficialFx {
   /**
    * @param {{ P: any, renderer: any, assets?: any, cam: () => any, heightAt?: (r: number, c: number) => number,
@@ -288,22 +306,35 @@ export class OfficialFx {
   }
 
   _warmStep() {
-    if (!this.warmQueue.length || !this.glr) return;
+    const q = this.warmQueue;
+    if (!q.length || !this.glr) return;
     const t0 = performance.now();
-    while (this.warmQueue.length && performance.now() - t0 < WARM_MS) {
-      const w = this.warmQueue.shift();
-      if (w.kind) this.glr.program(w.kind, w.mat);
-      else if (!this.glr.texture(w.tex, this.lite) && ++w.tries < 120) this.warmQueue.push(w); // its image still loads
+    // [ASSUMED] Cap each rendered frame to at most one synchronous program link or texture upload so phase transition
+    // banners and camera flights never chain driver stalls, and poll each still-loading image at most once per frame.
+    let left = q.length;
+    while (left-- > 0 && performance.now() - t0 < WARM_MS) {
+      const w = q.shift();
+      if (w.kind) {
+        this.glr.program(w.kind, w.mat);
+        break;
+      }
+      if (this.glr.texture(w.tex, this.lite)) break;
+      if (++w.tries < 120) q.push(w); // its image still loads (checked again next frame)
     }
   }
 
-  /** Keep a finished instance for the next play of its prefab (up to its `_preloadCnt`, POOL_MAX). */
+  /**
+   * Keep a finished instance for the next play of its prefab (up to its `_preloadCnt`, POOL_MAX). It keeps nothing of
+   * the play it finished: `owner` is a unit view (its display tree, Spine actor and textures) and `data` the caller's
+   * payload. reset() clears them only when the prefab plays again, which a rare one never does — pooled instances kept
+   * the dead unit views of every past round alive (round 103 heap snapshot: 27 of 40 UnitViews at R7).
+   */
   _recycle(fx) {
     if (fx.lite !== this.lite) return;
     let list = this.pool.get(fx.def);
     if (!list) { list = []; this.pool.set(fx.def, list); }
     const cap = Math.min(POOL_MAX, Math.max(2, Number((fx.def.pe || fx.def.proj || {})._preloadCnt) || 2));
-    if (list.length < cap) { fx.handle = null; fx.track = null; fx.onFinish = null; list.push(fx); }
+    if (list.length < cap) { fx.handle = null; fx.track = null; fx.onFinish = null; fx.owner = null; fx.data = null; list.push(fx); }
   }
 
   /** A pooled instance of a prefab, reset for another play (null when none is free). */
@@ -387,7 +418,7 @@ export class OfficialFx {
         const r = e.effect.build(e, basis, fd, frameNo);
         if (!r || !r.count) continue;
         e.kind = r.kind; e.first = r.first; e.count = r.count;
-        if (prev && prev.mat === e.mat && prev.kind === e.kind && !prev.ov && !e.ov && prev.meshKey === e.meshKey && prev.submesh === e.submesh
+        if (prev && prev.mat === e.mat && prev.kind === e.kind && sameOverrides(prev.ov, e.ov) && prev.meshKey === e.meshKey && prev.submesh === e.submesh
           && prev.first + prev.count === e.first) { prev.count += e.count; continue; }
         list[w++] = e;
         prev = e;
@@ -453,6 +484,7 @@ export class OfficialFx {
     this.clear();
     try { this.glr?.destroy(); } catch { /* the context may be gone */ }
     this.glr = null;
+    try { this.lib?.dropImages?.(); } catch { /* ignore */ }
     this.ground.destroy();
     this.over.destroy();
   }

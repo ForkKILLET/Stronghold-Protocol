@@ -4,6 +4,7 @@
 // a normal wave or the boss pairing — planned before the players' round start).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { restoreCombat } from './practice.js';
 import { PHASE, ERR } from '../../../shared/constants.js';
 import { buildNormalWave, buildBossWave } from '../waves.js';
 import { pairPlayers, bossPairSalt } from '../finalAssault.js';
@@ -473,6 +474,7 @@ export class MatchPhases {
   }
 
   startRound(r, afterStart = null) {
+    if (this.practiceRound) restoreCombat(this);
     // Every round, including boss rounds. [ASSUMED] Expire nonblocking windows at the next round.
     for (const w of this.offerWin) this._closeOffer(w);
     this.offersDispose(); // A test-console round jump must discard the older continuation too.

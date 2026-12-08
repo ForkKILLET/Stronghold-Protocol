@@ -752,7 +752,7 @@ describe('websocket lobby', () => {
   test('room.create without a difficulty: the room starts at the default (标准 [ASSUMED]), the host changes it in the room', async () => {
     // the event's 联合模拟 creates the room first and its creator changes the difficulty there (research 06 §3.2)
     const host = await pool.player('Host');
-    const r = await host.request({ t: 'room.create', mode: 'coop' });
+    const r = await host.request({ t: 'room.create', mode: 'coop', version: DEFAULT_VERSION });
     assert.equal(r.t, 'ok', JSON.stringify(r));
     const st = await host.waitFor('room.state', (s) => s.hostId === host.id && s.mode === 'coop');
     assert.equal(st.difficulty, DEFAULT_DIFFICULTY);
@@ -766,7 +766,7 @@ describe('websocket lobby', () => {
     const changed = await guest.waitFor('room.state', (s) => s.difficulty === 'HARD');
     assert.equal(seatOf(changed, guest.id).ready, false, 'the change un-readies the guest');
     const solo = await pool.player('Solo');
-    assert.equal((await solo.request({ t: 'room.create', mode: 'solo' })).t, 'ok');
+    assert.equal((await solo.request({ t: 'room.create', mode: 'solo', version: DEFAULT_VERSION })).t, 'ok');
     assert.equal((await solo.waitFor('room.state', (s) => s.hostId === solo.id)).difficulty, DEFAULT_DIFFICULTY);
     await expectOk(guest, { t: 'room.leave' });
     await expectOk(host, { t: 'room.leave' });
@@ -1208,7 +1208,7 @@ describe('websocket lobby', () => {
     const junk = [1, -1, 1.5, 'x', '', null, true, [], {}, { area: 'board', row: 1, col: 1 }, 'A'.repeat(70), 2 ** 40];
     const gen = () => {
       const r = rnd();
-      if (r < 0.12) return { t: 'room.create', mode: pick(['solo', 'coop', 'coop', 'x']), difficulty: pick(['FUNNY', 'NORMAL', 'HARD', 'ABYSS', 'nope']) };
+      if (r < 0.12) return { t: 'room.create', version: DEFAULT_VERSION, mode: pick(['solo', 'coop', 'coop', 'x']), difficulty: pick(['FUNNY', 'NORMAL', 'HARD', 'ABYSS', 'nope']) };
       if (r < 0.25) return { t: 'room.join', code: pick([...codes(), 'ZZZZ', 'abc', ...codes().map((c) => c.toLowerCase())]) || 'QQQQ' };
       if (r < 0.32) return { t: 'room.leave' };
       if (r < 0.42) return { t: 'room.ready', ready: pick([true, false, 'x']) };

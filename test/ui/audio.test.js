@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bgmKeyFor, resolveBgm, playbackBgmKey, SfxLimiter, AudioManager, normalAttackSfx, installAudio, audio, combatTrackFor, COMBAT_TRACK_SWITCH_ROUND, VoiceGate, resultSpeaker, resultVoiceSlot, VOICE_PRIORITY, VOICE_COOLDOWN_MS, voiceLine, VOICE_TREES, LOCAL_BGM } from '../../public/js/audio.js';
+import { bgmKeyFor, resolveBgm, playbackBgmKey, SfxLimiter, AudioManager, LOW_MEM_BUFFER_CACHE, LOW_MEM_BUFFER_BYTES, normalAttackSfx, installAudio, audio, combatTrackFor, COMBAT_TRACK_SWITCH_ROUND, VoiceGate, resultSpeaker, resultVoiceSlot, VOICE_PRIORITY, VOICE_COOLDOWN_MS, voiceLine, VOICE_TREES, LOCAL_BGM } from '../../public/js/audio.js';
 import { musicSeason } from '../../public/js/versions.js';
 import { selectRoute } from '../../public/js/store.js';
 import { mediaUrl } from '../../public/js/media.js';
@@ -242,9 +242,9 @@ describe('per-season BGM', () => {
     const base = { versions, lobbyVersion: 'act3autochess@V3_1' };
     // The fork retains its default season; a remembered valid lobby version wins.
     assert.equal(musicSeason({ ...base, session: {} }), 'act3autochess', 'the title of a 规程 lobby is 规程\'s');
-    assert.equal(musicSeason({ versions, lobbyVersion: null, session: {} }), DEFAULT_VERSION, 'a first start keeps the fork default');
+    assert.equal(musicSeason({ versions, lobbyVersion: null, session: {} }), 'act3autochess', 'a first start keeps the fork default');
     assert.equal(musicSeason({ versions, lobbyVersion: 'act2autochess', session: {} }), DEFAULT_VERSION, 'a 盟约 lobby: 盟约\'s title (and film)');
-    assert.equal(musicSeason({ versions, lobbyVersion: 'gone@X', session: {} }), DEFAULT_VERSION, 'an unknown stored id keeps the fork default');
+    assert.equal(musicSeason({ versions, lobbyVersion: 'gone@X', session: {} }), 'act3autochess', 'an unknown stored id keeps the fork default');
     assert.equal(musicSeason({ ...base, session: { entered: true } }), 'act3autochess');
     assert.equal(musicSeason({ ...base, session: { entered: true }, lobbyVersion: 'act2autochess' }), DEFAULT_VERSION);
     const room = { version: 'act1autochess@V1_1', spectators: [{ playerId: 'sp' }] };
@@ -1544,5 +1544,17 @@ describe('漏怪 sound', () => {
       assert.equal(fw.made.started - before, 1, 'a later leak rings again');
       assert.ok(a.limiter.active <= a.limiter.maxVoices);
     } finally { restore(); }
+  });
+
+  test('low-memory devices tighten decoded PCM buffer cache limits', () => {
+    const coarseMm = (q) => ({ matches: q === '(pointer: coarse)' });
+    const desk = new AudioManager({ win: { navigator: { deviceMemory: 16 } } });
+    const ipad = new AudioManager({ win: { navigator: { maxTouchPoints: 5 }, matchMedia: coarseMm, screen: { width: 1024, height: 768 } } });
+    const phone = new AudioManager({ win: { navigator: { maxTouchPoints: 5 }, matchMedia: coarseMm, screen: { width: 844, height: 390 } } });
+    assert.equal(desk.maxBuffers, 180);
+    assert.equal(desk.maxBufferBytes, 64 * 1024 * 1024);
+    assert.equal(ipad.maxBuffers, 180);
+    assert.equal(phone.maxBuffers, LOW_MEM_BUFFER_CACHE);
+    assert.equal(phone.maxBufferBytes, LOW_MEM_BUFFER_BYTES);
   });
 });

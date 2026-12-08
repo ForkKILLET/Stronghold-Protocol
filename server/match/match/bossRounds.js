@@ -6,6 +6,7 @@ import {recordFrame} from '../../replays/capture.js';
 // RESULT.
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { extraEnemies, practiceGroups, practiceField, PracticeRunner, jumpPending } from './practice.js';
 import { PHASE, GEO } from '../../../shared/constants.js';
 import { createRng, deriveSeed } from '../../sim/rng.js';
 import { creditedKillsOf } from '../../sim/spec.js';
@@ -70,7 +71,8 @@ export class MatchBoss {
     // too; 规程 only from §37.124). A new pool (the hidden round) starts empty.
     pool.ops = new Map();
     // the round's plan (_planBossWaves: the Hidden Core's own draw, GitHub #845); a departure since keeps intact pairs
-    const groups = pairPlayers(alive, createRng(deriveSeed(this.seed, bossPairSalt(this.gd, this.round))), this.bossPairs);
+    let groups = pairPlayers(alive, createRng(deriveSeed(this.seed, bossPairSalt(this.gd, this.round))), this.bossPairs);
+    if (this.practiceRound) groups = practiceGroups(groups, this.practiceRound.seats);
     this.bossPairs = groups.map(g => g.map(p => p.playerId));
     const reuse = this.bossWaves && this.bossWaves.length === groups.length && this.bossWaves.every((w, i) => w.players.join() === groups[i].map((p) => p.playerId).join());
     this.fields = groups.map((g, i) => {
@@ -103,7 +105,7 @@ export class MatchBoss {
         rect: { ...GEO.BOSS_RECT },
         timeLimit: Infinity,
         players: inputs,
-        spawns: this._sanitizeSpawns(spawns),
+        spawns: g.reduce((list, ps, j) => extraEnemies(this, ps, list, wave.routes, j === 1), this._sanitizeSpawns(spawns)),
         routes: wave.routes,
         sharedBoss: this.bossPool,
         // the round's enemy effects for the leaders' mid-fight summons (server/sim/content/bosses.js summonMods)
@@ -116,6 +118,7 @@ export class MatchBoss {
         waveId: wave.templateId,
         bossId,
       };
+      if (this.practiceRound?.seats.has(g[0].playerId)) return practiceField(this, g[0], bopts);
       if (this.clientCombat) return { fieldId, kind: hidden ? 'hidden' : 'boss', players: g.map((p) => p.playerId), opts: bopts, battle: null, live: true };
       const battle = this.newBattle(bopts);
       try {
@@ -140,7 +143,9 @@ export class MatchBoss {
     if (this.clientCombat) { this._startFinalClient(hidden); return; }
     this._defaultWatch();
     this.markPublic();
-    this.runner = new FieldRunner(this, this.fields, {
+    const Runner = this.practiceRound ? PracticeRunner : FieldRunner;
+    if (this.practiceRound && this.fields.every(f => f.practiceOwner)) this.deadline = this.overtimeAt = 0;
+    this.runner = new Runner(this, this.fields, {
       onTick: (runner) => this._bossTick(runner),
       onDone: (runner) => this._finalDone(runner, hidden),
     });
@@ -575,6 +580,7 @@ export class MatchBoss {
   }
 
   _bossTick(runner) {
+    if (this.practiceRound && !this.fields.some(f => !f.practiceOwner && f.live)) return;
     this._applyOvertime(runner.time);
     if(this.replayMaxBytes && !this.fields.some(f=>f.cc) && runner.ticks%15===0)recordFrame(this,null,{t:'b.pool',hp:this.bossPool.hp,max:this.bossPool.maxHp,teamLp:this.teamLp,acked:Object.fromEntries(this.fields.map(f=>[f.fieldId,f.players.reduce((n,p)=>n+(this.bossPool.byPlayer.get(p)||0),0)]))});
     if (this.bossPool && this.bossPool.ops && this._finalEnding !== 'forced') {
@@ -596,6 +602,7 @@ export class MatchBoss {
     this._stopClientCombat();
     // the end condition the server registered first decides (client-side combat: _endFinal — pool 0 → victory, team LP 0
     // → defeat); a boss field's final result may never turn a defeat into a victory (user playtest #6 item 5)
+    const practiceOnly = this.practiceRound && this.fields.every(f => f.practiceOwner);
     const victory = this._finalEnding ? this._finalEnding === 'cleared' : this.bossPool.hp <= 0;
     const countPeaks = !hidden && this.hiddenCoreRule === 'peak';
     if (countPeaks) this.hiddenLayerSum = 0;
@@ -608,6 +615,7 @@ export class MatchBoss {
         const ps = this.players.get(pid);
         if (countPeaks) this.hiddenLayerSum += pp?.peakActivatedLayers ?? 0;
         if (pp) this.lastResults.set(pid, pp);
+        if (this.practiceRound?.seats.has(pid)) continue;
         if (ps) applyTempLayers(this.gd, ps, pp);
         if (pp && ps) {
           ps.stats.dmgDealt += Number(pp.damageDealt) || 0;
@@ -633,15 +641,23 @@ export class MatchBoss {
         }
       }
     }
-    this._archiveLeaderRank();
-    this._syncTeamLp();
+    if (!practiceOnly) { this._archiveLeaderRank(); this._syncTeamLp(); }
     this.deadline = 0;
     this.overtimeAt = 0;
     this.markPublic();
     this.runner = null;
+    if (practiceOnly) {
+      // Neither terminal round has an unconditional successor. Open another prep for this stage
+      // unless the host queued a jump. Only a real victory can unlock the Hidden Core.
+      this.later(this.scaled(DELAYS.SETTLE), () => {
+        if (!jumpPending(this)) this.startRound(this.round);
+      });
+      return;
+    }
     if (!hidden) {
       const eligible = victory && !!this.hiddenBossId && hiddenEligible(this.gd, { layerSum: this.hiddenLayerSum, teamLp: this.teamLp, rule: this.hiddenCoreRule });
       this.later(this.scaled(DELAYS.SETTLE), () => {
+        if (this.test && jumpPending(this)) return;
         if (eligible) {
           this.hiddenReached = true;
           this.bossPool = null;
@@ -652,7 +668,9 @@ export class MatchBoss {
         }
       });
     } else {
-      this.later(this.scaled(DELAYS.SETTLE), () => this.finish({ victory: true, hiddenCleared: victory, reason: 'victory' }));
+      this.later(this.scaled(DELAYS.SETTLE), () => {
+        if (!this.test || !jumpPending(this)) this.finish({ victory: true, hiddenCleared: victory, reason: 'victory' });
+      });
     }
   }
 }

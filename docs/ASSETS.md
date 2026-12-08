@@ -858,6 +858,15 @@ They participate in the existing asset manifest, fingerprints, preload, ZIP and 
 checks the actual files as well as their manifest entries. A file left only in an extraction sample or local/outer
 does not satisfy the canonical faction URL.
 
+Windows/CrossOver hot updates live at `Arknights_Data/PersistentData/Bundles/`, with the same relative names as
+`StreamingAssets/AB/Windows/`. `extract.py` overlays the active `hot_update_list.json` and downloaded
+`persistent_res_list.json` on the packaged index in a temporary linked tree. Matching resource `hash` values select
+downloaded replacements or unchanged packaged dependencies; when a `hash` changed, the file's `md5` — the value the
+client verifies a download against — decides, so a rebuilt or repacked bundle whose bytes are identical is still
+read. File mtimes do not select a release. Removed bundles, stale cached copies and unavailable changed bundles are
+excluded. The original install is never written. The November client is base `26-10-20-11-10-38-04170990` plus hot
+update `26-11-06-12-42-25-70182449`.
+
 - **Operators:** the pool, hidden chess, backups and DIY picks of all installed official versions, keyed by charId (`tools/assets/versions.mjs`). The installed five-version union has 269 operators, all with Front models and 264 with Back models; bards, 安洁莉娜 and “暴躁铁皮” (`char_618_acrbot`) use one facing. The plan supplies base/E2 avatars and half-body portraits, default battle Spine, every skill icon and skill sound, and sub-profession icons. Extra identities use the established `patternOperator` URL patterns.
 - **Tokens:** the union of each version’s `tokens.json` and backup/DIY summons. The manifest has 60 `token_*` entries; char/enemy-backed summons resolve through those identity tables. Pictures and available default models come from the normal plan, supplemented by the official local-client overlay ("Token models from the local client"). Five effect/marker tokens have no separate Spine and keep that documented presentation.
 - **Enemies:** 352 manifest identities across the five installed versions. 心烛 remains without an entry. The set is the union of:

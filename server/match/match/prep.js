@@ -7,6 +7,7 @@ import { PHASE } from '../../../shared/constants.js';
 import { testSlice } from '../testTrace.js';
 import { DELAYS } from './common.js';
 import { beginCommandPrep } from '../bandCommands.js';
+import { beginPractice } from './practice.js';
 
 export class MatchPrep {
   enterPrep() {
@@ -198,6 +199,7 @@ export class MatchPrep {
     for (const ps of alive) ps.resolveTemp();
     for (const ps of alive) this.dispatch(ps, 'onPrepEnd', { round: this.round });
     for (const ps of alive) ps.endPrep();
+    if (this.test) beginPractice(this);
     const r = this.round;
     if (r === this.gd.bossRound) {
       this.hiddenLayerSum = alive.reduce((s, p) => s + p.activatedLayers(), 0);

@@ -58,6 +58,8 @@ import { ASSETS_CDN, DATA_CDN } from './asset-cdn.js';
 import { rewriteAssetPaths, dataUrl } from '../../shared/cdn.js';
 import { ART_REQUEST_MS, installArtParsers, loadRuntimeImage, subscribeArtRecovery } from './resourceNetwork.js';
 import { cosmetics, createCosmeticLayers, EMPTY_MANIFEST } from './cosmetics.js';
+import { isLowMemDevice } from './deviceBudget.js';
+export { isLowMemDevice };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' && v ? v : null);
@@ -808,6 +810,15 @@ export function unloadSpineData(entry, _value, keep) {
 
 /** Spine LRU memory budget: estimated bytes (`spineDataWeight`) of idle skeletons kept while a scene is shown. */
 export const SPINE_IDLE_BYTES = 48 * 1024 * 1024;
+/** [ASSUMED] Tighter idle-skeleton byte cap on phones / <= 4 GB RAM devices. */
+export const SPINE_IDLE_BYTES_LOW_MEM = 16 * 1024 * 1024;
+/** [ASSUMED] Default maximum cached Spine skeletons (desktop vs low-memory / mobile devices). */
+export const SPINE_MAX_DESKTOP = 48;
+export const SPINE_MAX_LOW_MEM = 22;
+/** [ASSUMED] Bounded HTMLImageElement LRU cache size; large scene / lightmap / illustration assets evict first. */
+export const IMAGE_CACHE_MAX_DESKTOP = 180;
+export const IMAGE_CACHE_MAX_LOW_MEM = 96;
+const HEAVY_IMAGE_RE = /\/(?:scene|illust|skin|prepareBkg|entry)\/|lm\d+\./i;
 /** How long a released skeleton is safe from the weight budget (a prep ⇄ battle switch re-acquires within it). */
 export const SPINE_IDLE_GRACE_MS = 15000;
 /**
@@ -865,7 +876,9 @@ export function createAssets(options) {
   let manifest = isObj(opts.manifest) ? opts.manifest : null;
   let readyPromise = manifest ? Promise.resolve(manifest) : null;
   const loadImage = opts.loadImage || loadImageElement;
-  const images = new Map(); // url → { promise, value }
+  const lowMem = typeof opts.lowMem === 'boolean' ? opts.lowMem : isLowMemDevice(opts.win ?? opts.navigator ?? globalThis);
+  const imageMax = Number.isInteger(opts.imageMax) && opts.imageMax > 0 ? opts.imageMax : (lowMem ? IMAGE_CACHE_MAX_LOW_MEM : IMAGE_CACHE_MAX_DESKTOP);
+  const images = new Map(); // url → { promise, value, done } (insertion order = LRU)
   const retryDelays = Array.isArray(opts.retryDelays) ? opts.retryDelays : MANIFEST_RETRY_MS;
   const backoff = Array.isArray(opts.backoff) ? opts.backoff : MANIFEST_BACKOFF_MS;
   const wait = opts.wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -957,7 +970,7 @@ export function createAssets(options) {
       // the promise (when the unloader returns one) holds back a new load of this skeleton until it has settled
       return (opts.unloadSpine || unloadSpineData)(e, value, keep);
     },
-    max: opts.spineMax ?? 60,
+    max: opts.spineMax ?? (lowMem ? SPINE_MAX_LOW_MEM : SPINE_MAX_DESKTOP),
     // The real loader now owns per-request idle/absolute deadlines. Do not
     // detach its Promise at 20 s while useful bytes are still arriving.
     timeout: opts.spineTimeout ?? (opts.loadSpine ? ART_REQUEST_MS : 0),
@@ -967,7 +980,7 @@ export function createAssets(options) {
     // battle mode holds the cache — see the header), each after a grace that covers a prep ⇄ battle switch; evictions
     // run SPINE_EVICT_DELAY_MS after the release that allows them (a scene switch takes its models back first)
     weigh: opts.spineWeigh || ((key, value) => spineDataWeight(value)),
-    maxIdleWeight: opts.spineIdleBytes ?? SPINE_IDLE_BYTES,
+    maxIdleWeight: opts.spineIdleBytes ?? (lowMem ? SPINE_IDLE_BYTES_LOW_MEM : SPINE_IDLE_BYTES),
     quietWeight: opts.spineQuietBytes ?? 0,
     idleGrace: opts.spineIdleGrace ?? SPINE_IDLE_GRACE_MS,
     quietDelay: opts.spineQuietDelay ?? SPINE_QUIET_DELAY_MS,
@@ -982,20 +995,37 @@ export function createAssets(options) {
    */
   const failed = (u) => { try { return !!layers?.fail?.(u); } catch { return false; } };
 
+  /** Evict settled heavy scene/lightmap/illustration images first, then oldest settled LRU entries. */
+  function trimImages() {
+    if (images.size <= imageMax) return;
+    for (const [k, rec] of images) {
+      if (images.size <= imageMax) break;
+      if (rec.done && HEAVY_IMAGE_RE.test(k)) images.delete(k);
+    }
+    for (const [k, rec] of images) {
+      if (images.size <= imageMax) break;
+      if (rec.done) images.delete(k);
+    }
+  }
+
   /** Image element (cached; failures resolve to null — a cosmetic plugin's image that failed falls back: `failed`). */
   function image(u, { retry = false } = {}) {
     const s = str(u);
     if (!s) return Promise.resolve(null);
     let e = images.get(s);
     if (e?.done && !e.value && (retry || Date.now() - e.failedAt >= 60000)) { images.delete(s); e = null; }
-    if (!e) {
-      e = { value: null, done: false, promise: null, failedAt: 0 };
-      e.promise = Promise.resolve().then(() => loadImage(s)).then(
-        (img) => { e.value = img; e.done = true; e.failedAt = Date.now(); if (!img) failed(s); return img; },
-        () => { e.done = true; e.failedAt = Date.now(); failed(s); return null; },
-      );
+    if (e) {
+      images.delete(s);
       images.set(s, e);
+      return e.promise;
     }
+    e = { value: null, done: false, promise: null, failedAt: 0 };
+    e.promise = Promise.resolve().then(() => loadImage(s)).then(
+      (img) => { e.value = img; e.done = true; e.failedAt = Date.now(); if (!img) failed(s); trimImages(); return img; },
+      () => { e.done = true; e.failedAt = Date.now(); failed(s); trimImages(); return null; },
+    );
+    images.set(s, e);
+    trimImages();
     return e.promise;
   }
 
@@ -1003,7 +1033,7 @@ export function createAssets(options) {
   const recover = () => {
     if (globalThis.document?.hidden || Date.now() - lastRecovery < 1000) return;
     lastRecovery = Date.now();
-    for (const [url, entry] of images) {
+    for (const [url, entry] of [...images]) {
       if (!entry.done || entry.value) continue;
       image(url, { retry: true }).then((value) => { if (value && listeners.size) notify('image'); });
     }
@@ -1094,7 +1124,15 @@ export function createAssets(options) {
      */
     failed,
     /** Already-loaded image element or null (sync). */
-    imageNow(u) { const e = images.get(str(u) || ''); return e && e.done ? e.value : null; },
+    imageNow(u) {
+      const k = str(u);
+      if (!k) return null;
+      const e = images.get(k);
+      if (!e || !e.done) return null;
+      images.delete(k);
+      images.set(k, e);
+      return e.value;
+    },
     /**
      * Preload URLs; `onProgress(done, total, url)` after each. Resolves to { ok, failed } counts (never rejects).
      */

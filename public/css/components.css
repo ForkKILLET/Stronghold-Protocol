@@ -740,7 +740,7 @@
     repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
     linear-gradient(90deg, transparent, rgba(7, 10, 9, .93) 16%, rgba(7, 10, 9, .93) 84%, transparent);
   overflow: hidden;
-  transform-origin: center;
+  transform-origin: center; will-change: transform, opacity;
   animation: pb-open var(--t-med) var(--ease-out) backwards;
 }
 .pbanner__band::before, .pbanner__band::after {
@@ -769,10 +769,10 @@
   position: absolute;
   top: -20%;
   bottom: -20%;
-  left: -30%;
+  left: 0;
   width: 20%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22), transparent);
-  transform: skewX(-20deg);
+  transform: translate3d(-150%, 0, 0) skewX(-20deg); will-change: transform, opacity;
   animation: pb-sweep 700ms 250ms var(--ease-out) forwards;
   opacity: 0;
 }
@@ -794,7 +794,7 @@
 @keyframes pb-close { to { transform: scaleY(0); opacity: 0; } }
 @keyframes pb-line { from { transform: scaleX(0); } }
 @keyframes pb-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes pb-sweep { 0% { left: -30%; opacity: 1; } 100% { left: 120%; opacity: 0; } }
+@keyframes pb-sweep { 0% { transform: translate3d(-150%, 0, 0) skewX(-20deg); opacity: 1; } 100% { transform: translate3d(600%, 0, 0) skewX(-20deg); opacity: 0; } }
 
 /* ---- result box (ResultDialog: the round's 作战结束 dialog; GitHub #235, PR #112) ---------------------------------- */
 /* The event's in-match plate (2026-10-13, video 8:44): dark and translucent in a glowing tone-coloured frame — the robot
@@ -829,6 +829,7 @@
   border: 2px solid var(--rd);
   box-shadow: 0 0 calc(.26 * var(--ui-unit, 1rem)) var(--rd-glow), 0 0 calc(.06 * var(--ui-unit, 1rem)) var(--rd-glow), inset 0 0 calc(.3 * var(--ui-unit, 1rem)) rgba(0, 0, 0, .55), 0 calc(.1 * var(--ui-unit, 1rem)) calc(.5 * var(--ui-unit, 1rem)) rgba(0, 0, 0, .55);
   overflow: hidden;
+  will-change: transform, opacity;
   animation: rd-open 300ms var(--ease-out) backwards;
 }
 .rdialog__box::after {
@@ -837,10 +838,10 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -25%;
+  left: 0;
   width: 16%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .16), transparent);
-  transform: skewX(-20deg);
+  transform: translate3d(-156.25%, 0, 0) skewX(-20deg); will-change: transform, opacity;
   opacity: 0;
   pointer-events: none;
   animation: rd-sweep 820ms 320ms var(--ease-out) forwards;
@@ -902,7 +903,7 @@
 @keyframes rd-open { from { transform: scale(.9, .78); opacity: 0; } }
 @keyframes rd-close { to { transform: scale(.96, .86); opacity: 0; } }
 @keyframes rd-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes rd-sweep { 0% { left: -25%; opacity: 1; } 100% { left: 115%; opacity: 0; } }
+@keyframes rd-sweep { 0% { transform: translate3d(-156.25%, 0, 0) skewX(-20deg); opacity: 1; } 100% { transform: translate3d(718.75%, 0, 0) skewX(-20deg); opacity: 0; } }
 @media (max-width: 720px) {
   .rdialog__box { min-width: 0; width: 92vw; padding: calc(.26 * var(--ui-unit, 1rem)) calc(.3 * var(--ui-unit, 1rem)) calc(.22 * var(--ui-unit, 1rem)); }
   .rdialog__title { font-size: calc(.42 * var(--utility-text, var(--t))); }

@@ -16,7 +16,7 @@
 
 自动触发限本仓库 `main` 的 push 及目标为 `main` 的 PR；普通 PR 开发分支的 push 不重复运行。
 纯 Markdown／`docs/` 修改不自动触发，混合代码修改照常完整运行。`workflow_dispatch` 可在所选分支手动运行，
-默认仍为六个任务；勾选 `compatibility` 后另加 Windows / Node 22 四片及 Node 24 守卫，共 **11 个任务**。
+默认仍为六个任务；勾选 `compatibility` 后另加 Windows / Node 22 四片及 Node 24 守卫，共 **11 个任务**。另选 `historicalGolden` 可运行主线新增的五个历史版本独立 Golden 比较任务（默认仍不启用）。
 CI 守卫本身已包含于 Linux 的完整测试集合，不在综合检查中重复执行或阻止其余分片取证。Node 24 仍仅运行 `test:guards`，不代表该 Node 版本已通过完整套件。并发按事件和 ref 取消过时运行，权限保持只读。
 
 独立 Python workflow 仅在 `tools/local-extract/**`、`tools/setup.mjs`、其守卫或 workflow 文件变化时自动触发，
@@ -25,6 +25,7 @@ PR／Issue 标题标签工作流保持原行为与权限，不参与普通 push�
 
 ```bash
 gh workflow run ci.yml --ref main -f compatibility=true
+gh workflow run ci.yml --ref main -f historicalGolden=true
 gh workflow run local-extract-python.yml --ref main
 ```
 

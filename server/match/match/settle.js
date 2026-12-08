@@ -5,6 +5,7 @@ import {finishCombatCapture} from '../../users/combatCapture.js';
 // view carries) and RESULT (finish: m.result to every human still here, onEnd).
 // Installed on Match.prototype by server/match/Match.js (a method container: never instantiated; `this` is the match).
 
+import { jumpPending } from './practice.js';
 import { PHASE } from '../../../shared/constants.js';
 import { uniteSurvivors } from '../unite.js';
 import { buildResult } from '../results.js';
@@ -38,6 +39,10 @@ export class MatchSettle {
     } : null;
     const alive = this.alivePlayers();
     for (const ps of alive) {
+      if (this.practiceRound?.seats.has(ps.playerId)) {
+        if (this.uniteResultView) this.uniteResultView.losses[ps.playerId] = 0;
+        continue;
+      }
       const r = this.lastResults.get(ps.playerId) || { leaked: [], perfect: true, coins: 0, layerGains: {}, killed: 0, damageDealt: 0 };
       const counted = (r.leaked || []).filter((l) => l && l.counted !== false).length;
       const loss = uniteRan && plan.leakers.includes(ps) ? Math.min(cap, survivors.get(ps.playerId) || 0) : Math.min(cap, counted);
@@ -127,6 +132,7 @@ export class MatchSettle {
   afterSettle() {
     if (!this.alivePlayers().length) { this.finish({ victory: false, reason: 'eliminated' }); return; }
     resetRoundCounters(this); // AI bot merge-counter resets each round (server/match/botEmotes.js)
+    if (this.test && jumpPending(this)) return;
     this.startRound(this.round + 1);
   }
 
