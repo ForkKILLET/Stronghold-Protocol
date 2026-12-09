@@ -1,5 +1,7 @@
 # 合并上游时的仓库约定
 
+- 2026-12-09 复查普通战斗萨卡兹亡语进门：生产 `c31c56751` 的 regulation.js／helpers.js／fields.js 与本机及三期下半敌人数据哈希一致，#1035 亡语计数修复未回归；120 项相关回归全部通过。只读筛查近期 4 份已保存回放，1 局含目标敌人，匿名提取 8 个普通战场：8 场模拟结束时间与记录一致，第12回合两场共3个仁慈之触漏怪均 counted=true、lpr=1，总漏怪12／14 已达每回合10上限，联防拦截后结算均未损血。Chrome／Firefox 静音实际浏览器模拟一场真实战斗及单亡语可控场景，均确认进度增加1、HUD pending=1、结算25→24；首轮测试单人 modeId 旧默认错误，改实际三期模式后通过。尚缺用户现场回放／时间，无法确认该次原因，未修改玩法或生产。收据 `.state/sarkaz-leak-recheck-20261209`，限额零 OOM／无残留 scope。
+
 - 2026-12-09 按用户要求推送部署跳过启动界面及独行失效圆盘修复，Fork main / 生产 revision `c31c56751`，build `7d28a093b4ea`。复用 3,402 个相同源码成员，差异包约 1.1 MiB，上传恢复 25 秒且完整 source.tar SHA-256 一致；依赖缓存命中、资源 41,397 文件／128 分包复用、镜像内 15 项及隔离候选通过。空服一连接，关闭新局入口挂通知等待 120 秒后正常切换，force=false；容器 healthy、HTTPS、默认三期下半、维护通知及许可均清理。Chrome 实际生产标题页、开关及无代号重载验证通过，JS／CSS 与容器哈希一致、CSS 与本机构建一致，页面／HTTP 零错误，无 hello 或账户创建／开局。沿用此前双浏览器及定向测试，未重复完整模拟／Golden；限额零 OOM／无残留 scope。收据 `.state/release-startup-solo-20261209`。
 
 - 2026-12-09 按用户要求发布独行失效圆盘修复 [#1082](https://github.com/sganggs/Stronghold-Protocol/pull/1082)，基于主线 dev `e10386137`（r105），head `ecd8ec07e`；保留主线零人数进度环契约，仅增加 maxCount 上限判断并同步文档。修改前回归失败，修改后 129 项定向／文档、Chrome／Firefox 静音两期 UI、六项非测试 CI 通过（Firefox 初轮隔离工作树缺字体，补本机夹具后复验）；无全量本地 Golden／单元重跑，CI 已触发。截图独立证据分支，链接回读一致，PR OPEN、MERGEABLE。收据 `.state/pr-solo-bond-disc-20261209`，限额串行零 OOM／无残留 scope，本服未部署。
