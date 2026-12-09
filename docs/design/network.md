@@ -444,6 +444,10 @@ as the match container, with the same code, Worker lane and persistence key, unt
 departure. Bots and spectators alone do not keep an empty container alive. Ordinary private/lobby room cleanup and
 server shutdown are unchanged.
 
+An active co-op human seat retains its original session token regardless of disconnect duration (ordinary rooms and
+matchmaking); explicit departures and spectators do not reserve seats. Settlement restarts the ordinary result-resume
+window. A running co-op checkpoint keeps eligible original identities on restart, without reviving recorded departures.
+
 Every queue departure updates main-thread membership before calling the Match hook, including room members and
 departures through `room.leave`. Checkpoints retain these independent departure flags even if a Worker fails before
 acknowledgement. Restoring a known empty queue container does not put its external teammates into the original room

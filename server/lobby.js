@@ -38,11 +38,11 @@ import { cleanPlayerCard, isCardPortraitId, cardPortraitOperatorId, isCardAvatar
 //   * Disconnect in LOBBY: the seat shows connected=false and is freed after `lobbyGraceMs` (60 s); a
 //     session that comes back after that gets `room.closed {reason:'timeout'}`.
 //     Disconnect in a match: the seat is kept and match.onDisconnect(playerId) is called.
-//   * Reconnect: `hello` with a known token (reconnect window, 10 min, see net.js) rebinds the session;
+//   * Reconnect: `hello` with a known token rebinds the session; co-op seats are retained until their match ends.
 //     the lobby then broadcasts room.state and, in a match, calls match.onReconnect(playerId).
 //     Solo runs: this branch keeps disconnected solo matches for 6 hours (owner decision, 2026-10-18), overriding
 //     the official data's singleReconnectTime (24 h). `soloReconnectWindowMs` may override the branch default.
-//     This replaces the co-op 10-minute window — the untimed solo match
+//     The untimed solo match
 //     simply waits (net.js session.resumeWindowMs, set at every disconnect). Only after that does expiry turn into
 //     match.onLeave ('abandoned'). The extension outlives the match, so a run that ended meanwhile (e.g. a server-run
 //     Final Assault) still shows its result on the player's return.
@@ -590,6 +590,7 @@ export class Lobby {
    */
   constructor({ registry, log = noopLog, MatchClass = DefaultMatch, getData = defaultGetData, now = Date.now, seedFn, content = null, plugins = null, hosts = null, versions = null, versionHosts = null, simPool = null, options = {}, workerPool = null, matchWorkerPool = null, nameModeration = null }) {
     this.registry = registry;
+    this.registry.retainsMatchSeat = session => this.retainsMatchSeat(session);
     /** the vanilla content set every room plays (header "Content identity"), or null */
     this.vanilla = content && isContentHash(content.cs) ? Object.freeze({ cs: content.cs, vanilla: true, plugins: Object.freeze([]) }) : null;
     /** the server's room sets — visual and content (header "The room's plugins", "Gameplay plugins"), or null */
@@ -1065,7 +1066,7 @@ export class Lobby {
     const queued = this.queueByPlayer.get(session.playerId);
     if (queued) this.cancelMatchQueue(queued, 'disconnect');
     const room = this.roomOf(session);
-    // Solo matches are retained for 6 hours; everything else keeps the registry's window.
+    // Solo matches retain their finite extension; active co-op seats use the live membership predicate.
     session.resumeWindowMs = room && room.match && room.mode === 'solo' ? this.soloResumeWindowMs(room) : null;
     const active = this.activeMatchOf(session);
     if (!room && !active) return;
@@ -3489,6 +3490,7 @@ export class Lobby {
       const session = this.registry.byId(p.playerId);
       if (session?.activeMatchCtx === ctx) {
         if (!p.left && session.connected) session.lastMatchAt = this.now();
+        if (!p.left && !session.connected && ctx.match.mode === 'coop') session.disconnectedAt = this.now();
         // External teammates cannot use the owning room's replay (and it may be emptied at settlement).
         if (!p.left && (!room || !room.seatOf(p.playerId))) {
           const result = ctx.results.get(p.playerId) || ctx.sharedResult;
@@ -3532,6 +3534,7 @@ export class Lobby {
       if (s.left) { room.seats[i] = null; continue; }
       const session = this.registry.byId(s.playerId);
       if (session?.connected) session.lastMatchAt = this.now();
+      else if (session && room.mode === 'coop') session.disconnectedAt = this.now();
       s.ready = false;
       if (!s.connected) this.startGrace(room, s);
     }
@@ -3770,6 +3773,17 @@ export class Lobby {
       return OK;
     }
     return matchAnswer(res);
+  }
+
+  /** Co-op seat ownership stays valid until settlement or explicit departure, even after a long network outage. */
+  retainsMatchSeat(session) {
+    const ctx = this.activeMatchOf(session);
+    if (!ctx?.match || ctx.ended || ctx.disposed) return false;
+    const room = this.roomOf(session);
+    if ((ctx.match.mode ?? room?.mode) !== 'coop') return false;
+    // Lobby membership is authoritative even while a hosted/Worker departure is still in flight.
+    const member = ctx.queue ? ctx.members?.find(p => p.playerId === session.playerId) : room?.seatOf(session.playerId);
+    return !!member && !member.isBot && !member.left && (ctx.queue || !room?.spectatorOf(session.playerId));
   }
 
   /** Server-owned participation, excluding spectators and players who left. */

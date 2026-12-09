@@ -4,7 +4,8 @@ import { cleanPlayerCard } from '../shared/playerCard.js';
 //
 // Responsibilities:
 //   * Session objects (playerId, secret reconnect token, name, bound socket, connection state) and the
-//     SessionRegistry that resolves reconnect tokens and expires sessions after the reconnect window (10 min; the
+//     SessionRegistry resolves reconnect tokens; active co-op seats are retained until settlement, other sessions
+//     expire after the reconnect window (10 min; the
 //     lobby may extend it per session via `session.resumeWindowMs` — a solo run: 6 h, see server/lobby.js).
 //   * Per-connection pipeline: token-bucket rate limit (40 msg/s) → JSON decode → schema validation
 //     (shared/protocol.js) → `hello`/`ping` handling → dispatch to the lobby handler → `ok`/`error`
@@ -59,7 +60,7 @@ export const NET_DEFAULTS = Object.freeze({
   abuseDropsPerSec: 400,        // rate-limited messages within one second before the socket is closed (1008)
   heartbeatMs: 30_000,          // ping interval; a socket that missed one full interval is terminated
   helloTimeoutMs: 30_000,       // sockets that never say hello are closed (4002)
-  reconnectWindowMs: 10 * 60_000, // disconnected sessions stay resumable this long
+  reconnectWindowMs: 10 * 60_000, // disconnected sessions outside a retained match seat
   snapDropBytes: 1 << 20,       // skip b.snap while bufferedAmount exceeds this
   hardBufferBytes: 16 << 20,    // terminate a socket whose send queue exceeds this
   maxConnections: 2000,         // authenticated players at hello; recent match resumes may exceed this
@@ -189,6 +190,10 @@ export class SessionRegistry {
     this.maxSessions = maxSessions;
     this.now = now;
     this.recoveryPending = false;
+    /** @type {(session: Session) => boolean} lobby-owned live co-op seat predicate */
+    this.retainsMatchSeat = () => false;
+    /** @type {Set<string>} identities being restored from running co-op checkpoints */
+    this.restoringMatchSeats = new Set();
     /** @type {Map<string, Session>} */ this.byPlayerId = new Map();
     /** @type {Map<string, Session>} */ this.byTokenMap = new Map();
   }
@@ -283,9 +288,15 @@ export class SessionRegistry {
     return typeof own === 'number' && own > this.reconnectWindowMs ? own : this.reconnectWindowMs;
   }
 
+  /** The active co-op seat, not the elapsed disconnect time, owns this identity. */
+  isMatchSeatRetained(s) {
+    return this.restoringMatchSeats.has(s.playerId) || this.retainsMatchSeat(s);
+  }
+
   /** @param {Session} s @param {number} now */
   isExpired(s, now) {
-    return !s.connected && s.disconnectedAt != null && now - s.disconnectedAt > this.windowOf(s);
+    return !s.connected && s.disconnectedAt != null && now - s.disconnectedAt > this.windowOf(s)
+      && !this.isMatchSeatRetained(s);
   }
 
   /**
@@ -305,7 +316,7 @@ export class SessionRegistry {
     for (const s of this.byPlayerId.values()) {
       const ctx = s.activeMatchCtx;
       const active = ctx?.match && !ctx.ended && !ctx.disposed;
-      if (!s.connected && !s.roomCode && !active) { this.remove(s); return true; }
+      if (!s.connected && !s.roomCode && !active && !this.isMatchSeatRetained(s)) { this.remove(s); return true; }
     }
     return false;
   }
@@ -963,6 +974,7 @@ export class Network {
     // Recovery must finish before deciding whether a saved token belongs to an active match.
     if (msg.token && this.registry.recoveryPending && !candidate) return false;
     if (session && session.disconnectedAt != null) {
+      if (this.registry.isMatchSeatRetained(session)) return false;
       const away = now - session.disconnectedAt;
       const recent = session.lastMatchAt != null && now >= session.lastMatchAt
         && now - session.lastMatchAt <= this.opts.capacityReconnectMs;

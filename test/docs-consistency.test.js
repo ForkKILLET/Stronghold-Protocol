@@ -139,7 +139,7 @@ test('boss results: no synthetic zero for a running boss field (docs), handover 
   assert.match(META, /hands the field to the partner's replica or the server/);
 });
 
-test('reconnect windows: co-op 10 min, branch solo 6 h with official 24 h data preserved (code, data, every doc)', () => {
+test('reconnect windows: co-op active seat retention, ordinary 10 min, branch solo 6 h with official 24 h data preserved (code, data, every doc)', () => {
   assert.equal(NET_DEFAULTS.reconnectWindowMs, 10 * 60_000);
   assert.equal(SOLO_RECONNECT_FALLBACK_SEC, 21_600);
   assert.equal(DATA.config.constants.singleReconnectTime, 86_400);
@@ -149,7 +149,7 @@ test('reconnect windows: co-op 10 min, branch solo 6 h with official 24 h data p
   assert.match(dataRow('constants'), /singleReconnectTime/);
   for (const [name, text] of [['README', README], ['DEPLOY', DEPLOY], ['PLAYING', PLAYING]]) {
     assert.match(text, /6 小时/, `${name}: solo resume window`);
-    assert.match(text, /10 分钟/, `${name}: co-op window`);
+    assert.match(text, /10 分钟/, `${name}: ordinary reconnect window`);
   }
   assert.ok(!/断线 10 分钟内可重连，掉线期间 AI 托管/.test(README), 'README: a dropped seat is not AI-played unless 暂离');
 });

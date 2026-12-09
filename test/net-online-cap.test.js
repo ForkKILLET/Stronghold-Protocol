@@ -160,3 +160,36 @@ test('the unauthenticated socket cap answers 503 at the upgrade', async () => {
     }
   });
 });
+
+test('a retained co-op player can return after the ordinary window even when another player filled the server', async () => {
+  await withServer({ maxOnline: 1, reconnectWindowMs: 120, capacityReconnectMs: 120 }, async ({ srv, url }) => {
+    const a = await TestClient.connect(url);
+    const w = await a.hello('Retained');
+    let b, back;
+    try {
+      assert.equal((await a.request({ t: 'room.create', mode: 'coop', difficulty: 'NORMAL' })).t, 'ok');
+      assert.equal((await a.request({ t: 'room.addBot' })).t, 'ok');
+      assert.equal((await a.request({ t: 'room.start' })).t, 'ok');
+      await a.waitFor('m.public');
+      await a.terminate();
+      const session = srv.registry.byId(w.playerId);
+      // Wait for the actual disconnect; the retained identity is older than both ordinary windows.
+      for (let i = 0; session.connected && i < 100; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(session.connected, false);
+      session.disconnectedAt = session.lastMatchAt = Date.now() - 60_000;
+      srv.network.sweep();
+      assert.equal(srv.registry.byToken(w.token), session);
+      b = await TestClient.connect(url);
+      await b.hello('Other');
+      back = await TestClient.connect(url);
+      const resumed = await back.hello('Retained', w.token);
+      assert.equal(resumed.resumed, true);
+      assert.equal(resumed.playerId, w.playerId);
+      await back.waitFor('m.private');
+    } finally {
+      await back?.terminate();
+      await b?.terminate();
+      await a.terminate();
+    }
+  });
+});

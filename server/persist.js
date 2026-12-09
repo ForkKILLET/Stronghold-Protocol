@@ -15,8 +15,9 @@
 //   * The sockets themselves (every client reconnects and is rebound by its token — that is the point).
 //   * A solo pause (g.pause) and the exact remaining clock of a battle: on restore the phase clock restarts from the
 //     remaining time the checkpoint recorded, with at least 20 s of prep (snapshot.MIN_RECOVER_PREP_SEC).
-//   * A session whose reconnect window elapsed while the server was down (10 min for a co-op room, 6 h for a solo run:
-//     lobby.soloReconnectWindowMs). Its room is dropped too when nobody is left in it; a running match whose human seat
+//   * A session whose reconnect window elapsed while the server was down (10 min outside a live co-op seat,
+//     6 h for a solo run: lobby.soloReconnectWindowMs). A running co-op checkpoint retains the original eligible
+//     identities until settlement. A room is dropped when nobody is left in it; a running match whose human seat
 //     lost its session leaves the restored match; the other valid identities continue. A checkpoint with no usable
 //     human identity is discarded. Failed checkpoints with an unexpired original human remain recoverable.
 //     Latest departures travel separately from checkpoints.
@@ -188,13 +189,28 @@ export function restoreServer({ doc, registry, lobby, now = Date.now(), log = no
   const soloIds = new Set([...matches.values()].filter(cp => cp?.mode === 'solo').flatMap(cp =>
     Array.isArray(cp.players) ? cp.players.filter(p => p && !p.isBot && !p.left).map(p => p.playerId) : []));
   const sessionMatchKeys = new Map([...sessionDocs].filter(([, s]) => typeof s.activeMatchKey === 'string').map(([id, s]) => [id, s.activeMatchKey]));
+  // Only checkpoints of running co-op matches reserve identities past the ordinary timeout.
+  // Deferred recovery entries still have their existing finite retention policy.
+  const coopSeats = new Set();
+  for (const [key, cp] of Object.entries(doc.matches || {})) {
+    if (cp?.mode !== 'coop') continue;
+    const departed = new Set(Array.isArray(doc.matchDepartures?.[key]) ? doc.matchDepartures[key] : []);
+    const savedRoom = Array.isArray(doc.rooms) ? doc.rooms.find(r => r?.code === key) : null;
+    for (const seat of Array.isArray(savedRoom?.seats) ? savedRoom.seats : []) if (seat?.left) departed.add(seat.playerId);
+    for (const p of Array.isArray(cp.players) ? cp.players : []) {
+      if (!p || typeof p.playerId !== 'string') continue;
+      const owner = sessionMatchKeys.get(p.playerId);
+      if (!p.isBot && !p.left && !departed.has(p.playerId) && (!owner || owner === key)) coopSeats.add(p.playerId);
+    }
+  }
+  const restoringSeats = new Set();
 
   for (const s of [...sessionDocs.values()].sort((a, b) => Number(activeIds.has(b.playerId)) - Number(activeIds.has(a.playerId)))) {
     // a session that was connected when the document was written was cut off by the restart itself: its window starts now
     const since = s.connected === false && Number.isFinite(s.disconnectedAt) ? Number(s.disconnectedAt) : now;
     // Extensions are solo retention windows. Clamp old 24-hour records to the current branch setting.
     const { extension: windowMs, window } = resumeWindowMs(s, registry, lobby, soloIds.has(s.playerId));
-    if (now - since > window) { stats.expired++; continue; }
+    if (now - since > window && !coopSeats.has(s.playerId)) { stats.expired++; continue; }
     try {
       const session = registry.adopt({
         playerId: s.playerId,
@@ -210,7 +226,13 @@ export function restoreServer({ doc, registry, lobby, now = Date.now(), log = no
         addr: s.addr,
         notice: s.notice, pendingResult: s.pendingResult,
       }, { allowOverCapacity: activeIds.has(s.playerId) });
-      if (session) stats.sessions++;
+      if (session) {
+        stats.sessions++;
+        if (coopSeats.has(s.playerId)) {
+          restoringSeats.add(s.playerId);
+          registry.restoringMatchSeats.add(s.playerId);
+        }
+      }
       else log.warn?.(`[persist] session ${s.playerId} could not be adopted; other sessions continue`);
     } catch (e) { log.warn?.(`[persist] session ${s.playerId} restore failed (${e.message}); other sessions continue`); }
   }
@@ -309,7 +331,11 @@ export function restoreServer({ doc, registry, lobby, now = Date.now(), log = no
     else deferMatch(key, raw);
   }
   stats.ok = true;
-  if (pendingRestores.length) stats.ready = Promise.all(pendingRestores).then(() => stats);
+  const releaseRestoringSeats = () => {
+    for (const id of restoringSeats) registry.restoringMatchSeats.delete(id);
+  };
+  if (pendingRestores.length) stats.ready = Promise.all(pendingRestores).then(() => stats).finally(releaseRestoringSeats);
+  else releaseRestoringSeats();
   return stats;
 }
 

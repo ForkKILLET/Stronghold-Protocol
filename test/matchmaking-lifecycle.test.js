@@ -41,7 +41,7 @@ async function start(env) {
 for (const remote of [false, true]) {
   const label = remote ? 'Worker' : 'local';
 
-  for (const departure of ['g.leave', 'room.leave', 'expired']) {
+  for (const departure of ['g.leave', 'room.leave', 'long disconnect']) {
     test(`${label}: ${departure} of the owning room's last member preserves matched players over WS`, async (t) => {
       const srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, log: quiet,
         workers: 0, roomWorkers: 0, matchWorkers: remote ? 1 : 0, store: null, nameModeration: null });
@@ -62,12 +62,18 @@ for (const remote of [false, true]) {
       for (const c of clients) assert.equal((await c.request({ t: 'match.join', mode: 'coop', difficulty: 'NORMAL' })).t, 'ok');
       for (const c of clients) await c.waitFor('m.public', () => true, 10000);
       const ctx = srv.lobby.getRoom(code).matchCtx;
-      if (departure === 'expired') {
+      if (departure === 'long disconnect') {
         await clients[0].terminate();
         await clients[1].waitFor('m.public', (m) => m.players.some((p) => p.playerId === welcomes[0].playerId && !p.connected), 10000);
         const host = srv.registry.byId(welcomes[0].playerId);
         host.disconnectedAt = Date.now() - srv.registry.reconnectWindowMs - 1;
         srv.network.sweep();
+        assert.equal(srv.registry.byToken(welcomes[0].token), host);
+        const returned = await TestClient.connect(url);
+        clients.push(returned);
+        assert.equal((await returned.hello('WS player 0', welcomes[0].token)).resumed, true);
+        await returned.waitFor('m.private', () => true, 10000);
+        assert.equal((await returned.request({ t: 'g.autoplay', on: false }, 10000)).t, 'ok');
       } else {
         assert.equal((await clients[0].request({ t: departure }, 10000)).t, 'ok');
       }

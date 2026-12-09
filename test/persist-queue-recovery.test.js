@@ -280,16 +280,89 @@ test('two room parties resume one shared match and every token receives its game
   assert.equal(ctx.match.disposed, false);
 });
 
-test('an expired teammate does not discard the remaining human checkpoint', (t) => {
+test('a long-disconnected teammate keeps their original identity in an active queue checkpoint', (t) => {
   const env = running(t);
   const doc = document(env);
   const lost = doc.sessions.find((s) => s.playerId === env.b.playerId);
   lost.connected = false;
   lost.disconnectedAt = Date.now() - 24 * 3600_000;
   const back = restore(t, doc);
+  assert.equal(back.stats.expired, 0);
+  assert.equal(back.stats.matches, 1);
+  assert.equal(back.ctx.match.players.get(env.b.playerId).left, false);
+  assert.equal(back.registry.byToken(env.b.token)?.playerId, env.b.playerId);
+  assert.ok(!back.registry.sweep().some(s => s.playerId === env.b.playerId));
+  assert.equal(back.registry.restoringMatchSeats.size, 0);
+});
+
+test('a running room checkpoint restores all original seats after a long outage', t => {
+  const env = runningRoom(t);
+  const doc = document(env);
+  for (const s of doc.sessions) {
+    s.connected = false;
+    s.disconnectedAt = Date.now() - 3600_000;
+  }
+  const back = restore(t, doc);
+  assert.equal(back.stats.expired, 0);
+  assert.equal(back.stats.matches, 1);
+  const room = back.lobby.getRoom(env.key);
+  for (const s of [env.a, env.b]) {
+    const restored = back.registry.byToken(s.token);
+    assert.equal(restored?.playerId, s.playerId);
+    assert.equal(room.match.players.get(s.playerId).left, false);
+    assert.ok(back.registry.isMatchSeatRetained(restored));
+  }
+  assert.deepEqual(back.registry.sweep(), []);
+  assert.equal(back.registry.restoringMatchSeats.size, 0);
+});
+
+test('an explicitly departed teammate is not revived by an older co-op checkpoint', t => {
+  const env = running(t);
+  const doc = document(env);
+  const lost = doc.sessions.find(s => s.playerId === env.b.playerId);
+  lost.connected = false;
+  lost.disconnectedAt = Date.now() - 24 * 3600_000;
+  doc.matchDepartures[env.key] = [env.b.playerId];
+  const back = restore(t, doc);
   assert.equal(back.stats.expired, 1);
   assert.equal(back.stats.matches, 1);
+  assert.equal(back.registry.byToken(env.b.token), null);
   assert.equal(back.ctx.match.players.get(env.b.playerId).left, true);
+});
+
+for (const mode of ['room', 'queue']) {
+  test(`${mode}: the original offline seat survives sweeps until settlement, then gets the ordinary result window`, t => {
+    const env = mode === 'room' ? runningRoom(t) : running(t);
+    const { registry, lobby, a, b, ctx } = env;
+    a.connected = true;
+    b.connected = false;
+    b.disconnectedAt = Date.now() - 3600_000;
+    lobby.onDisconnect(b);
+    const original = ctx.match.players.get(b.playerId);
+    assert.equal(registry.byToken(b.token), b);
+    assert.ok(!registry.sweep().includes(b));
+    assert.equal(original.left, false);
+    assert.equal(original.alive, true);
+    // Normal result path releases the lifetime reservation and gives an offline player time to see the result.
+    ctx.match.finish({ victory: false, reason: 'test' });
+    assert.equal(registry.isMatchSeatRetained(b), false);
+    assert.ok(registry.byToken(b.token), 'result grace begins at settlement, not at the original outage');
+    assert.ok(b.disconnectedAt > Date.now() - 1000);
+    b.disconnectedAt = Date.now() - registry.reconnectWindowMs - 1;
+    assert.ok(registry.sweep().includes(b));
+  });
+}
+test('a disconnected observer expires normally while the original co-op seats remain reserved', t => {
+  const env = runningRoom(t);
+  const observer = env.registry.create('Observer');
+  assert.deepEqual(env.lobby.spectate(observer, { code: env.key }), { ok: true });
+  observer.disconnectedAt = Date.now() - 3600_000;
+  assert.equal(env.registry.byToken(observer.token), null);
+  const expired = env.registry.sweep();
+  assert.ok(expired.includes(observer));
+  env.lobby.onExpire(observer);
+  assert.equal(env.room.spectators.length, 0);
+  assert.equal(env.room.match, env.ctx.match);
 });
 
 test('a missing room record is reconstructed from a valid checkpoint and its tokens', (t) => {

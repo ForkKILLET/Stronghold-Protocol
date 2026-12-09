@@ -1664,7 +1664,7 @@ describe('lobby timers and match interface', () => {
     assert.ok(freed);
   });
 
-  test('a dropped solo run keeps the branch 6-hour window, not the official 24 hours or co-op window', () => {
+  test('a dropped solo run keeps the branch 6-hour window, not the official 24 hours or ordinary session window', () => {
     assert.equal(srv.lobby.soloResumeWindowMs(), 6 * 60 * 60_000, 'branch solo retention');
     assert.ok(srv.lobby.soloResumeWindowMs() > WINDOW);
   });
@@ -1672,7 +1672,7 @@ describe('lobby timers and match interface', () => {
 
 // ---------------------------------------------------------------------------------------------------
 // Solo runs: no prep / 机变 timer; this branch retains disconnected solo matches for 6 hours.
-// Co-op sessions keep their shorter reconnect window (real Match: the untimed solo match waits).
+// Co-op seats keep their session while the match is running (real Match: the untimed solo match waits).
 // ---------------------------------------------------------------------------------------------------
 
 describe('solo resume window', () => {
@@ -1707,7 +1707,7 @@ describe('solo resume window', () => {
     const room = srv.lobby.getRoom(st.code);
     const match = room.match;
     await a.terminate();
-    await delay(WINDOW + 600); // several sweeps past the co-op window
+    await delay(WINDOW + 600); // several sweeps past the ordinary window
     assert.equal(room.match, match, 'the solo match still runs');
     assert.equal(match.players.get(a.id).left, false, 'not treated as a quit');
 
@@ -1730,7 +1730,7 @@ describe('solo resume window', () => {
     assert.notEqual(w3.playerId, a.id);
   });
 
-  test('co-op sessions keep the plain reconnect window; a solo player back in the lobby too', async () => {
+  test('co-op retains the original seat past the reconnect window; lobby still expires', async () => {
     const a = await connect();
     const w = await a.hello('Coop');
     a.id = w.playerId;
@@ -1741,9 +1741,15 @@ describe('solo resume window', () => {
     const match = srv.lobby.getRoom(st.code).match;
     await a.terminate();
     await delay(WINDOW + 600);
-    assert.equal(match.players.get(a.id).left, true, 'co-op: the window expired → onLeave');
+    assert.equal(match.players.get(a.id).left, false, 'co-op: a running match retains the seat');
     const b = await connect();
-    assert.equal((await b.hello('Coop', w.token)).resumed, false);
+    const resumed = await b.hello('Coop', w.token);
+    assert.equal(resumed.resumed, true);
+    assert.equal(resumed.playerId, a.id);
+    await b.waitFor('m.public', p => p.players.some(p => p.playerId === a.id && p.connected));
+    await b.waitFor('m.private');
+    assert.equal(match.players.get(a.id).connected, true);
+    await expectOk(b, { t: 'g.leave' });
 
     // solo room without a running match: no extension (the lobby grace frees the seat anyway)
     const s = await connect();
