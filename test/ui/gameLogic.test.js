@@ -792,6 +792,11 @@ describe('keyboard & settings', () => {
   });
   test('sanitizeSettings', () => {
     assert.deepEqual(sanitizeSettings(null), { ...DEFAULT_SETTINGS });
+    assert.equal(DEFAULT_SETTINGS.skipStartup, false);
+    for (const value of [undefined, null, false, 'true', 1, {}]) {
+      assert.equal(sanitizeSettings({ skipStartup: value }).skipStartup, false);
+    }
+    assert.equal(sanitizeSettings({ skipStartup: true }).skipStartup, true);
     assert.deepEqual(sanitizeSettings({ bgm: 3, sfx: -1, voice: 2, muted: 'yes', damageNumbers: false, quality: 'ultra' }),
       { ...DEFAULT_SETTINGS, bgm: 1, sfx: 0, voice: 1, damageNumbers: false });
     // 主题动画 (§37.144): on by default; only `false` turns the official packs' tweens still

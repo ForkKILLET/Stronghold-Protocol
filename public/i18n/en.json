@@ -1,4 +1,6 @@
 {
+  "跳过启动界面": "Skip startup screens",
+  "开启后，下次打开游戏时跳过开场动画和标题页，直接进入主页；没有有效博士代号时仍需输入。": "On the next visit, skip the opening animation and title screen and go straight to the home screen. A valid Doctor codename is still required.",
   "隐秘核心资格": "Hidden Core eligibility",
   "层数门槛": "Stack threshold",
   "临时层数门槛": "Include temporary stacks",

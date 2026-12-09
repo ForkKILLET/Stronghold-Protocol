@@ -402,6 +402,11 @@ export function SettingsModal({ open, onClose }) {
       ${mtNote ? html`<p class="set-hint set-lang-note" data-testid="lang-mt-note">${mtNote}</p>` : null}
       ${communityNote ? html`<p class="set-hint set-lang-note" data-testid="lang-community-note">${communityNote}</p>` : null}
     ` },
+    { id: 'skipStartup', category: 'interface', render: () => html`
+      <${Toggle} label=${t('跳过启动界面')} micro="DIRECT ENTRY" value=${s.skipStartup}
+        testId="skip-startup" onChange=${(v) => updateSettings({ skipStartup: v })} />
+      <p class="set-hint">${t('开启后，下次打开游戏时跳过开场动画和标题页，直接进入主页；没有有效博士代号时仍需输入。')}</p>
+    ` },
     { id: 'textSize', category: 'interface', render: () => html`
       <div class="set-row">
         <span class="set-row__label">${t('文字大小')}<${MicroLabel}>TEXT SIZE<//></span>

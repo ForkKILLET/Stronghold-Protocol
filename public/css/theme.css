@@ -420,6 +420,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
   transition: opacity 250ms ease;
 }
 .boot.is-done { opacity: 0; pointer-events: none; }
+.boot.is-direct { transition: none; }
+.boot.is-direct .boot__hex, .boot.is-direct .boot__text { display: none; animation: none; }
 .boot__inner { display: grid; justify-items: center; gap: .18rem; }
 .boot__hex {
   width: .64rem;

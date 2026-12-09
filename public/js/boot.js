@@ -1,5 +1,10 @@
 // Static boot diagnostics in a separately loaded script.
 // i18n-ignore-file: pre-module legacy-browser fallback, as public/index.html.
+// Read the same opt-in preference before modules load so direct entry has no decorative splash animation.
+try {
+  var startupPrefs = JSON.parse(localStorage.getItem('sp.pref.settings'));
+  if (startupPrefs && startupPrefs.skipStartup === true) document.getElementById('boot').classList.add('is-direct');
+} catch (_x) { /* diagnostics remain available if preferences cannot be read */ }
 // Boot diagnostics (plain ES5: runs everywhere). A browser too old for the app says so instead of spinning forever:
     // no ES modules (nomodule below), a module graph that cannot load (e.g. import maps: Safari / iOS < 16.4), or no
     // boot after 9 s.

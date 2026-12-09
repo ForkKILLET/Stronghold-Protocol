@@ -575,7 +575,9 @@ async function boot() {
   installCombatSync({runner:battleRunner,store,profile:profileStore,request:userRequest,storage:combatStorage});
 
   const savedName = sanitizeName(identity.loadName());
-  const entered = (identity.wasEntered() || !!spectateCode) && !!savedName;
+  const skipStartup = settingsStore.get().skipStartup;
+  const entered = (identity.wasEntered() || !!spectateCode || skipStartup) && !!savedName;
+  if (skipStartup && entered) identity.setEntered(true);
   store.set((s) => ({
     me: { ...s.me, name: savedName },
     session: { entered },
@@ -640,12 +642,15 @@ async function boot() {
 
   const splash = document.getElementById('boot');
   if (splash) {
-    splash.classList.add('is-done');
-    setTimeout(() => splash.remove(), 300);
+    if (skipStartup) splash.remove();
+    else {
+      splash.classList.add('is-done');
+      setTimeout(() => splash.remove(), 300);
+    }
   }
   installResourcePreload();
   // Play the new Regulation opening only at its title; keep the existing title flow for other seasons.
-  const entryFilm = import('./ui/entryFilm.js')
+  const entryFilm = skipStartup ? Promise.resolve() : import('./ui/entryFilm.js')
     .then((m) => m.playEntryFilm({
       skip: () => selectRoute(store.get()) !== 'title' || seasonOf(startupVersion(store.get())) !== REGULATION_SEASON,
       regulation: () => seasonOf(startupVersion(store.get())) === REGULATION_SEASON,
