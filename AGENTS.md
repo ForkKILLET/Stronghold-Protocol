@@ -1,5 +1,7 @@
 # 合并上游时的仓库约定
 
+- 2026-12-09 按用户要求推送部署跳过启动界面及独行失效圆盘修复，Fork main / 生产 revision `c31c56751`，build `7d28a093b4ea`。复用 3,402 个相同源码成员，差异包约 1.1 MiB，上传恢复 25 秒且完整 source.tar SHA-256 一致；依赖缓存命中、资源 41,397 文件／128 分包复用、镜像内 15 项及隔离候选通过。空服一连接，关闭新局入口挂通知等待 120 秒后正常切换，force=false；容器 healthy、HTTPS、默认三期下半、维护通知及许可均清理。Chrome 实际生产标题页、开关及无代号重载验证通过，JS／CSS 与容器哈希一致、CSS 与本机构建一致，页面／HTTP 零错误，无 hello 或账户创建／开局。沿用此前双浏览器及定向测试，未重复完整模拟／Golden；限额零 OOM／无残留 scope。收据 `.state/release-startup-solo-20261209`。
+
 - 2026-12-09 按用户要求发布独行失效圆盘修复 [#1082](https://github.com/sganggs/Stronghold-Protocol/pull/1082)，基于主线 dev `e10386137`（r105），head `ecd8ec07e`；保留主线零人数进度环契约，仅增加 maxCount 上限判断并同步文档。修改前回归失败，修改后 129 项定向／文档、Chrome／Firefox 静音两期 UI、六项非测试 CI 通过（Firefox 初轮隔离工作树缺字体，补本机夹具后复验）；无全量本地 Golden／单元重跑，CI 已触发。截图独立证据分支，链接回读一致，PR OPEN、MERGEABLE。收据 `.state/pr-solo-bond-disc-20261209`，限额串行零 OOM／无残留 scope，本服未部署。
 
 - 2026-12-09 修复独行失效圆盘仍亮：服务器人数、tier、active 判定原本正确，前端 bondFrame 把超过人数上限的未激活独行当作满进度 1_1；传递实际盟约 maxCount，超过上限改用中性 1_0，保持其它盟约进度、禁用标识及层数规则。盟约栏、详情与同盟速查同步；新增实际版本数据回归修改前失败、修复后通过，101 项定向（含服务器独行人数）全部通过，类型、改动 lint、Vite 构建通过。Chrome／Firefox 静音两期 mock 交互验证 1→2→1 人切换、失效详情及速查，8 张最终截图，无页面错误／OOM／残留 scope。收据 `.state/solo-bond-disc-20261209`，仅本机提交。
