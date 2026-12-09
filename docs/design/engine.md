@@ -493,10 +493,12 @@ its runtime-spawn LP exemption.
 
 ### Regulation death-spawn accounting
 
-Sarkaz, sand-beast, rock-spider and giant rock-spider death spawns use their spawned enemy record for `counted`.
+Walking runtime children use their spawned enemy record for `counted`: death replacements, the parasite's nearby-death
+summon, giant rock spiders' recurring SummonToken, breeders' weighted death spawn, and the 集养者 self-split.
 During normal rounds each counted leak costs 1 LP if it survives 联防 or nobody intercepts it. Leader rounds use
-the enemy's `lpr`. The giant rock spider's recurring SummonToken skill creates uncounted children. The wave counter
-uses the original spawn schedule, and 联防 bills surviving leaks brought in from the normal field.
+the enemy's `lpr`. The wave counter uses the original spawn schedule, and 联防 bills surviving leaks brought in from
+the normal field. Client result validation recognizes the self-split's same-key child and the periodic summon count
+in addition to the giant rock spider's deathrattle count.
 See [§37.444](../history/0.4.0.md#37444-规程亡语子体计入漏怪pr-1035).
 
 ### Regulation companion abilities

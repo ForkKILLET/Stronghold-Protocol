@@ -46,3 +46,25 @@ reached the goal. The four children now use the pinned enemy table's default tar
 listed for [大君之触](https://prts.wiki/w/大君之触), [仁慈之触](https://prts.wiki/w/仁慈之触),
 [大君之赐](https://prts.wiki/w/大君之赐) and [慷慨之赐](https://prts.wiki/w/慷慨之赐).
 Normal-field children can re-enter 联防. Children born on a 联防 field continue to carry `uniteRuntime`.
+
+## Runtime enemy audit (2026-12-09)
+
+A recorded 第三期下半 normal round 10 had two parasite leaks and six 大君之赐 leaks. Only the two parasites
+were counted. The parasite's nearby-death summon bypasses `replaceLater`, so #1035 did not reach this path.
+
+The two Regulation enemy tables give target value 1 and `notCountInTotal = false` to every child of the four
+walking spawn paths that still forced `countInTotal: false`:
+
+| Generator | Child |
+| --- | --- |
+| 萨卡兹子裔寄生者 | 大君之赐 |
+| 变异巨岩蛛 / α, periodic skill | 畸变赘生物 / 畸变恶性瘤 |
+| 蕴核饲育者 / 异光体饲育者 | 微核沉积者, 诡核 / 异光体集养者, 单核 / 异光体掠食者 |
+| 诡核集养者 / 异光体集养者 | one same-key child, unable to split again |
+
+PRTS documents the [giant spider's periodic skill](https://prts.wiki/w/变异巨岩蛛α),
+[畸变恶性瘤's target value](https://prts.wiki/w/畸变恶性瘤), and the
+[集养者 self-split and target value](https://prts.wiki/w/诡核集养者). The child records' target values apply
+to these spawn contexts [ASSUMED from the data; no separate Regulation video of every spawn context].
+All four paths now use the child records; `inTotal` still excludes runtime bodies. The stationary Blood
+Ambers, boss mechanics, neutral 心烛, test dummies and explicit unharmful schedule entries retain their rules.
