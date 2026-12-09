@@ -128,7 +128,7 @@ Base stats (from data): `maxHp, atk, def, res` (0–100), `aspd` (100 base), `ba
 | `heal` | `{ source, target, amount }` | before application (mutable amount) |
 | `fatal` | `{ unit, source, credit, dmg, amount, prevented }` | HP would reach 0 — fired by every HP loss of a unit without a boss pool (hits of any type, element bursts, 无来源 damage, `loseHp`); set `prevented`. Order: kits' own savers (10 … −60) → items' 不死 (坚固维式重锤, once per deployment) `PRIO_REVIVE` −100; a running 坚固 window's hook sits at `PRIO_UNDYING_HELD` −99, before a 傀儡师's switch to its 替身 (−100, ahead of the lock — a 本体 holding 不死 does not switch, §22.11). The 复活 are no `fatal` savers since 0.2.0: they answer the knock-out (`death`, below) |
 | `kill` | `{ killer, victim }` | victim hp reached 0; a `killed` ability that keeps the enemy alive (a knock-out into a 重生 / form change, §21.4) hides it from every later handler, the kill count, credit and the bounty |
-| `death` | `{ unit }` | unit removed (ops may redeploy later); the `die` event and the death hooks fire only on removal. Knock-out revives redeploy the operator at once inside it, free, where it lies (PRTS "“复活”的实现方式为：…下次部署的再部署时间和费用归零": the 被击倒时 and 部署时 effects both run, a deploy-timed skill (`activateOnDeploy`) started anew: §25.17.5): items' 复活 (M3茧甲) `PRIO_RESPAWN` 13 → 埃芒加德 `PRIO_BAND_REVIVE` 12 (both `items/battle.js reviveNow`, ctx `revivedBy`) → 阿戈尔 5's first-knock-out revive 11 (a knock-out by the battle-start devour waits for the last devour pass, then the knocked-out members go by board position: §25.22.5) → 不屈 10 |
+| `death` | `{ unit }` | unit removed (ops may redeploy later); the `die` event and the death hooks fire only on removal. Knock-out revives redeploy the operator at once inside it, free, where it lies (PRTS "“复活”的实现方式为：…下次部署的再部署时间和费用归零": the 被击倒时 and 部署时 effects both run, a deploy-timed skill (`activateOnDeploy`) started anew: §25.17.5): items' 复活 (M3茧甲) `PRIO_RESPAWN` 13 → 埃芒加德 `PRIO_BAND_REVIVE` 12 (both `items/battle.js reviveNow`, ctx `revivedBy`) → 阿戈尔 5's first-knock-out revive 11 (a knock-out by the battle-start devour waits for the last devour pass, then the knocked-out members go by board position: §25.22.5) → 不屈 10, which does not stand the operator up inside `death`: it banks a free deploy (`indomFreeDeploy`), sets the respawn timer to 0 and claims the death (`revivedBy`), and the redeploy phase of the same tick stands it up where it lies (the official card buff `UNTIL_NEXT_SPAWN`, respawn time and cost 0), so a second lethal hit in the same tick rolls again (§37.491) |
 | `skillStart` / `skillEnd` | `{ unit, skill }` | |
 | `ammoUsed` | `{ unit, left }` | per ammo consumed |
 | `spGain` | `{ unit, amount }` | mutable |
@@ -361,7 +361,8 @@ the hook-depth guard on scaled hit-count HP; the guard remains unchanged for oth
 ### Community corrections (2026-10-10, §28.25)
 
 - A normal enemy attack's post-hit status belongs to the target's deployment at the strike. If lethal damage
-  immediately redeploys the target (不屈), that old attack cannot stun the new deployment.
+  revives the target (不屈 stands it up in the redeploy phase of the same tick, §37.491), that old attack cannot stun the
+  new deployment.
 - Bard continuous regeneration, including 浊心斯卡蒂's replacement trait, continues through stun; leaving the field
   stops refreshing its aura. Stun still prevents attacks and skill use.
 - 黄沙罗盘 SP ignores both an active skill's recovery lock and `noSp`, including the caster and other 萨尔贡 recipients
@@ -423,6 +424,7 @@ Sources: [伤判效果](https://prts.wiki/w/伤判效果), [伤害分类](https:
 | Consumer | Rule and reference |
 |---|---|
 | Defense/counters | Each held effect owns its injury filter, priority and lifetime. Enemy-source filters inspect actual source, not credit or counter/reflect tags. Ordinary reflection observers may run after cancellation; success-only effects may not. Template examples: `inverse_damage`, `bubble_s_2`, `judge_t_2`, `hsgma2_s_1`. |
+| Eyjafjalla the Hvít Aska | Her module grants its attack speed while a unit in range has any gauge filled, including anger. |
 | Profession healing | Musha uses source output; reaper output admits up to block count in a 0.05 s window and delivers heals at 0.12 s intervals. Incantationmedic uses successful HP damage amount, not actual HP removed; HP loss and gauge intake do not qualify. Templates: `helage_trait`, `excu2_trait[heal_fake]/[heal]`, `vendla_tr/reed2_tr/titi_tr`. |
 | [纯烬艾雅法拉](https://prts.wiki/w/纯烬艾雅法拉) S2 | Reapplication from one source resets its shared elemental pool and duration; different sources keep independent pools. Absorption has priority −2000. |
 | [浊心斯卡蒂](https://prts.wiki/w/浊心斯卡蒂) S1 | Priority −2000; reserve a share after the patient's barriers, then apply HP loss to Skadi. Ordinary HP loss cannot be transferred again. |
@@ -539,6 +541,8 @@ receipts; effective layers stay 0. This applies to normal, boss, hidden and unit
 Covenant versions retain hidden permanent and temporary balances, highest-layer targeting, totals and helper
 ranking as recorded by PRTS. The existing covenant 余 strategy still skips `noStack` targets.
 
+The Yan bond maps the fifth client RandomSetter interval to ANGER, with the same RNG draw and eligible hit filters as the other four elements.
+
 ### Temporary bond layers
 
 Battle owns a temporary-layer ledger keyed by player and bond, separate from the permanent count in
@@ -569,7 +573,7 @@ a carried ledger.
 
 
 
-Regulation Yan draws five element slots with equal probability; E_NUM=6 is a sentinel, not a sixth element. The engine still approximates Anger with necrosis [ASSUMED], as before. The garrison stack-cap filter accepts any listed bond, including effective Harmony membership. 后兽 Punishment uses the official template's 1.5-tile splash around its lock, with one hit on the locked unit; this does not change its body collision or implement the separate summoned-trap effect. Sources and validation limits: [integration record](../MERGE_DEV_2026-11-15.md#2026-11-16开放-pr-筛选与集成).
+Regulation Yan draws five element slots with equal probability; E_NUM=6 is a sentinel, not a sixth element. The garrison stack-cap filter accepts any listed bond, including effective Harmony membership. 后兽 Punishment uses the official template's 1.5-tile splash around its lock, with one hit on the locked unit; this does not change its body collision or implement the separate summoned-trap effect. Sources and validation limits: [integration record](../MERGE_DEV_2026-11-15.md#2026-11-16开放-pr-筛选与集成).
 
 ### MAP10 盐坨子炮（2026-11-19）
 
@@ -577,3 +581,5 @@ Regulation Yan draws five element slots with equal probability; E_NUM=6 is a sen
 乘客保留同一实例，在落点重接官方 extraRoute；普通弹被清除仍卸客，最终弹被清除才击杀乘客。炮击使用落点周围 3×3 格，自身销毁没有击杀归因。装置位于 road rect 外的隔断格，生命周期跳过移动、清场存活与漏怪计数。
 Three 复用 native 网格，并在地块表面高度绘制；准备静态模型与战斗动态模型交接，销毁释放独占资源。
 依据、参数及待校准的视觉时序见 [研究记录](../research/salt-cannon-20261119.md)。
+
+The ANGER element uses the shared 1000 / leader 2000 thresholds and all-gauge burst lock. Its target-side effects follow the enemy and operator records on the PRTS Caleido page. The legacy necrosis gauge remains available for existing content.

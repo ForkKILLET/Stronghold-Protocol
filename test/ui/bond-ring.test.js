@@ -25,7 +25,8 @@ globalThis.fetch = async (url) => {
   }
 };
 
-const { bondFrame } = await import('../../public/js/ui/components.js');
+const { BondDisc, bondFrame } = await import('../../public/js/ui/components.js');
+const { options } = await import('../../public/vendor/preact.module.js');
 const { BondStrip, BondPopup } = await import('../../public/js/ui/bondStrip.js');
 const { data } = await import('../../public/js/data.js');
 await data.loadAll('bonds', 'chess', 'assets', 'config');
@@ -44,6 +45,60 @@ function* walk(v) {
   yield* walk(v.props?.children);
 }
 const hasClass = (v, c) => typeof v?.props?.class === 'string' && v.props.class.split(/\s+/).includes(c);
+
+test('trimmed progress arcs keep their position within the 65-unit disc as membership changes', () => {
+  const component = { setState() {}, __h: [] };
+  const render = (props) => {
+    options.__r({ __c: component });
+    return BondDisc(props);
+  };
+  const load = (disc, width, height) => {
+    const img = [...walk(disc)].find((v) => v.type === 'img' && v.props.hidden);
+    img.props.onLoad?.({ currentTarget: { naturalWidth: width, naturalHeight: height } });
+  };
+  for (const [members, minCount, width, height] of [
+    [1, 2, 27, 55], [1, 3, 27, 40], [2, 3, 51, 55],
+    [1, 4, 27, 27], [2, 4, 27, 55], [3, 4, 55, 55],
+  ]) {
+    const props = { members, minCount };
+    const beforeLoad = render(props);
+    assert.ok(!hasClass(beforeLoad, 'has-cropped-arc'));
+    load(beforeLoad, width, height);
+    const disc = render(props);
+    assert.ok(hasClass(disc, 'has-cropped-arc'), `${members}/${minCount}: use the whole ring's origin`);
+    assert.ok(disc.props.style.includes(`--bond-arc-size: ${100 * width / 65}% ${100 * height / 65}%`));
+    assert.match(disc.props.style, /--bond-track: url\("[^"]+\/1_0\.png"\)/);
+  }
+  const padded = { members: 1, minCount: 2 };
+  load(render(padded), 65, 65);
+  assert.ok(!hasClass(render(padded), 'has-cropped-arc'));
+  load(render(padded), 32, 32);
+  assert.ok(!hasClass(render(padded), 'has-cropped-arc'), 'a resized complete board keeps its own alignment');
+  for (const props of [{ active: true, members: 2, minCount: 2 }, { disabled: true, minCount: 2 }]) {
+    load(render(props), 55, 55);
+    assert.ok(!hasClass(render(props), 'has-cropped-arc'));
+  }
+});
+
+// A probe picture already in the cache: older WebKit fires `load` before the listener is attached, so the size is read
+// from the node when it mounts (DESIGN §37.492); a node still loading leaves it to `load`.
+test('a cached progress-arc picture is measured from the mounted node, without a load event', () => {
+  const component = { setState() {}, __h: [] };
+  const render = (props) => {
+    options.__r({ __c: component });
+    return BondDisc(props);
+  };
+  const probe = (disc) => [...walk(disc)].find((v) => v.type === 'img' && v.props.hidden);
+  const props = { members: 1, minCount: 3 };
+  probe(render(props)).ref({ complete: false, naturalWidth: 0, naturalHeight: 0 });
+  assert.ok(!hasClass(render(props), 'has-cropped-arc'), 'a node still loading waits for load');
+  probe(render(props)).ref({ complete: true, naturalWidth: 27, naturalHeight: 40 });
+  const disc = render(props);
+  assert.ok(hasClass(disc, 'has-cropped-arc'), 'the complete node set the crop');
+  assert.ok(disc.props.style.includes(`--bond-arc-size: ${100 * 27 / 65}% ${100 * 40 / 65}%`));
+  probe(render(props)).ref(null);
+  assert.ok(hasClass(render(props), 'has-cropped-arc'), 'unmounting the probe (ref null) changes nothing');
+});
 
 test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and the popup disc N_N by the first threshold); member progress keeps the segmented rings', () => {
   // 规程 (phased): every active tier, whatever the thresholds: one sprite, the 77-unit unbroken ring
@@ -84,7 +139,7 @@ test('an active bond draws a full lit ring at every tier (规程 1_1, 盟约 and
   assert.equal(bondFrame({ active: true, disabled: true, members: 3, minCount: 2, phased: true, split: true }).key, 'bondBoardIcon/1_0');
 });
 
-test('BondDisc reads one sprite for the ring and the centre plate (no separate lit plate)', () => {
+test('complete board sprites supply both the ring and the centre plate', () => {
   const src = read('public/js/ui/components.js');
   const disc = src.slice(src.indexOf('export function BondDisc('), src.indexOf('// ---- seven-segment display'));
   assert.doesNotMatch(disc, /bondBoardIcon\/1_1|--bond-core-|badCoreFrame|maxTier/);

@@ -93,6 +93,14 @@ test('third-period intro uses the published portrait, including older operators 
     const fromRoom = bootCast({players: seats, seats, pub: {}, portraits: ctx});
     assert.equal(fromRoom.doctors.find(d => d.playerId === viewer.playerId).charId, cast.doctors.find(d => d.playerId === viewer.playerId).charId);
   }
+  // No room snapshot: a published match outfit still dresses the fallback operator.
+  const bare = seats.map(({card, ...p}) => p);
+  const picked = bootCast({players: bare, seats: [], pub: {}, portraits: ctx}).doctors[1].charId;
+  const dressed = bare.map((p,i) => i === 1 ? {...p, skins: {[picked]: `${picked}@test#1`}} : p);
+  assert.equal(bootCast({players: dressed, seats: [], pub: {}, portraits: ctx}).doctors[1].skinId, `${picked}@test#1`);
+  assert.equal(bootCast({players: dressed, seats: [], pub: {}, portraits: ctx, own: {otherSkins: false}}).doctors[1].skinId, null);
+  assert.equal(bootCast({players: dressed, seats: [], pub: {}, portraits: ctx, own: {otherSkins: false, myId: dressed[1].playerId}}).doctors[1].skinId, `${picked}@test#1`);
+  assert.equal(bootCast({players: seats, seats: [], pub: {}, portraits: ctx}).doctors[1].skinId, 'char_332_archet@sale#14');
   const pending = bootCast({players: seats, seats, pub: {}, portraits: cardContext(list, {pending: true})});
   assert.equal(pending.doctors[0].charId, null, 'do not briefly substitute another operator while the roster loads');
 });

@@ -24,6 +24,7 @@ for(const [engine,executablePath] of [['chrome',process.env.CHROME_PATH||'/Appli
    const url=new URL(r.url()),path=url.pathname;requests.push(path);
    if(path==='/boot-card-test')void r.respond({status:200,contentType:'text/html',body:'<!DOCTYPE html><div id="app"></div>'});
    else if(path===SKIN_FIXTURE)void r.respond({status:200,contentType:'application/octet-stream',body:readFileSync(baseModel)});
+   else if(path===SKIN_FIXTURE.replace('.skel','.atlas'))void r.respond({status:200,contentType:'text/plain',body:readFileSync(new URL('char_332_archet.atlas',baseModel))});
    else if(url.hostname==='fonts.googleapis.com')void r.respond({status:200,contentType:'text/css',body:''});
    else void r.continue();
   });
@@ -47,9 +48,11 @@ for(const [engine,executablePath] of [['chrome',process.env.CHROME_PATH||'/Appli
    const props={players:seats,seats,myId:'p_2',pub:{stageId:Object.keys(values.stages)[0],bossId:Object.keys(values.bosses)[0],factions:[]}};
    const root=document.querySelector('#app');
    const P=await ensurePixi();const App=P.Application;P.Application=class extends App{constructor(...args){super(...args);globalThis.__bootApp=this;}};
+   const portraits=seats.map(s=>seatPortrait(s,ctx));
+   await Promise.all(portraits.map(src=>{const img=new Image();img.src=src;return img.decode();}));
    render(h(ReadyCards,{...props,matchKey:'intro-test',elapsedMs:0}),root);
    globalThis.__bootRender=()=>render(h(RegulationBoot,props),root);
-   return {portraits:seats.map(s=>seatPortrait(s,ctx)),cast:cast.doctors.map(d=>[d.charId,d.skinId])};
+   return {portraits,cast:cast.doctors.map(d=>[d.charId,d.skinId])};
   },{version:VERSION,skin:SKIN,skinFixture:SKIN_FIXTURE});
   assert.deepEqual(expected.cast,[['char_306_leizi',null],['char_332_archet',SKIN],['char_469_indigo',null],['char_4166_varkis',null]]);
   await page.waitForSelector('.rcards__art');

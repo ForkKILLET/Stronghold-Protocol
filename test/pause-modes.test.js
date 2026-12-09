@@ -6,7 +6,7 @@ import { TestClient } from './helpers/wsClient.js';
 for (const matchWorkers of [0, 1]) {
   for (const pauseMode of ['vote', 'veto']) {
     test(`party ${pauseMode} pause reaches the real match (Workers=${matchWorkers})`, async () => {
-      const srv = await startServer({ port: 0, quiet: true, workers: 0, matchWorkers, store: null });
+      const srv = await startServer({ port: 0, quiet: true, workers: 0, matchWorkers, store: null, versions: { default: 'act2autochess' } });
       const clients = [];
       try {
         for (const name of ['Host', 'Guest']) {
@@ -41,7 +41,7 @@ for (const matchWorkers of [0, 1]) {
   }
 
   test(`public matchmaking overrides a party's default veto policy (Workers=${matchWorkers})`, async () => {
-    const srv = await startServer({ port: 0, quiet: true, workers: 0, matchWorkers, store: null, matchmakingTickMs: 20 });
+    const srv = await startServer({ port: 0, quiet: true, workers: 0, matchWorkers, store: null, versions: { default: 'act2autochess' }, matchmakingTickMs: 20 });
     const clients = [];
     try {
       for (const name of ['PartyHost', 'PlayerB', 'PlayerC', 'PlayerD']) {

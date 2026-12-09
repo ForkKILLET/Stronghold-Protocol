@@ -27,7 +27,7 @@ describe('match top bar (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 (a
     const puppeteer = (await import('puppeteer-core')).default;
     srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true });
     base = `http://127.0.0.1:${srv.port}`;
-    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--force-device-scale-factor=1'] });
+    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio', '--force-device-scale-factor=1'] });
   });
 
   after(async () => {
@@ -39,7 +39,7 @@ describe('match top bar (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 (a
    * The mock at `phase` in a fresh context, past the service worker; `noart` answers /assets/ui/ with 404 (the CI view,
    * also as /assets/~<hash>/ui/), `reduce` asks for reduced motion, `phone` is a touch screen.
    */
-  async function open({ phase = 'PREP', variant = '', noart = false, reduce = false, width = 1920, height = 1080, phone = false } = {}) {
+  async function open({ phase = 'PREP', variant = '', noart = false, reduce = false, width = 1920, height = 1080, phone = false, waitArt = true } = {}) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     await page.setBypassServiceWorker(true);
@@ -55,7 +55,7 @@ describe('match top bar (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 (a
     }
     await page.goto(`${base}/dev/game-mock.html?shot=1&render=fallback&phase=${phase}${variant ? `&variant=${variant}` : ''}`, { waitUntil: 'networkidle0', timeout: 60000 });
     await page.waitForSelector('.gtop__cap', { timeout: 30000 });
-    if (!noart) {
+    if (!noart && waitArt) {
       await page.waitForFunction(() => {
         const names = performance.getEntriesByType('resource').map((e) => e.name);
         return names.filter((n) => /hudPanel\/trans_/.test(n)).length >= 9 && names.filter((n) => /battleReady\/|settle\/common_logo/.test(n)).length >= 6;
@@ -264,15 +264,91 @@ describe('match top bar (headless Chrome)', { skip: !ENABLED && 'set SP_E2E=1 (a
     await context.close();
   });
 
+  test('theme offsets move both top bar groups', async () => {
+    const { page, problems, context } = await open({ phase: 'FINAL_ASSAULT', variant: 'boss,solo', noart: true, width: 1280, height: 720 });
+    const boxes = () => page.evaluate(() => {
+      const rect = (selector) => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      return { hud: rect('.gm__hud'), center: rect('.gtop__center'), right: rect('.gtop__right'), rem: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+    });
+    const normal = await boxes();
+    assert.ok(normal.right.top > normal.hud.top && normal.right.right < normal.hud.right, 'default retains padding');
+    for (const id of ['ac_n_iron', 'ac_s_closur']) {
+      await page.evaluate(async (themeId) => {
+        const { applyThemeTo } = await import('/shared/uiTheme.js');
+        applyThemeTo(document.documentElement, { id: themeId });
+      }, id);
+      const plain = await boxes();
+      assert.ok(Math.abs(plain.right.top - normal.right.top) < 1, `${id}: no offsets keeps the top padding`);
+      assert.ok(Math.abs(plain.right.right - normal.right.right) < 1, `${id}: no offsets keeps the right padding`);
+    }
+    await page.evaluate(async () => {
+      const { applyThemeTo } = await import('/shared/uiTheme.js');
+      applyThemeTo(document.documentElement, { id: 'custom', offsets: { right: { x: .3, y: -.2 } } });
+    });
+    const edge = await boxes();
+    assert.ok(Math.abs(edge.right.top - edge.hud.top) < 1, 'custom: top');
+    assert.ok(Math.abs(edge.right.right - edge.hud.right) < 1, 'custom: right');
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--sa-t', '20px');
+      document.documentElement.style.setProperty('--sa-r', '30px');
+    });
+    const safe = await boxes();
+    assert.ok(Math.abs(safe.hud.top - 20) < 1 && Math.abs(safe.hud.right - 1250) < 1);
+    assert.ok(Math.abs(safe.right.top - safe.hud.top) < 1 && Math.abs(safe.right.right - safe.hud.right) < 1);
+    await page.evaluate(async () => {
+      const { applyThemeTo } = await import('/shared/uiTheme.js');
+      applyThemeTo(document.documentElement, null);
+      document.documentElement.style.removeProperty('--sa-t');
+      document.documentElement.style.removeProperty('--sa-r');
+    });
+    const restored = await boxes();
+    assert.ok(Math.abs(restored.right.top - normal.right.top) < 1);
+    assert.ok(Math.abs(restored.right.right - normal.right.right) < 1);
+    await page.evaluate(async () => {
+      const { applyThemeTo } = await import('/shared/uiTheme.js');
+      applyThemeTo(document.documentElement, { id: 'custom', offsets: { center: { x: -.1, y: .15 }, right: { x: .2, y: -.3 } } });
+    });
+    const shifted = await boxes();
+    assert.ok(Math.abs(shifted.center.left - normal.center.left + .1 * normal.rem) < 1);
+    assert.ok(Math.abs(shifted.center.top - normal.center.top - .15 * normal.rem) < 1);
+    assert.ok(Math.abs(shifted.right.left - normal.right.left - .2 * normal.rem) < 1);
+    assert.ok(Math.abs(shifted.right.top - normal.right.top + .3 * normal.rem) < 1);
+    await page.evaluate(async () => {
+      const { applyThemeTo } = await import('/shared/uiTheme.js');
+      applyThemeTo(document.documentElement, null);
+    });
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   for (const [width, height] of [[640, 360], [667, 375]]) {
-    test(`a boss round on a ${width}×${height} phone: the corners clear the centre (solo clock + pause, 观战席 pill)`, async () => {
-      const { page, problems, context } = await open({ phase: 'FINAL_ASSAULT', variant: 'boss,solo,spectators', width, height, phone: true });
+    test(`a boss round on a ${width}×${height} phone: corners, top-right pause and 观战席 pill`, async () => {
+      const { page, problems, context } = await open({ phase: 'FINAL_ASSAULT', variant: 'boss,solo,spectators', width, height, phone: true, waitArt: false });
+      await page.waitForSelector('.gtop__right [data-testid="pause"]');
+      await page.waitForFunction(() => [...document.querySelectorAll('.gtop img')].every(img => img.complete));
       const m = await page.evaluate(() => {
         const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getBoundingClientRect());
         const c = document.querySelector('.gtop__center').getBoundingClientRect();
-        return { left: Math.max(...shown('.gtop__left *').map((b) => b.right)), right: Math.min(...shown('.gtop__right *').map((b) => b.left)), c: [c.left, c.right] };
+        const pause = document.querySelector('[data-testid="pause"]').getBoundingClientRect();
+        const hud = document.querySelector('.gm__hud').getBoundingClientRect();
+        return { left: Math.max(...shown('.gtop__left *').map((b) => b.right)), right: Math.min(...shown('.gtop__right *').map((b) => b.left)), c: [c.left, c.right],
+          pause: { left: pause.left, right: pause.right, top: pause.top, bottom: pause.bottom }, hud: { right: hud.right, bottom: hud.bottom } };
       });
       assert.ok(m.left <= m.c[0] && m.right >= m.c[1], JSON.stringify(m));
+      await page.evaluate(async () => {
+        const { applyThemeTo } = await import('/shared/uiTheme.js');
+        applyThemeTo(document.documentElement, { id: 'custom', offsets: { right: { x: .3, y: -.2 } } });
+      });
+      const edge = await page.evaluate(() => {
+        const c = document.querySelector('.gtop__center').getBoundingClientRect();
+        const r = document.querySelector('.gtop__right').getBoundingClientRect();
+        return { centerRight: c.right, rightLeft: r.left };
+      });
+      assert.ok(edge.rightLeft >= edge.centerRight, JSON.stringify(edge));
+      assert.ok(m.pause.top < 0.5 * height && m.pause.right <= m.hud.right, JSON.stringify(m));
       assert.deepEqual(problems, []);
       await context.close();
     });

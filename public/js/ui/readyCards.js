@@ -5,8 +5,8 @@
 // [ASSUMED] the length (the recording holds it about 1.5 s before the briefing). Styles: css/screens/protocol-boot.css.
 import { html } from './components.js';
 import { PlayerAvatar } from './gameComponents.js';
-import { seatPortrait } from './seatArt.js';
-import { useCardOptions } from './playerCard.js';
+import { chessPortraitUrl } from './assetUrls.js';
+import { entryCardAppearance, useEntryCardOptions } from './entryCardArt.js';
 import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { data } from '../data.js';
 import { t } from '../../../shared/i18n.js';
@@ -34,7 +34,7 @@ export function readyCardsDue(key, elapsedMs) {
  * @param {{ players: any[], seats?: any[] | null, myId?: any, matchKey: string, elapsedMs: number }} props
  */
 export function ReadyCards({ players, seats = null, myId = null, matchKey, elapsedMs }) {
-  const portraits = useCardOptions(data.get('config')?.version?.id);
+  const { portraits, own } = useEntryCardOptions(data.get('config')?.version?.id, myId);
   const [on, setOn] = useState(() => readyCardsDue(matchKey, elapsedMs));
   useEffect(() => {
     if (!on) return undefined;
@@ -47,8 +47,8 @@ export function ReadyCards({ players, seats = null, myId = null, matchKey, elaps
   return html`<div class="rcards" role="status" aria-label=${t('准备就绪！')} data-testid="ready-cards">
     <div class="rcards__row">
       ${list.map((p, i) => {
-        const seat = (Array.isArray(seats) ? seats.find((s) => s && s.playerId === p.playerId) : null) || { playerId: p.playerId };
-        const src = seatPortrait({ ...seat, isBot: false }, portraits);
+        const appearance = entryCardAppearance(p, seats, portraits, own);
+        const src = appearance ? chessPortraitUrl(portraits.m, appearance.chess, { skin: appearance.skinId }) : null;
         return html`<div key=${p.playerId} class="rcards__card" style=${`--i:${i}`}>
           ${src ? html`<img class="rcards__art" src=${src} alt="" draggable="false" />` : html`<i class="rcards__art is-empty"></i>`}
           <span class="rcards__bar"><span class="rcards__face"><${PlayerAvatar} player=${p} self=${p.playerId === myId} /></span><b>${p.name || ''}</b></span>

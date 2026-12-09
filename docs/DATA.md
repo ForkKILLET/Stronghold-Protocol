@@ -132,6 +132,10 @@ Top level: `{ season, seasonName, modes, economy, lpCapPerRound, bossOvertimeAft
 | `isSpPrepare`, `isBoss`, `isHidden` | | 机变 before prep / leader round / 隐秘核心 |
 | `bossOvertimeAfter` | `150` | boss rounds: team LP −1 per **real** second after this many real seconds (= 300 game s on the 2× field clock; `m.public.overtimeAt`) |
 
+When building a measured round schedule, each HP buff's `enemy_exclude` determines
+whether it contributes to `supplyHp`. In 规程下半, `aceffect_enemy_11` raises HP for
+the hit-count parts too. The HP component of `aceffect_enemy_38` excludes them.
+
 ### 1.2 `economy`
 
 | Field | Example | Meaning |
@@ -493,13 +497,19 @@ The official generator (implemented by `server/match/waves.js`):
    A solo match (`mode.type` SINGLE, or a `mode_single_` id) uses a positive `specialEnemyNumSingle` and, per type, a
    positive `countSingle` when the row has them (规程: 2 types, 4 slots each). This file has neither, so solo stays 3×3.
    All 15 round picks are drawn at match start (weighted entry of that type and half whose SPECIAL key the mode
-   allows; random attached N / E). `showEnemyId` is not a draw.
+   allows and whose weight is positive; random attached N / E). An empty pool tries SPECIAL in the same half.
+   If that also has no eligible entry, the simulator leaves the pick empty. `showEnemyId` is not a draw.
 2. **Round:** every template SPAWN action whose key is a `placeholders` key becomes the pick's normal / elite /
    special key, or is **skipped** when that key's movement class differs from the placeholder's (ground rounds drop
-   NF/EF/SF, FLY rounds drop N/E/S). Its count `n' = clamp(roundHalfEven(f32(f32(f32(n·P(tpl))/f(tpl)) /
+   NF/EF/SF, FLY rounds drop N/E/S). A missing pick or member also leaves the action empty in the simulator;
+   a bounty can still use its template time and route. Its count `n' = clamp(roundHalfEven(f32(f32(f32(n·P(tpl))/f(tpl)) /
    f32(P(new)/f(new)))), 1, 5)` (P = `enemies[k].attrPower`, f = `beFactor`), unit *i* at
    `time + i·max(n·interval/n', 0.05·n·interval)`. Literal keys and the T / TF token keys are kept.
 3. **Leader / hidden rounds** use the pick of their own slot (14 / 15; solo 标准 9): only E **or** EF escorts spawn.
+
+In the normal-round prep preview and on a one-seat leader field, inserting a bounty
+splits and re-times its host action's own units over the same window. The prep
+list shows each resulting run at its actual start time.
 
 ## 11. `waves.json` — `{ [templateId]: Wave }` (38 templates)
 

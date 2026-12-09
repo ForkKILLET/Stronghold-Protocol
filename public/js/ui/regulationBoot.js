@@ -15,8 +15,8 @@
 import { html } from './components.js';
 import { PlayerAvatar } from './gameComponents.js';
 import { uiUrl, factionIconUrl } from './assetUrls.js';
-import { cardOperators, cardContext, rosterOperators, seatCardAppearance } from './seatArt.js';
-import { useCardOptions } from './playerCard.js';
+import { cardOperators, cardContext, rosterOperators } from './seatArt.js';
+import { entryCardAppearance, useEntryCardOptions } from './entryCardArt.js';
 import { useEffect, useRef } from '../../vendor/hooks.module.js';
 import { data } from '../data.js';
 import { t } from '../../../shared/i18n.js';
@@ -53,15 +53,13 @@ export function loadingArtKey(mode) {
  * Who stands on the screen: each doctor's 名片干员 (the room's seat card — the pick, else the room screen's default from
  * the pool; a bot, which has no card, gets one from the pool by its id [ASSUMED: the official co-op has no bots]), the
  * drawn special enemies' official display models (factions.types[type].showEnemyId) and the leader (bosses[bossId].enemyKey).
- * @param {{ players: any[], seats?: any[] | null, pub: any, chess?: any, backups?: any, factions?: any, bosses?: any, roster?: any, portraits?: any }} o
+ * @param {{ players: any[], seats?: any[] | null, pub: any, chess?: any, backups?: any, factions?: any, bosses?: any, roster?: any, portraits?: any, own?: any }} o
  * @returns {{ doctors: Array<{ playerId: any, name: string, charId: string | null, skinId: string | null }>, specials: Array<{ type: string, name: string, icon: string | null, enemyId: string | null }>, leader: string | null }}
  */
-export function bootCast({ players, seats = null, pub, chess = null, backups = null, factions = null, bosses = null, roster = null, portraits = null }) {
+export function bootCast({ players, seats = null, pub, chess = null, backups = null, factions = null, bosses = null, roster = null, portraits = null, own = {} }) {
   const ctx = portraits || cardContext(cardOperators(Array.isArray(chess) ? chess : chess ? Object.values(chess) : [], backups), { extra: rosterOperators(roster) });
-  const seatOf = (pid) => (Array.isArray(seats) ? seats.find((s) => s && s.playerId === pid) : null);
   const doctors = (Array.isArray(players) ? players : []).slice(0, 6).map((p) => {
-    const seat = seatOf(p.playerId) || { playerId: p.playerId, isBot: !!p.isBot };
-    const op = seatCardAppearance({ ...seat, isBot: false }, ctx);
+    const op = entryCardAppearance(p, seats, ctx, own);
     return { playerId: p.playerId, name: p.name || '', charId: op?.chess?.charId || null, skinId: op?.skinId || null };
   });
   const types = factions?.types || {};
@@ -101,7 +99,7 @@ export function doctorModelLayout(bounds, width, height) {
   const span = width * 0.39;
   const gap = width * 0.006;
   const total = bounds.reduce((sum, b) => sum + b.width, 0);
-  // 460 skeleton units is the approximate height of a standard standing operator; keep tall actors in the stage too.
+  // [ASSUMED] 460 skeleton units is the approximate height of a standard standing operator; keep tall actors in the stage too.
   const scale = Math.min(height * 0.62 / Math.max(460, ...bounds.map(b => b.height)), (span - gap * (bounds.length - 1)) / total);
   const occupied = total * scale + gap * (bounds.length - 1);
   let edge = width * 0.025 + (span - occupied) / 2;
@@ -112,9 +110,9 @@ export function doctorModelLayout(bounds, width, height) {
   });
 }
 
-function BootChibis({ players, seats, right, leader, version }) {
-  const portraits = useCardOptions(version);
-  const { doctors } = bootCast({ players, seats, pub: null, portraits });
+function BootChibis({ players, seats, myId, right, leader, version }) {
+  const { portraits, own } = useEntryCardOptions(version, myId);
+  const { doctors } = bootCast({ players, seats, pub: null, portraits, own });
   return html`<${ChibiLine} left=${doctors.filter(d => d.charId)} right=${right} leader=${leader} />`;
 }
 
@@ -236,7 +234,7 @@ export function RegulationBoot({ players, myId, pub, seats = null, leaving = fal
           const icon = s.icon ? factionIconUrl(m, s.icon) : null;
           return html`<li key=${s.type}><b>${s.name}</b>${icon ? html`<img src=${icon} alt="" draggable="false" />` : html`<i></i>`}</li>`;
         })}</ul>
-        <${BootChibis} players=${players} seats=${seats} version=${config?.version?.id} right=${cast.specials.map((s) => s.enemyId).filter(Boolean)} leader=${cast.leader} />
+        <${BootChibis} players=${players} seats=${seats} myId=${myId} version=${config?.version?.id} right=${cast.specials.map((s) => s.enemyId).filter(Boolean)} leader=${cast.leader} />
         <h2 class="rboot__title">${t('协议启动！')}</h2>
         <span class="rboot__sub">STRONGHOLD PROTOCOL</span>
         <span class="pboot__conn">${t('正在连接')}<i class="pboot__dots"></i></span>

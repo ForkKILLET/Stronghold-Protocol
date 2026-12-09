@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url';
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 // the full ring is the official bondBoardIcon/1_1 sprite: without the asset pack every disc is the CSS fallback
 const RING = fileURLToPath(new URL('../../public/assets/ui/bondBoardIcon/1_1.png', import.meta.url));
-const ENABLED = process.env.SP_E2E === '1' && existsSync(CHROME) && existsSync(RING);
-const OUT = fileURLToPath(new URL('../e2e/out/', import.meta.url));
+const FIREFOX = process.env.SP_E2E_BROWSER === 'firefox';
+const EXECUTABLE = FIREFOX ? (process.env.FIREFOX_PATH || '/usr/bin/firefox') : CHROME;
+const ENABLED = process.env.SP_E2E === '1' && existsSync(EXECUTABLE) && existsSync(RING);
+const OUT = process.env.SP_E2E_OUT || fileURLToPath(new URL('../e2e/out/', import.meta.url));
 
 test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 盟约 N_N without); briefing corners never displace the glyph', {
   skip: !ENABLED && 'set SP_E2E=1 and CHROME_PATH to run (needs the asset pack)',
@@ -24,16 +26,17 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
   const srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, clientBuild: false, userFile: ':memory:', roomWorkers: 0, workers: 0, assetIndex: false, announcementsFile: null, serverConfigFile: false });
   let browser;
   try {
-    browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--no-proxy-server'] });
+    const launch = () => puppeteer.launch({ browser: FIREFOX ? 'firefox' : 'chrome', executablePath: EXECUTABLE, headless: true, args: FIREFOX ? ['-remote-allow-system-access'] : ['--no-sandbox', '--mute-audio', '--no-proxy-server'], extraPrefsFirefox: { 'media.volume_scale': '0.0', 'network.proxy.type': 0, 'dom.ipc.processCount': 2, 'fission.autostart': false, 'dom.serviceWorkers.enabled': false } });
+    browser = await launch();
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     mkdirSync(OUT, { recursive: true });
-    await page.setViewport({ width: 1440, height: 900 });
+    await page.setViewport({ width: 1536, height: 960, deviceScaleFactor: 2 });
     await page.goto(`${srv.url}/dev/game-mock.html?shot=1&render=fallback&phase=INFO_CHECK&version=regulation`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.brief-bond.is-incomplete .bond__core');
-    for (const [width, height] of [[1440, 900], [844, 390]]) {
-      await page.setViewport({ width, height });
+    for (const [width, height] of [[1536, 960], [844, 390]]) {
+      await page.setViewport({ width, height, deviceScaleFactor: width === 1536 ? 2 : 1 });
       const offsets = await page.$$eval('.brief-bond .bond', (nodes) => nodes.map((el) => {
         const disc = el.querySelector('.bond__disc').getBoundingClientRect();
         const core = el.querySelector('.bond__core').getBoundingClientRect();
@@ -52,6 +55,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     const briefRings = await page.$$eval('.brief-bond:not(.is-off) .bond', (nodes) => nodes.map((el) => getComputedStyle(el.querySelector('.bond__disc'), '::before').backgroundImage));
     assert.ok(briefRings.length > 0 && briefRings.every((ring) => /bondBoardIcon\/1_1\.png/.test(ring)), JSON.stringify(briefRings));
     assert.deepEqual(await page.$$eval('.brief-bond .bond[data-tier]', (nodes) => nodes.length), 0);
+    await page.setViewport({ width: 1536, height: 960, deviceScaleFactor: 2 });
     await page.evaluate(async () => {
       const { h, render } = await import('/vendor/preact.module.js');
       const { BondDisc } = await import('/js/ui/components.js');
@@ -79,10 +83,13 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     await page.waitForFunction(() => [...document.querySelectorAll('#disc-regression img')].every((img) => img.complete));
     const discs = await page.$$eval('#disc-regression .bond', (nodes) => nodes.map((el) => {
       const ring = getComputedStyle(el.querySelector('.bond__disc'), '::before');
+      const probe = el.querySelector('.bond__disc > img');
       return {
         ring: ring.backgroundImage, size: parseFloat(ring.width) / el.querySelector('.bond__disc').getBoundingClientRect().width,
         plate: getComputedStyle(el.querySelector('.bond__core'), '::before').backgroundImage,
         glyph: getComputedStyle(el.querySelector('.bond__glyph')).color, tier: el.dataset.tier ?? null,
+        image: [probe.naturalWidth, probe.naturalHeight], frameWidth: parseFloat(ring.width),
+        arcSize: ring.backgroundSize.split(',')[0], origin: ring.backgroundPosition.split(',')[0],
       };
     }));
     // every active tier: the same full ring (1_1) and lit centre, the 77-unit sprite's size; the tier stays on the element
@@ -97,6 +104,16 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     assert.match(discs[5].ring, /bondBoardIcon\/2_1\.png/);
     assert.match(discs[6].ring, /bondBoardIcon\/3_2\.png/);
     assert.match(discs[7].ring, /bondBoardIcon\/1_0\.png/);
+    for (const disc of discs.slice(5, 7)) {
+      if (disc.image.some((n) => n > 55)) continue; // A complete, padded board sprite.
+      const size = disc.arcSize.split(' ').map(parseFloat);
+      assert.equal(size.length, 2, 'a cropped arc keeps both native dimensions');
+      size.forEach((pct, i) => assert.ok(Math.abs(pct - 100 * disc.image[i] / 65) < .01));
+      const origin = disc.origin.split(' ').map(parseFloat);
+      assert.equal(origin.length, 2);
+      origin.forEach((px) => assert.ok(Math.abs(px - disc.frameWidth * 5 / 65) < .1));
+      assert.match(disc.plate, /bondBoardIcon\/1_0\.png/, 'only the neutral plate sits under the glyph');
+    }
     assert.match(discs[8].ring, /bondBoardIcon\/1_0\.png/);
     for (const disc of discs.slice(5, 9)) {
       assert.doesNotMatch(disc.plate, /1_1\.png/);
@@ -240,7 +257,7 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     // a ring sprite that fails to load: the active disc is the CSS fallback, lit, no guessed URL
     const bare = await browser.newPage();
     bare.on('pageerror', (e) => errors.push(e.message));
-    await bare.setBypassServiceWorker(true);
+    if (!FIREFOX) await bare.setBypassServiceWorker(true);
     await bare.setRequestInterception(true);
     bare.on('request', (req) => (req.url().includes('bondBoardIcon/1_1') ? req.respond({ status: 404, body: '' }) : req.continue()));
     await bare.goto(`${srv.url}/dev/game-mock.html?shot=1&render=fallback&phase=PREP&version=regulation`, { waitUntil: 'domcontentloaded' });
@@ -275,9 +292,10 @@ test('active bonds draw a full ring at every tier (规程 1_1 with the numeral, 
     await bare.screenshot({ path: `${OUT}/bond-strip-ring-missing.png` });
 
     // 盟约: a missing N_N falls back the same way (the lit CSS disc), only the discs that use it
+    if (FIREFOX) { await browser.close(); browser = await launch(); }
     const bareCov = await browser.newPage();
     bareCov.on('pageerror', (e) => errors.push(e.message));
-    await bareCov.setBypassServiceWorker(true);
+    if (!FIREFOX) await bareCov.setBypassServiceWorker(true);
     await bareCov.setRequestInterception(true);
     bareCov.on('request', (req) => (req.url().includes('bondBoardIcon/3_3') ? req.respond({ status: 404, body: '' }) : req.continue()));
     await bareCov.setViewport({ width: 1600, height: 900 });

@@ -1427,6 +1427,7 @@ Element conventions of the kits (user playtest #5 #3; official term dictionary: 
   and the host of 假想敌：淤困, "受到的元素损伤提高至130%") it runs at priority 20, before the 损伤屏障 (菲莱 S1, 纯烬 S2 at −50:
   "损伤屏障于伤害计算前、第一天赋后处理"); the enemy-side amplifier 塑心 精神逆构 (×1.2 凋亡 in her range) has no ordering
   constraint (priority 0 — enemies carry no 损伤屏障).
+- Harold compares the largest filled gauge, including anger, for his healing priority and half-gauge resistance.
 - **Element attached to a damage** (a `damaged` hook: 迭代元素, 灼燃维式重锤, 炎佑, 妮芙 S2, 余 S3 火墙): the hook runs before
   `battle.kill`, so a killing blow still sees the target `alive` at 0 HP — these riders check HP left (attack.js `hasHp`,
   boss: pool HP; kits/shared/tier6.js `elementDmg`) and applyElement itself refuses such a target, so nothing bursts on the corpse.
@@ -1435,6 +1436,7 @@ Element conventions of the kits (user playtest #5 #3; official term dictionary: 
   absorbed after that still carried it [ASSUMED].
 - **盟约·辅助干员 迭代元素** (kits/ops/chess_char_1_15-pithst.js `pithst`): every damage she deals (HP damage > 0; "造成伤害时") attaches `ep_damage_ratio
   × ATK` of 神经, then 灼燃, then 凋亡 (`PITHST_ELEMENTS`); the element applied first bursts, so alone she bursts 神经.
+- Caleido's first and second skills apply ANGER. Her higher talent regeneration tier uses the active ANGER burst, while another element burst grants the ordinary tier.
 
 ### 7.3 SkillSpec schema
 
@@ -2064,3 +2066,5 @@ activation, but is excluded from highest-layer selection. [Official recordings](
 
 Covenant versions retain hidden permanent and temporary balances, highest-layer targeting, totals and helper
 ranking as recorded by PRTS. The existing covenant 余 strategy still skips `noStack` targets.
+
+ANGER uses a separate gauge. Against an enemy it grants 20 ASPD for 15 seconds and deals one source-less elemental hit per second (290 through 2110). Against an operator it grants 50 ASPD and deals 100 true damage per second, gaining 50 per attack up to 600. Burst recovery shortens the lock and the time available for ticks.

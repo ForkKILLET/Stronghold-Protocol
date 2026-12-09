@@ -19,8 +19,8 @@ describe('room vote controls', { skip: !ENABLED && 'set SP_E2E and browser path'
     srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, clientBuild: false,
       workers: 0, roomWorkers: 0, matchWorkers: 0, userFile: ':memory:', assetIndex: false, serverConfigFile: false, announcementsFile: null });
     browser = await puppeteer.launch({ browser: FIREFOX ? 'firefox' : 'chrome', executablePath: EXECUTABLE, headless: true,
-      args: FIREFOX ? [] : ['--no-sandbox', '--no-proxy-server'],
-      extraPrefsFirefox: { 'dom.ipc.processCount': 2, 'dom.ipc.processPrelaunch.enabled': false, 'fission.autostart': false } });
+      args: FIREFOX ? [] : ['--no-sandbox', '--mute-audio', '--no-proxy-server'],
+      extraPrefsFirefox: { 'media.volume_scale': '0.0', 'dom.ipc.processCount': 2, 'dom.ipc.processPrelaunch.enabled': false, 'fission.autostart': false } });
     if (FIREFOX) await browser.newPage();
     mkdirSync(OUT, { recursive: true });
   });

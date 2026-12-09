@@ -26,7 +26,7 @@ function env() {
   let n = 0;
   const net = { status: 'online', on(t, fn) { handlers.set(t, fn); return () => handlers.delete(t); },
     async request(t, body) { calls.push({ t, ...body }); } };
-  const sync = installCardSync({ net, target, ready: async () => list, operators: () => list,
+  const sync = installCardSync({ net, target, getChessReady: async () => list, listChess: () => list,
     timers: { setTimeout(fn) { timers.set(++n, fn); return n; }, clearTimeout(id) { timers.delete(id); } } });
   return { target, handlers, calls, net, sync, timers };
 }
@@ -105,8 +105,8 @@ test('stale data preparations cannot overwrite the most recent avatar and missin
   const target = createStore({ charId: 'char_a', avatar: 'char_b', sync: 'idle' });
   const resolves = [], calls = [];
   const net = { status: 'online', on() {}, async request(_t, body) { calls.push(body); } };
-  const sync = installCardSync({ net, target, operators: () => list,
-    ready: () => new Promise((resolve) => resolves.push(resolve)) });
+  const sync = installCardSync({ net, target, listChess: () => list,
+    getChessReady: () => new Promise((resolve) => resolves.push(resolve)) });
   t.after(sync.dispose);
   const old = sync.flush();
   target.set({ avatar: 'char_a' });
