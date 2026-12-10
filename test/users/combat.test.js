@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import {openUserStore} from '../../server/users/store.js';
@@ -67,6 +68,52 @@ test('server manifest collection is independent of replay settings, matches fiel
   const disabled={round:1};captureCombatSpec(disabled,spec);assert.equal(disabled.combatArchive,undefined);
 });
 
+test('legacy preview duplicates are excluded and a bounded delayed boss replica is saved truthfully as partial',async()=>{
+  const store=await openUserStore(':memory:',{backups:null});
+  try {
+    const {user}=await store.call('create');
+    const fields=[
+      {battleId:'1:normal:p0',round:1,fieldId:'normal:p0',cs,players:['p0'],seconds:null},
+      archive.fields[0],
+      {battleId:'2:normal:p0',round:2,fieldId:'normal:p0',cs,players:['p0'],seconds:10},
+      {battleId:'14:n:p0',round:14,fieldId:'n:p0',cs,players:['p0'],seconds:null},
+      {battleId:'boss',round:14,fieldId:'b2',cs,players:['p0'],seconds:108.367},
+    ];
+    await store.call('record',game('late',user,{combat:{v:1,fields}}));
+    let data=await store.call('combat',{id:user.id,matchId:'late'});
+    assert.deepEqual(data.combat.fields.map(f=>f.battleId),['b1','2:normal:p0','boss']);
+    const late={...record('boss',14,100,110.2),fieldId:'b2'};
+    assert.deepEqual(await store.call('putCombat',{id:user.id,matchId:'late',record:late}),{ok:true});
+    data=await store.call('combat',{id:user.id,matchId:'late'});
+    assert.equal(data.combat.records[0].seconds,110.2);assert.equal(data.combat.records[0].complete,false);
+    assert.equal(data.combat.coverage.expected,3);
+    assert.equal((await store.call('putCombat',{id:user.id,matchId:'late',record:{...late,seconds:150}})).error,'COMBAT_INPUT');
+    assert.equal((await store.call('putCombat',{id:user.id,matchId:'late',record:{...late,seconds:108.367}})).ok,true);
+    assert.equal((await store.call('combat',{id:user.id,matchId:'late'})).combat.records[0].complete,true);
+  }finally{await store.close();}
+});
+
+test('already persisted manifests from old builds are corrected on read without rewriting history',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sp-combat-legacy-')),file=path.join(dir,'users.sqlite');
+  let store,db;
+  try {
+    store=await openUserStore(file,{backups:null});
+    const {user}=await store.call('create');
+    await store.call('record',game('legacy',user));
+    await store.close();store=null;
+    db=new DatabaseSync(file);
+    const row=db.prepare('SELECT manifest FROM combat_matches WHERE game_id=? AND user_id=?').get('legacy',user.id);
+    const old=JSON.parse(row.manifest);
+    old.fields.unshift({battleId:'1:normal:p0',round:1,fieldId:'normal:p0',cs,seconds:null});
+    db.prepare('UPDATE combat_matches SET manifest=? WHERE game_id=? AND user_id=?').run(JSON.stringify(old),'legacy',user.id);
+    db.close();db=null;
+    store=await openUserStore(file,{backups:null});
+    const result=await store.call('combat',{id:user.id,matchId:'legacy'});
+    assert.equal(result.combat.coverage.expected,2);
+    assert.deepEqual(result.combat.fields.map(f=>f.battleId),['b1','b2']);
+  }finally{db?.close();await store?.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 test('single-record and whole-match budgets reject oversized data without corrupting saved fields',async()=>{
   const store=await openUserStore(':memory:',{backups:null});
   try {
@@ -108,17 +155,45 @@ test('HTTP rejects cross-account/cross-origin writes and real match settlement r
     };
     await srv.users.call('record',game('g1',user));
     assert.equal((await api('/api/user/combat',{matchId:'g1',record:record()},{origin:'https://other.invalid'})).status,403);
-    assert.equal((await api('/api/user/combat',{matchId:'g1',record:record()})).status,200);
+    assert.equal((await api('/api/user/combat',{userId:'other-account',matchId:'g1',record:record()})).status,409);
+    assert.equal((await api('/api/user/combat',{userId:user.id,matchId:'g1',record:record()})).status,200);
     assert.equal((await api('/api/user/combat?matchId=g1')).data.combat.records.length,1);
     assert.equal((await api('/api/user/combat',{matchId:'missing',record:record()})).status,404);
+    assert.equal((await api('/api/user/combat?matchId=missing')).status,404);
+    assert.deepEqual(await api('/api/user/combat?matchId=missing&probe=1'),{status:200,data:{combat:null}});
+    // Staged but not yet written settlements are retryable, including after a Redis recovery.
+    srv.lobby.userOutbox.set('staged',{rows:[{userId:user.id}]});
+    assert.deepEqual(await api('/api/user/combat',{matchId:'staged',record:record()}),{status:202,data:{pending:true}});
+    srv.lobby.userOutbox.delete('staged');
     const anonymous=await fetch(srv.url+'/api/user/combat?matchId=g1');assert.equal(anonymous.status,401);
     client=await TestClient.connect(srv.url.replace('http','ws')+'/ws',{wsOptions:{headers:{Cookie:cookie}}});
     const welcome=await client.hello('combat');await client.request({t:'room.create',mode:'solo',difficulty:'FUNNY'});
     const room=await client.waitFor('room.state');
     await client.request({t:'room.start'});const match=srv.lobby.rooms.get(room.code).match;
+    // A stats request or a reloaded client's upload may arrive before settlement.
+    const missingRecord=record();
+    assert.equal((await api('/api/user/combat',{matchId:match.userMatchId,record:missingRecord})).status,202);
     match.round=1;match._ccField({fieldId:'f',kind:'normal',players:[welcome.playerId],opts:{seed:1,kind:'normal',round:1,fieldId:'f',players:[{playerId:welcome.playerId,units:[]}],spawns:[]}});
     match.finish({victory:true});await Promise.all([...srv.lobby.userWrites]);
     const saved=await srv.users.call('combat',{id:user.id,matchId:match.userMatchId});assert.equal(saved.combat.coverage.expected,1);
     assert.equal((await srv.users.call('replay',{id:user.id,matchId:match.userMatchId})).error,'REPLAY_NOT_FOUND');
   } finally {await client?.close();await srv.close();}
+});
+
+test('owned Worker match is pending before settlement, while another account still gets 404',async()=>{
+  const srv=await startServer({host:'127.0.0.1',port:0,workers:0,matchWorkers:1,quiet:true,userFile:':memory:'});let client;
+  try{
+    const create=async()=>(await fetch(srv.url+'/api/user')).headers.get('set-cookie').split(';')[0];
+    const cookie=await create(),other=await create();
+    client=await TestClient.connect(srv.url.replace('http','ws')+'/ws',{wsOptions:{headers:{Cookie:cookie}}});
+    await client.hello('worker');
+    assert.equal((await client.request({t:'room.create',mode:'solo',difficulty:'FUNNY'})).t,'ok');
+    await client.waitFor('room.state');
+    assert.equal((await client.request({t:'room.start'})).t,'ok');
+    const pub=await client.waitFor('m.public');
+    assert.ok(pub.matchId);
+    const request=async(cookie)=>fetch(srv.url+'/api/user/combat',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({matchId:pub.matchId,record:record()})});
+    const pending=await request(cookie);assert.equal(pending.status,202);assert.deepEqual(await pending.json(),{pending:true});
+    assert.equal((await request(other)).status,404);
+  }finally{await client?.close();await srv.close();}
 });

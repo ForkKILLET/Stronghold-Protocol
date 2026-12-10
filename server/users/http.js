@@ -77,14 +77,22 @@ export function createUserApi({users,registry,lobby,data,content,versions=null,m
    }
    if(pathname==='/api/user/combat'){
     if(req.method==='GET'){
-     const matchId=new URL(req.url,'http://local').searchParams.get('matchId');
+     const params=new URL(req.url,'http://local').searchParams,matchId=params.get('matchId');
      if(!/^[A-Za-z0-9_-]{1,160}$/.test(matchId||'')){json(req,res,400,{error:'MATCH_ID'});return true;}
-     const result=await users.call('combat',{id:user.id,matchId});json(req,res,result.error?404:200,result);return true;
+     const result=await users.call('combat',{id:user.id,matchId});
+     // A background cache probe is expected to miss for an unfinished or abandoned match.
+     if(result.error==='COMBAT_NOT_FOUND' && params.get('probe')==='1'){json(req,res,200,{combat:null});return true;}
+     json(req,res,result.error?404:200,result);return true;
     }
     if(req.method==='POST'){
      const input=await body(req,66000);
+     // Another tab can switch the account cookie before this tab's queued upload runs.
+     if(input.userId!==undefined && input.userId!==user.id){json(req,res,409,{error:'COMBAT_ACCOUNT'});return true;}
      if(!/^[A-Za-z0-9_-]{1,160}$/.test(input.matchId||'')){json(req,res,400,{error:'MATCH_ID'});return true;}
      const result=await users.call('putCombat',{id:user.id,matchId:input.matchId,record:input.record});
+     if(result.error==='COMBAT_NOT_FOUND' && lobby.combatSettlementPending(user.id,input.matchId)){
+      json(req,res,202,{pending:true});return true;
+     }
      json(req,res,result.error==='COMBAT_NOT_FOUND'?404:result.error==='COMBAT_SIZE'?413:result.error?400:200,result);return true;
     }
     json(req,res,405,{error:'METHOD'});return true;

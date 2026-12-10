@@ -155,7 +155,7 @@ export class MatchIntents {
       seed: deriveSeed(this.seed, `preview:${this.round}:${ps.seat}`), kind: 'normal', modeId: this.modeId, round: this.round,
       stageId: this.stageId, rect: { ...GEO.NORMAL_RECT }, timeLimit: 60, players, spawns: [], routes: this.wave ? this.wave.routes : [],
       sharedBoss: null, flags: { layerGainsEnabled: !bossRound || bossLayerGainsEnabled(this.gd), ...this.gd.dp }, fieldId: `n:${ps.playerId}`, recordEvents: false,
-    });
+    }, { preview: true });
     try {
       if (typeof b.start === 'function') b.start();
       for (const u of Array.isArray(b.allyUnits) ? b.allyUnits : []) {

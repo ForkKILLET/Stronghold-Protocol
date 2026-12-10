@@ -119,7 +119,7 @@ test('prep stat previews do not spend a deployment skill duration in the next re
   const piece = give(m, ps, id, 'board', legalTileFor(m, ps, id));
   const previews = [];
   const create = m.newBattle.bind(m);
-  m.newBattle = (opts) => { const b = create(opts); previews.push(b); return b; };
+  m.newBattle = (opts, flags) => { const b = create(opts, flags); previews.push(b); return b; };
   for (let i = 0; i < 3; i++) {
     m._unitStatsCache = null; // test fresh previews as well as the cached request
     assert.deepEqual(m.handle('p_0', { t: 'g.unitStats', seq: i }), { ok: true });
@@ -153,4 +153,21 @@ test('the preview changes nothing of the match: two identical matches, one askin
     return snaps;
   };
   assert.deepEqual(run(true), run(false));
+});
+
+test('attribute previews never occupy either combat or replay field records',()=>{
+  const {h,m}=setup();
+  try {
+    m.userMatchId='preview-account';m.replayMaxBytes=1024*1024;
+    m.handle('p_0',{t:'g.unitStats',seq:1});
+    assert.equal(m.combatArchive?.fields.length ?? 0,0);
+    assert.equal(m.replayArchive?.fields.length ?? 0,0);
+    assert.ok(h.lastTo('p_0','m.unitStats').units.length);
+    const ps=h.ps('p_0');
+    const fieldId='n:p_0';
+    m._ccField({fieldId,kind:'normal',players:['p_0'],opts:m._normalOpts(ps)});
+    assert.equal(m.combatArchive.fields.length,1);
+    assert.ok(m.combatArchive.fields[0].battleId);
+    assert.equal(m.replayArchive.fields.length,1);
+  }finally{m.dispose();}
 });

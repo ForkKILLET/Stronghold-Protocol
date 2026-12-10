@@ -3433,6 +3433,17 @@ export class Lobby {
     this.flushUserResults();
   }
 
+  /** An owned active match or a staged settlement can still receive combat attachments later. */
+  combatSettlementPending(userId, matchId) {
+    if (this.userOutbox.get(matchId)?.rows.some(row => row.userId === userId)) return true;
+    for (const entry of this.recoveryDocs.values()) {
+      if (entry.checkpoint?.userMatchId === matchId && entry.sessions?.some(session => session.userId === userId)) return true;
+    }
+    const contexts = [...this.activeQueueMatches, ...[...this.rooms.values()].map(room => room.matchCtx)];
+    return contexts.some(ctx => ctx && !ctx.ended && !ctx.disposed && (ctx.userMatchId || ctx.match?.userMatchId) === matchId
+      && Object.values(ctx.profileUsers || {}).includes(userId));
+  }
+
   flushUserResults(){
     if(!this.users)return;
     for(const [id,args] of this.userOutbox){
@@ -3471,7 +3482,7 @@ export class Lobby {
     if (!ctx || ctx.disposed) return null;
     const data = encoded ?? encode(msg);
     if (data == null) return null;
-    if (msg?.t === 'm.public') ctx.lastPublic = data;
+    if (msg?.t === 'm.public') { ctx.lastPublic = data; ctx.userMatchId = msg.matchId; }
     else if (msg?.t === 'm.result') ctx.sharedResult = data;
     for (const p of ctx.members) if (!p.isBot && !p.left) {
       const session = this.registry.byId(p.playerId);
@@ -3563,7 +3574,7 @@ export class Lobby {
     if (msg.t === 'm.public' && reconcileAiTakeover(this, room)) this.broadcastState(room);
     const data = this.broadcastRoom(room, msg, encoded);
     if (data == null) return;
-    if (msg.t === 'm.public') ctx.lastPublic = data;
+    if (msg.t === 'm.public') { ctx.lastPublic = data; ctx.userMatchId = msg.matchId; }
     else if (msg.t === 'm.result') ctx.sharedResult = data;
   }
 

@@ -1,8 +1,24 @@
 import {gzipSync,gunzipSync} from 'node:zlib';
+import {BATTLE_SPEEDS} from '../../shared/roomOptions.js';
 export const COMBAT_LIMITS=Object.freeze({recordBytes:65536,matchBytes:524288,fields:128,rows:128});
 const finite = n => Number.isFinite(n) && n>=0 && n<=1e15;
 const text = (s,max=160) => typeof s==='string' && s.length>0 && s.length<=max;
 const types = ['phys','arts','true','elemental'];
+const COMPLETE_SKEW=.25;
+// A boss replica can see the shared pool end later than the authority. Keep its own sampled clock and mark
+// it partial; bound the overrun by the existing six-real-second boss result grace at maximum battle speed.
+const BOSS_OVERRUN=6*Math.max(...BATTLE_SPEEDS);
+const bossField=f=>/^b[1-9][0-9]*$/.test(f.fieldId);
+const lateLimit=f=>bossField(f)?BOSS_OVERRUN:COMPLETE_SKEW;
+
+// Old prep previews had the synthetic round:fieldId key and no end time. They either duplicated a
+// real normal field or used its n: field id in a round that actually ran a boss field instead.
+function actualFields(fields) {
+  const real=fields.filter(f=>f.battleId!==`${f.round}:${f.fieldId}`);
+  const keys=new Set(real.map(f=>`${f.round}:${f.fieldId}`)),bossRounds=new Set(real.filter(bossField).map(f=>f.round));
+  return fields.filter(f=>f.seconds!==null || f.battleId!==`${f.round}:${f.fieldId}`
+    || !(keys.has(f.battleId) || f.fieldId.startsWith('n:') && bossRounds.has(f.round)));
+}
 
 export function installCombat(db) {
   const q = sql=>db.prepare(sql);
@@ -16,7 +32,7 @@ export function installCombat(db) {
   if(q('SELECT version FROM combat_schema WHERE id=1').get().version!==1) throw new Error('Unsupported combat schema');
   function saveManifest(gameId,userId,playerId,archive) {
     if(archive?.v!==1 || !Array.isArray(archive.fields)) return;
-    const all=archive.fields.filter(f=>f.players?.includes(playerId));
+    const all=actualFields(archive.fields.filter(f=>f.players?.includes(playerId)));
     const fields=all.slice(0,COMBAT_LIMITS.fields).map(f=>({battleId:f.battleId,round:f.round,fieldId:f.fieldId,cs:f.cs || null,seconds:f.seconds ?? null}));
     q('INSERT OR IGNORE INTO combat_matches(game_id,user_id,manifest) VALUES(?,?,?)').run(gameId,userId,
       JSON.stringify({v:1,playerId,truncated:!!archive.truncated || all.length>fields.length,fields}));
@@ -37,7 +53,9 @@ export function installCombat(db) {
         row=q('SELECT manifest FROM combat_matches WHERE user_id=? AND game_id=?').get(id,matchId);
       }
     }
-    return row?JSON.parse(row.manifest):{v:1,playerId:owner.player_id,fields:null};
+    if(!row) return {v:1,playerId:owner.player_id,fields:null};
+    const saved=JSON.parse(row.manifest);
+    return {...saved,fields:actualFields(saved.fields)};
   }
   return {
     record(gameId,rows,archive) {for(const row of rows) if(q('SELECT 1 FROM results WHERE game_id=? AND user_id=?').get(gameId,row.userId)) saveManifest(gameId,row.userId,row.playerId,archive);},
@@ -54,7 +72,7 @@ export function installCombat(db) {
       const m=manifest(id,matchId); if(!m) return {error:'COMBAT_NOT_FOUND'};
       const f=m.fields?.find(f=>f.battleId===record?.battleId);
       if(!f || record.v!==1 || record.round!==f.round || record.fieldId!==f.fieldId || (record.cs || null)!==f.cs ||
-        !finite(record.seconds) || record.seconds>100000 || (f.seconds!==null && record.seconds>f.seconds+.25) ||
+        !finite(record.seconds) || record.seconds>100000 || (f.seconds!==null && record.seconds>f.seconds+lateLimit(f)) ||
         typeof record.complete!=='boolean' || !Array.isArray(record.rows) || record.rows.length>COMBAT_LIMITS.rows) return {error:'COMBAT_INPUT'};
       const keys=new Set(),rows=[];
       for(const row of record.rows) {
@@ -65,7 +83,7 @@ export function installCombat(db) {
         keys.add(row.key);rows.push({key:row.key,ownerId:m.playerId,defId:row.defId,name:row.name,kind:row.kind,
           damage:row.damage,healing:row.healing,types:Object.fromEntries(types.map(t=>[t,row.types[t]]))});
       }
-      const complete=record.complete && f.seconds!==null && Math.abs(record.seconds-f.seconds)<=.25;
+      const complete=record.complete && f.seconds!==null && Math.abs(record.seconds-f.seconds)<=COMPLETE_SKEW;
       const saved={battleId:f.battleId,round:f.round,fieldId:f.fieldId,cs:f.cs,seconds:record.seconds,complete,owners:[m.playerId],rows};
       const body=JSON.stringify(saved),bytes=Buffer.byteLength(body);
       if(bytes>COMBAT_LIMITS.recordBytes) return {error:'COMBAT_SIZE'};
