@@ -483,6 +483,16 @@ docker run -d --name stronghold -p 3000:3000 --restart unless-stopped \
 - 素材带内容指纹，可以放心设长缓存（`Cache-Control: public, max-age=31536000, immutable`）；`/fonts/` 与 `public/vendor/` 仍由游戏服务器自己提供。
 - 没设置该变量时行为完全不变（服务器照旧自己提供 `/assets/…`），设置后本地 `/assets/` 仍然可用，可随时回退。
 - 只想换目录名 / 走同源反代前缀也行：`SP_ASSETS_CDN=/cdn`。
+
+#### 动态资源入口（本服）
+
+可选设置 `SP_RESOURCE_DISCOVERY_URL`，例如 `https://control.assets.icelava.top/current.json`。
+发现接口返回 `{"version":1,"baseUrl":"https://r-current.example.com:7999"}`，仅发布已就绪的 HTTPS 资源站点，并允许跨域读取。
+资源仍使用游戏原站的清单、URL 和 Cache Storage 键；Service Worker 在缓存未命中时直连发现的地址，ZIP 传输也优先使用该地址。
+地址有效期为 60 秒，请求失败时合并刷新并在新地址有限重试；随后沿用原站及现有 ZIP 镜像回退。分包仍进行完整 SHA-1 和成员校验。
+未配置时沿用原有加载机制；已明确配置静态 CDN 的绝对 URL 不会被改写。
+资源站只需提供 `/assets/`、`/fonts/`、`/media/`（无扩展名音频路由）和 `/resource-packs/`，支持 CORS 与 Range；API、WS、游戏代码和插件留在游戏站。
+资源镜像必须由同一候选游戏镜像生成，并随游戏发布一并切换、回滚。
 - ZIP 资源包可独立配置 `SP_RESOURCE_PACK_ROUTES`（有序 URL/目录模板 JSON 数组），自动逐条故障切换，当前素材 CDN 始终作为最后一条 ZIP 线路；配置、路径重写与 CORS 示例见 [RESOURCE_PACKS.md](RESOURCE_PACKS.md#zip-下载多线路与路径重写)。
 
 验证：`GET /metrics` 里 `assetsCdn` 会显示当前地址；浏览器网络面板里素材请求应指向 CDN。

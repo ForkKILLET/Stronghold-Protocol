@@ -1,4 +1,5 @@
 import './ui/compat.js';
+import { RESOURCE_DISCOVERY_URL } from './asset-cdn.js';
 import {initProfile,profileStore,userRequest} from './ui/profile.js';
 import {battleRunner} from './battle/runner.js';
 import {installCombatSync} from './battle/combatSync.js';
@@ -538,6 +539,12 @@ function installGlobalErrorHandlers() {
 
 async function boot() {
   installGlobalErrorHandlers();
+  // Give the dynamic resource worker a head start on a fresh browser, without
+  // moving the normal post-paint preload/setting subscriptions into boot.
+  if (RESOURCE_DISCOVERY_URL) {
+    import('./resources/index.js').then(r => r.ensureWorker())
+      .catch(err => console.warn('[resources] early worker not available', err));
+  }
   // what this page downloads, by category, for the 问题反馈 report's traffic line (diag.js; nothing is sent anywhere)
   installTrafficMeter();
   // touch / hover / fullscreen classes, zoom-gesture blocking, rotation re-layout (ui/device.js, css/devices.css)

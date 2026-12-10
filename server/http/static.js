@@ -118,7 +118,7 @@ const CS_FILE = /^\/cs\/([0-9a-f]{16})\/([A-Za-z0-9._\/-]{1,200})$/;
  *   never served)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, rawPath: string, query: string) => Promise<void>}
  */
-export function createStaticHandler({ publicDir, dataDir, sharedDir, simDir = path.join(ROOT, 'server', 'sim'), packsDir = path.join(ROOT, 'packs'), pluginsDir = path.join(path.dirname(path.resolve(packsDir)), 'plugins'), packs = null, content = null, visual = null, contents = null, log = noopLog, cdnBase = '', dataCdnBase = '', wsUrl = '', resourcePackRoutes = [], clientBuild = true, versions = null }) {
+export function createStaticHandler({ publicDir, dataDir, sharedDir, simDir = path.join(ROOT, 'server', 'sim'), packsDir = path.join(ROOT, 'packs'), pluginsDir = path.join(path.dirname(path.resolve(packsDir)), 'plugins'), packs = null, content = null, visual = null, contents = null, log = noopLog, cdnBase = '', dataCdnBase = '', wsUrl = '', resourcePackRoutes = [], resourceDiscoveryUrl = '', clientBuild = true, versions = null }) {
   const registry = packs || createPluginRegistry({ publicDir, dataDir, packsDir, pluginsDir }, { log: /** @type {any} */ (log) });
   const cdn = typeof cdnBase === 'string' ? cdnBase : '';
   const builtIndex = path.join(publicDir, 'build', 'index.html');
@@ -166,7 +166,7 @@ export function createStaticHandler({ publicDir, dataDir, sharedDir, simDir = pa
   const gzipCache = new CompressCache(); // brotli and gzip bodies (files.js)
 
   // A small runtime module supplies the base before client data/asset loaders run; no separate config fetch needed.
-  const cdnConfigBody = Buffer.from(`export const ASSETS_CDN = ${JSON.stringify(cdn)};\nexport const DATA_CDN = ${JSON.stringify(dataCdnBase)};\n`);
+  const cdnConfigBody = Buffer.from(`export const ASSETS_CDN = ${JSON.stringify(cdn)};\nexport const DATA_CDN = ${JSON.stringify(dataCdnBase)};\nexport const RESOURCE_DISCOVERY_URL = ${JSON.stringify(resourceDiscoveryUrl)};\n`);
   const cdnConfigTag = `"asset-cdn-${createHash('sha256').update(cdnConfigBody).digest('hex')}"`;
   const wsConfigBody = Buffer.from(`export const WS_URL = ${JSON.stringify(wsUrl)};\n`);
   const wsConfigTag = `"ws-config-${createHash('sha256').update(wsConfigBody).digest('hex')}"`;

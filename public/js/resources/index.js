@@ -8,6 +8,7 @@
 // persisted setting at boot and on every settings change.
 
 import { CACHE_PREFIX, MANIFEST_URL, SW_URL, TIER_ESSENTIAL, TIER_REST, checkAbort, formatBytes, isQuotaError, resourceGroup, normalizePreloadVoiceLang, resourceSelection, selectedResourceGroup, validateManifest, validateResourcePacks } from './common.js';
+import { resourceDirect } from './direct.js';
 import { ResourceStore } from './store.js';
 import { idleResourceCheck } from './idle.js';
 import { t } from '../../../shared/i18n.js';
@@ -188,10 +189,11 @@ export function resourceContext() {
 }
 
 /** Register the Service Worker that serves the cached files (downloads work without it). */
-async function ensureWorker() {
+export async function ensureWorker() {
   if (workerPromise) return workerPromise;
   const nav = globalThis.navigator;
   if (!nav?.serviceWorker) throw new Error('不支持 Service Worker');
+  void resourceDirect.discover();
   workerPromise = nav.serviceWorker.register(SW_URL, { type: 'module', scope: '/', updateViaCache: 'none' })
     .then((reg) => { set({ worker: '' }); return reg; })
     .catch((err) => { workerPromise = null; throw err; });

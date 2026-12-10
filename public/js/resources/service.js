@@ -6,6 +6,7 @@
 // pass through this module.
 
 import { CACHE_NAME, CACHE_PREFIX, absoluteUrl, isResourcePath, mediaCandidates, rangeResponse, resourceType } from './common.js';
+import { resourceDirect } from './direct.js';
 import { queueRuntimeIndexEntry } from './runtimeIndex.js';
 
 /**
@@ -21,7 +22,7 @@ export async function handleResourceRequest(request, { caches = globalThis.cache
   const range = request.headers.get('Range');
   if (isAudioRequest(url)) {
     try {
-      const network = await fetcher(request);
+      const network = await resourceDirect.fetchResource(request, fetcher);
       if ((network?.ok || network?.type === 'opaque') && (network.type === 'opaque' || network.status === 200) && !range) cacheInBackground(url, network, caches, waitUntil);
       return network;
     } catch {
@@ -32,7 +33,7 @@ export async function handleResourceRequest(request, { caches = globalThis.cache
   const hit = await matchResource(url, caches);
   if (hit) return cachedReply(hit, range);
   try {
-    const network = await fetcher(request);
+    const network = await resourceDirect.fetchResource(request, fetcher);
     if ((network?.ok || network?.type === 'opaque') && (network.type === 'opaque' || network.status === 200)) cacheInBackground(url, network, caches, waitUntil);
     return network;
   } catch {

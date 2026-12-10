@@ -214,6 +214,24 @@ test('Python pack builder keeps every pack below 16 MB and records verified reso
     assert.deepEqual(Buffer.from(payload[0].bytes), body);
   });
 
+  await t.test('dynamic origin refreshes a failed ZIP and retains content identity', async () => {
+    const { createResourceDirect } = await import('../../public/js/resources/direct.js');
+    const old = 'https://old.example', next = 'https://new.example';
+    let current = old;
+    const direct = createResourceDirect({ origin: 'https://game.example', discoveryUrl: 'https://control.example/current.json',
+      fetcher: async () => Response.json({ version: 1, baseUrl: current }) });
+    const pack = index.packs[0];
+    const calls = [];
+    const entries = await fetchTransportPack(pack, { direct, fetcher: async (url) => {
+      calls.push(url);
+      if (url.startsWith(old)) { current = next; return new Response(corrupted); }
+      return new Response(zipBytes);
+    } });
+    assert.deepEqual(calls, [old + pack.url, next + pack.url]);
+    assert.equal(entries[0].row.url, '/assets/ui/a.png');
+    assert.deepEqual(Buffer.from(entries[0].bytes), body);
+  });
+
   await t.test('successful first route skips later routes and keeps selected resource identities', async () => {
     const calls = [];
     const pack = { ...index.packs[0], urls: ['https://mirror.example/data/renamed.zip', 'https://other.example/a.zip'] };

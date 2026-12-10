@@ -105,7 +105,7 @@ export {
  *   ratePerSec?: number, rateBurst?: number, maxConnections?: number, maxRooms?: number,
  *   maxConnectionsPerAddr?: number, maxPendingConnections?: number, capacityReconnectMs?: number, maxRoomsPerAddr?: number, maxMatchesPerAddr?: number, resyncMinGapMs?: number,
  *   heavyPerSec?: number, heavyBurst?: number, trustProxy?: 'auto' | boolean, soloReconnectWindowMs?: number,
- *   store?: object | null, resume?: boolean, saveMs?: number, checkpointConcurrency?: number, checkpointWaitMs?: number, assetsCdn?: string, dataCdn?: string, resourcePackRoutes?: string[] | string, studio?: boolean, matchHost?: object,
+ *   store?: object | null, resume?: boolean, saveMs?: number, checkpointConcurrency?: number, checkpointWaitMs?: number, assetsCdn?: string, dataCdn?: string, resourcePackRoutes?: string[] | string, resourceDiscoveryUrl?: string, studio?: boolean, matchHost?: object,
  *   workers?: number, roomWorkers?: number, matchWorkers?: number, workerQueue?: number, workerTimeoutMs?: number, workerPool?: SimulationPool | null,
  *   announcementsFile?: string | null, serverMessageFile?: string | null, announcementPollMs?: number, wsCompression?: boolean, wsUrl?: string, clientBuild?: boolean, developmentResources?: boolean,
  *   versionVoteMs?: number, versionRetryMs?: number, hotReload?: boolean,
@@ -307,7 +307,7 @@ export async function startServer(opts = {}) {
   const serveUserApi=createUserApi({users,registry,lobby,data,content,versions,moderation:nameModeration,trustProxy:network.opts.trustProxy,log,network});
   const serveApi = async (req, res, pathname) => await serveUserApi(req,res,pathname) || await serveNameReview(req, res, pathname) || await servePublicApi(req, res, pathname);
 
-  const serveStatic = createStaticHandler({ publicDir, dataDir, sharedDir, simDir, packsDir, pluginsDir, packs, content, log, visual, contents, cdnBase: assetsCdn, dataCdnBase: dataCdn, wsUrl, resourcePackRoutes, clientBuild, versions });
+  const serveStatic = createStaticHandler({ publicDir, dataDir, sharedDir, simDir, packsDir, pluginsDir, packs, content, log, visual, contents, cdnBase: assetsCdn, dataCdnBase: dataCdn, wsUrl, resourcePackRoutes, resourceDiscoveryUrl: opts.resourceDiscoveryUrl ?? process.env.SP_RESOURCE_DISCOVERY_URL, clientBuild, versions });
   const devResources = !clientBuild && opts.developmentResources === true
     ? await createDevResources({ publicDir, dataDir, log }) : null;
   // the plugin studio (DESIGN §32.9): its page and API for this machine and the local network; it watches plugins/ only
