@@ -1,3 +1,4 @@
+import {validAccountPreference, ACCOUNT_PREF_MAX} from '../../shared/accountPreferences.js';
 import {installReplays} from './replays.js';
 import {installCombat} from './combat.js';
 import {installAdminUsers} from './admin.js';
@@ -42,12 +43,33 @@ const publicProfiles=installPublicProfiles(db);
 const combat=installCombat(db);
 const adminUsers=installAdminUsers(db);
 const analytics=installAnalytics(db);
+db.exec(`CREATE TABLE IF NOT EXISTS account_preferences(
+ user_id TEXT NOT NULL REFERENCES users(id), key TEXT NOT NULL, revision INTEGER NOT NULL,
+ value TEXT NOT NULL, PRIMARY KEY(user_id,key));`);
 const q=sql=>db.prepare(sql);
 const profile=id=>{const user=q('SELECT id,name,avatar_id AS avatarId,created_at AS createdAt FROM users WHERE id=?').get(id);return user?{...user,...publicProfiles.ensure(id)}:null;};
 function transaction(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
 function credential(userId){const token=secret();q('INSERT INTO credentials(hash,user_id) VALUES(?,?)').run(hash(token),userId);return token;}
 function recoveryCode(id){const code='SP-'+secret();q('DELETE FROM recovery WHERE user_id=?').run(id);q('INSERT INTO recovery(hash,user_id) VALUES(?,?)').run(hash(code),id);return {code};}
 const methods={
+ preferences({id}){
+  const rows=q('SELECT key,revision,value FROM account_preferences WHERE user_id=?').all(id);
+  return {userId:id,preferences:Object.fromEntries(rows.map(r=>[r.key,{revision:r.revision,value:JSON.parse(r.value)}]))};
+ },
+ putPreference({id,key,revision,value}){
+  if(!Number.isSafeInteger(revision)||revision<0||!validAccountPreference(key,value))return {error:'PREFERENCE'};
+  const encoded=JSON.stringify(value);
+  if(Buffer.byteLength(encoded)>ACCOUNT_PREF_MAX)return {error:'PREFERENCE_SIZE'};
+  return transaction(()=>{
+   const old=q('SELECT revision,value FROM account_preferences WHERE user_id=? AND key=?').get(id,key);
+   const current=old?{revision:old.revision,value:JSON.parse(old.value)}:null;
+   if((old?.revision||0)!==revision)return {error:'PREFERENCE_CONFLICT',current};
+   if(old?.value===encoded)return {revision,value};
+   const next=revision+1;
+   q('INSERT INTO account_preferences(user_id,key,revision,value) VALUES(?,?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET revision=excluded.revision,value=excluded.value').run(id,key,next,encoded);
+   return {revision:next,value};
+  });
+ },
  activity(args){return analytics.activity(args);},
  adminAnalytics(args){return analytics.report(args);},
  adminPlayers(args){return adminUsers.list(args);},

@@ -23,7 +23,7 @@ export function searchProfileAvatars(avatars,group='all',query=''){
 export const profileStore=createStore({enabled:false,user:null,open:false,tab:'overview',status:'idle'});
 export async function userRequest(path,body,{timeoutMs=5000,signal}={}){
  const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:signal || AbortSignal.timeout(timeoutMs)});
- const result=await response.json();if(result.replay&&response.headers.has('x-sp-replay-content'))result.replay.currentCs=response.headers.get('x-sp-replay-content');if(!response.ok)throw Object.assign(new Error(result.error),{userCode:result.error});return result;
+ const result=await response.json();if(result.replay&&response.headers.has('x-sp-replay-content'))result.replay.currentCs=response.headers.get('x-sp-replay-content');if(!response.ok)throw Object.assign(new Error(result.error),{userCode:result.error,result});return result;
 }
 function remember(user){profileStore.set({user,status:'saved'});savePref('doctorProfile',user);if(user.name)identity.saveName(user.name);}
 export function ProfileShare({user}){

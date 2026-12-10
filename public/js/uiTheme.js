@@ -1601,6 +1601,25 @@ export async function importThemeFiles(fileList) {
   return result;
 }
 
+/** Repack an imported theme from its validated manifest and local file blobs. */
+export async function exportThemeZip(id) {
+  await themesReady();
+  const rec = library.get(id)?.stored;
+  if (!rec) throw new Error('Theme is not stored locally');
+  const image = ({ path, slice, close }) => ({ src: path, ...(slice ? { slice } : {}), ...(close ? { close } : {}) });
+  const doc = { spTheme: 1, id: rec.id, name: rec.name, author: rec.author, version: rec.version,
+    description: rec.description, colors: rec.colors, tokens: rec.tokens, offsets: rec.offsets,
+    images: Object.fromEntries(Object.entries(rec.images || {}).map(([key, value]) => [key, image(value)])),
+    banners: Object.fromEntries(Object.entries(rec.banners || {}).map(([key, value]) => [key, image(value)])),
+    voice: rec.voice, voiceLangs: rec.voiceLangs, thumbnail: rec.thumbnail, preview: rec.preview,
+    character: rec.character?.image ? { ...rec.character, image: image(rec.character.image) } : rec.character };
+  const { BlobReader, BlobWriter, ZipWriter } = await import('../vendor/zip.module.js');
+  const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false });
+  await writer.add('theme.json', new BlobReader(new Blob([JSON.stringify(doc)], { type: 'application/json' })));
+  for (const [path, blob] of Object.entries(rec.files || {})) await writer.add(path, new BlobReader(blob));
+  return writer.close();
+}
+
 export async function deleteTheme(id) {
   const removed = await library.remove(id);
   if (removed && settingsGet().uiTheme === id) selectTheme('');

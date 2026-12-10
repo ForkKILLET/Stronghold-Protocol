@@ -93,6 +93,20 @@ export const loadoutStore = createStore({
   diySync: 'idle',
 });
 
+/** Apply account hydration before the existing room sync reads these choices. */
+export function reloadLoadoutPreference(key, raw = readPref(key)) {
+  if (key === LOADOUT_PREF) {
+    const entries = raw?.v === 2 ? {} : parseStored(raw);
+    loadoutStore.set({ entries, byChar: Object.keys(entries).length ? null : parseStoredByChar(raw), ops: parseStoredOps(raw) });
+  } else if (key === OWNERSHIP_PREF) {
+    const notOwned = parseStoredOwnership(raw);
+    loadoutStore.set({ notOwned, notOwnedChars: notOwned.length ? null : parseStoredOwnershipChars(raw) });
+  } else if (key === diyPrefKey(loadoutStore.get().diyVersion)) {
+    loadoutStore.set({ diy: parseStoredDiy(raw) });
+  }
+  refreshViews();
+}
+
 // ---- by operator: views, migration (DESIGN §35.23) --------------------------------------------------------------------
 
 /** The charKeyMap a view was built from (view object → map): an edit is written back through it. */

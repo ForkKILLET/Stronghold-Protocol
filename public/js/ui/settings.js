@@ -1,3 +1,4 @@
+import { SettingsDataManagement } from './settingsDataManagement.js';
 import { Select } from './select.js';
 import { PersonalizationSection } from './personalization.js';
 import { SettingsBrowser } from './settingsBrowser.js';
@@ -595,6 +596,7 @@ export function SettingsModal({ open, onClose }) {
     { id: 'uiPlugins', category: 'appearance', render: () => html`
       <${UiPluginSection} />
     ` },
+    { id: 'localSettings', category: 'resources', render: () => html`<${SettingsDataManagement} />` },
     { id: 'resources', category: 'resources', render: () => html`
       <${ResourceRow} enabled=${s.preload} onChange=${(v) => updateSettings({ preload: v })} />
     ` },

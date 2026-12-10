@@ -1,4 +1,5 @@
 import './ui/compat.js';
+import { installAccountPreferences } from './ui/accountPreferences.js';
 import { RESOURCE_DISCOVERY_URL } from './asset-cdn.js';
 import {initProfile,profileStore,userRequest} from './ui/profile.js';
 import {battleRunner} from './battle/runner.js';
@@ -54,7 +55,7 @@ import { AnnouncementBanner, AnnouncementHost } from './ui/announcement.js';
 import { announcementFromMessage } from '../../shared/announcements.js';
 import { ToastHost, toast, toastError, describeError } from './ui/toasts.js';
 import { net, identity, NetError } from './net.js';
-import { store, useStore, emptyMatch, selectRoute, sessionResetNotice, isSpectating } from './store.js';
+import { loadPref, store, useStore, emptyMatch, selectRoute, sessionResetNotice, isSpectating } from './store.js';
 import { data } from './data.js';
 import { GAME_FILES } from './ui/gameComponents.js';
 import { TitleScreen, sanitizeName, returnToTitleAfterNameReview } from './screens/title.js';
@@ -577,7 +578,9 @@ async function boot() {
     document.getElementById('boot')?.removeAttribute('aria-hidden');
   }
   const identityReady = identity.init();
-  await initProfile();
+  const previousUserId = loadPref('doctorProfile', null)?.id;
+  const account = await initProfile();
+  await installAccountPreferences(account, { previousUserId });
   let combatStorage;try{combatStorage=globalThis.localStorage;}catch{/* private mode */}
   installCombatSync({runner:battleRunner,store,profile:profileStore,request:userRequest,storage:combatStorage});
 

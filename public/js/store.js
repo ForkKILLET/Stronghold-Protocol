@@ -209,8 +209,18 @@ export function loadPref(key, fallback) {
  * @param {string} key
  * @param {any} value
  */
-export function savePref(key, value) {
+export function savePref(key, value, notify = true) {
   try { globalThis.localStorage?.setItem(`sp.pref.${key}`, JSON.stringify(value)); } catch { /* ignore */ }
+  if (notify) for (const fn of preferenceListeners) {
+    try { fn(key, value); } catch (err) { console.error('[preferences] listener failed', err); }
+  }
+}
+
+const preferenceListeners = new Set();
+/** Observe explicit writes, not account hydration. */
+export function subscribePrefs(fn) {
+  preferenceListeners.add(fn);
+  return () => preferenceListeners.delete(fn);
 }
 
 const identity = (s) => s;

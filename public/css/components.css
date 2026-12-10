@@ -1626,3 +1626,7 @@
   .settings-search__field input { font-size: 14px; }
   .settings-modal .set-fit__row { grid-template-columns: minmax(0, 1fr) auto minmax(30px, 1fr) auto auto; }
 }
+
+/* Local-settings import and reset share the existing utility dialog and checkbox skin. */
+.settings-backup-dialog .set-row { display: flex; justify-content: space-between; }
+.settings-backup-dialog .set-row input { flex: none; }

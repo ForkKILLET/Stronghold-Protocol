@@ -1,3 +1,4 @@
+import { downloadSettingsFile } from './settingsDataManagement.js';
 // Settings → 界面主题. The same dialog on the title, in the lobby and in a match (ui/settings.js).
 // Import stays on this device. Switching calls selectTheme, which paints immediately. 更换主题 opens the official theme
 // screen (screens/themeScreen.js, §37.404), whose 设置主题 applies a theme the same way (uiTheme.js applyThemeChoice).
@@ -6,7 +7,7 @@ import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Button, MicroLabel, confirmDialog } from './components.js';
 import { t } from '../../../shared/i18n.js';
 import {
-  BUILTIN_ID, applyThemeChoice, bootUiThemes, deleteTheme, importThemeFiles, importThemeZip, themeCards, themeStatus,
+  BUILTIN_ID, applyThemeChoice, bootUiThemes, deleteTheme, exportThemeZip, importThemeFiles, importThemeZip, themeCards, themeStatus,
 } from '../uiTheme.js';
 import { openThemeScreen } from '../screens/themeScreen.js';
 import { packFailText } from './themeImport.js';
@@ -115,6 +116,12 @@ export function ThemeSection({ activeId = '', onOpenScreen = null }) {
       setNotice('download-failed');
     } finally { setBusy(false); setLoadingId(null); }
   };
+  const exportPack = async card => {
+    setBusy(true);
+    try { downloadSettingsFile(await exportThemeZip(card.id), card.id + '.zip'); }
+    catch { setReport({ fail: t('导出主题包失败。') }); }
+    finally { setBusy(false); }
+  };
   const remove = async (card) => {
     const ok = await confirmDialog({
       title: t('删除'),
@@ -174,6 +181,7 @@ export function ThemeSection({ activeId = '', onOpenScreen = null }) {
             ${on
               ? html`<span class="theme-card__using">${t('使用中')}</span>`
               : html`<${Button} variant="secondary" size="sm" disabled=${busy} onClick=${() => useTheme(card.id)}>${loadingId === card.id ? t('加载中') : card.official && !card.imported && !card.loaded ? t('下载并使用') : t('使用')}<//>`}
+            ${card.official && !card.imported ? null : html`<${Button} variant="ghost" size="sm" disabled=${busy} onClick=${() => exportPack(card)}>${t('导出主题包')}<//>`}
             ${card.official && !card.imported ? null : html`<${Button} variant="ghost" size="sm" disabled=${busy} onClick=${() => remove(card)}>${t('删除')}<//>`}
           </div>
         </article>`;

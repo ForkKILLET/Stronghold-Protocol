@@ -1,3 +1,4 @@
+import {ACCOUNT_PREF_MAX} from '../../shared/accountPreferences.js';
 import {acceptsGzip} from '../http/files.js';
 import {sendJson} from '../http/common.js';
 import {sanitizeName,clientAddress,limitKeyOf,isLocalIp} from '../net.js';
@@ -64,6 +65,16 @@ export function createUserApi({users,registry,lobby,data,content,versions=null,m
     json(req,res,200,{user});return true;
    }
    if(!user){json(req,res,401,{error:'AUTH'});return true;}
+   if(pathname==='/api/user/preferences'){
+    if(req.method==='GET'){json(req,res,200,await users.call('preferences',{id:user.id}));return true;}
+    if(req.method==='POST'){
+     const input=await body(req,ACCOUNT_PREF_MAX+1024);
+     if(input.userId!==user.id){json(req,res,409,{error:'PREFERENCE_ACCOUNT'});return true;}
+     const result=await users.call('putPreference',{id:user.id,key:input.key,revision:input.revision,value:input.value});
+     json(req,res,result.error==='PREFERENCE_CONFLICT'?409:result.error==='PREFERENCE_SIZE'?413:result.error?400:200,result);return true;
+    }
+    json(req,res,405,{error:'METHOD'});return true;
+   }
    if(pathname==='/api/user/combat'){
     if(req.method==='GET'){
      const matchId=new URL(req.url,'http://local').searchParams.get('matchId');
