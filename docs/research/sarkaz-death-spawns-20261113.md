@@ -36,35 +36,46 @@ The focused regression covers all twelve child-replacement variants, the bone de
 Ambers, silence, leaks, last-enemy completion, remaining routes, owner/source attribution, inherited stats and
 non-duplicated bounty rewards, plus the shared four-child spider callback. Existing Regulation enemy tests also pass.
 Full simulation/golden and browser verification remain deferred; expected golden files are not edited speculatively.
-No push, deployment or new PR is part of this local fix.
+The upstream PR is limited to this death-summon lifecycle fix; deployment is outside its scope.
 
-## Goal leaks (2026-12-02)
+## Goal leaks
 
 `replaceLater` set `countInTotal: false` on the child. The field's scheduled wave counter already excludes
 runtime spawns, so this override instead suppressed leak accounting and marked the round perfect after a child
 reached the goal. The four children now use the pinned enemy table's default target value of 1. The same value is
 listed for [大君之触](https://prts.wiki/w/大君之触), [仁慈之触](https://prts.wiki/w/仁慈之触),
 [大君之赐](https://prts.wiki/w/大君之赐) and [慷慨之赐](https://prts.wiki/w/慷慨之赐).
-Normal-field children can re-enter 联防. Children born on a 联防 field continue to carry `uniteRuntime`.
+The same hook spawns 畸变赘生物 and 畸变恶性瘤 when 变异沙地兽, 变异岩蛛 or 变异巨岩蛛 is defeated. Both children
+have an explicit `lifePointReduce = 1` in both Regulation enemy tables. Both tables leave `notCountInTotal` unset on
+all six child records. The parent records identify the children in `talentBlackboard`, and the giant rock spider also
+has a separate `SummonToken` skill. [First half enemy table](https://github.com/Kengxxiao/ArknightsGameData/blob/6f63c14e27b847ef74b53b00fe51fc322b3cd7ff/zh_CN/gamedata/levels/enemydata/enemy_database.json),
+[second half enemy table](https://github.com/Kengxxiao/ArknightsGameData/blob/9a71210244df6a1db918b9637a43418c4727a5fd/zh_CN/gamedata/levels/enemydata/enemy_database.json).
 
-## Runtime enemy audit (2026-12-09)
+[ASSUMED] Death spawns use the child record's default leak eligibility. The tables identify the source and child
+records, and official footage of a death spawn reaching the goal would verify the inheritance directly. The giant
+rock spider's periodic skill summons were not covered by the death-spawn fix. Normal rounds charge one LP per counted
+leak, and leader rounds use `lpr`. Normal-field leaks can re-enter 联防, where children born during the fight carry
+`uniteRuntime` and are exempt from the LP charge.
 
-A recorded 第三期下半 normal round 10 had two parasite leaks and six 大君之赐 leaks. Only the two parasites
-were counted. The parasite's nearby-death summon bypasses `replaceLater`, so #1035 did not reach this path.
+## Walking runtime summons (follow-up)
 
-The two Regulation enemy tables give target value 1 and `notCountInTotal = false` to every child of the four
-walking spawn paths that still forced `countInTotal: false`:
+A recorded 第三期下半 normal round 10 had two parasite leaks and six 大君之赐 leaks; only the two parasites were counted.
 
-| Generator | Child |
-| --- | --- |
-| 萨卡兹子裔寄生者 | 大君之赐 |
-| 变异巨岩蛛 / α, periodic skill | 畸变赘生物 / 畸变恶性瘤 |
-| 蕴核饲育者 / 异光体饲育者 | 微核沉积者, 诡核 / 异光体集养者, 单核 / 异光体掠食者 |
-| 诡核集养者 / 异光体集养者 | one same-key child, unable to split again |
+Four paths outside `replaceLater` overrode the child's leak eligibility. In both Regulation enemy tables linked above,
+all child records below have `lifePointReduce = 1` and are not marked `notCountInTotal`.
 
-PRTS documents the [giant spider's periodic skill](https://prts.wiki/w/变异巨岩蛛α),
-[畸变恶性瘤's target value](https://prts.wiki/w/畸变恶性瘤), and the
-[集养者 self-split and target value](https://prts.wiki/w/诡核集养者). The child records' target values apply
-to these spawn contexts [ASSUMED from the data; no separate Regulation video of every spawn context].
-All four paths now use the child records; `inTotal` still excludes runtime bodies. The stationary Blood
-Ambers, boss mechanics, neutral 心烛, test dummies and explicit unharmful schedule entries retain their rules.
+| Parent | Trigger in extracted data | Child |
+| --- | --- | --- |
+| 萨卡兹子裔寄生者 | `Aura.enemy_key` | 大君之赐 |
+| 变异巨岩蛛 / α | `SummonToken.enemy_key` | 畸变赘生物 / 畸变恶性瘤 |
+| 蕴核 / 异光体饲育者 | `0.enemy_1`, `0.enemy_2`, `0.enemy_3` | 微核沉积者, 集养者, 掠食者 |
+| 诡核 / 异光体集养者 | skill `0.enemy_key` | one same-key split child |
+
+PRTS: [大君之赐](https://prts.wiki/w/大君之赐),
+[变异巨岩蛛α](https://prts.wiki/w/变异巨岩蛛α), [畸变恶性瘤](https://prts.wiki/w/畸变恶性瘤),
+[蕴核饲育者](https://prts.wiki/w/蕴核饲育者), [诡核集养者](https://prts.wiki/w/诡核集养者).
+
+[ASSUMED] Walking children inherit their record's normal leak eligibility in these specific summon contexts; direct
+official-game footage of each child reaching the goal is not yet available. Runtime children remain outside the
+scheduled counter (`inTotal`); stationary Blood Ambers retain their exception. Normal-field leaks may re-enter 联防,
+while children born inside 联防 use its existing `uniteRuntime` exemption.

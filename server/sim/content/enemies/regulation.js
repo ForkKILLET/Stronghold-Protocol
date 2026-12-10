@@ -574,7 +574,21 @@ function kitDklord(ab) {
   }];
 }
 
-/** 责罚者: spCost 3 reads as the 4th attack (nthOf). Splash stun. Attack.enemy_key replaces it on death (PRTS: no delay). */
+/** 【责罚】's range: PRTS 萨卡兹子裔责罚者 「自身半径1.0范围内存在我方单位时可触发」 (the blackboard holds only `stun`). */
+const PUNISH_RADIUS = 1;
+
+/**
+ * 萨卡兹子裔责罚者 / 惩戒者. Attack SP (INCREASE_WHEN_ATTACK, spCost 3: nthOf → the 4th attack turn): every strike that lands
+ * charges 【责罚】; once charged, its next attack turn casts it instead of striking, when an ally is within PUNISH_RADIUS —
+ * PRTS 「自身半径1.0范围内存在我方单位时可触发：对范围内的我方单位造成4s晕眩与攻击力100%的物理伤害」 and the site's rule
+ * 「大多数技能自动触发会占用攻击间隔（即可以攻击时不进行攻击，改为触发技能…）」: every ally in that radius, the one it was
+ * about to strike too, takes 100 % ATK physical skill damage and `stun` s of 晕眩 (a lethal hit that redeploys a unit at
+ * once does not stun its new deployment). The cast takes the strike's place (a cleared target list cancels it,
+ * ai.js beforeAttack) and restarts the attack interval as a strike would. With nobody in that radius the attack goes
+ * ahead and the skill stays charged. Silence (the ability is silenceable) blocks the cast, not the charging (PR #1085):
+ * silenced strikes still fill the bar and the first attack turn after the silence casts. PR #1084 (the damage) and
+ * PR #1085 (the charging), merged by hand (DESIGN §37.498, §37.499). Attack.enemy_key replaces it on death (PRTS: no delay).
+ */
 function kitDfat(ab) {
   const sk = ab.sk.StunAttack;
   const n = nthOf(sk);
@@ -582,13 +596,26 @@ function kitDfat(ab) {
   const key = sv(ab.tS, 'Attack.enemy_key');
   return [
     {
-      sil: true,
-      attack(c, b, e, a) {
-        a.n = (a.n ?? 0) + 1;
-        if (a.n % n) return;
-        if (!(dur > 0)) return;
-        for (const u of areaAllies(b, e, e.x, e.y, BOOM_RADIUS)) b.applyStatus(u, 'stun', { duration: dur, source: e });
+      silAware: true,
+      spawn(b, e, a) { a.n = 0; },
+      before(c, b, e, a) {
+        if ((a.n ?? 0) < n - 1 || e.s.flags.silence) return;
+        const allies = areaAllies(b, e, e.x, e.y, PUNISH_RADIUS);
+        if (!allies.length) return;
+        a.n = 0;
+        c.targets = [];
+        e.atkCd = e.s.interval;
+        if (sk) castSlot(b, e, sk);
+        const atk = e.s.atk;
+        for (const u of allies) {
+          if (!u.alive) continue;
+          const seq = u.deploySeq;
+          hurt(b, e, u, atk, 'phys', { isSkill: true });
+          if (u.alive && u.deploySeq === seq && dur > 0) b.applyStatus(u, 'stun', { duration: dur, source: e });
+        }
       },
+      // a strike that landed charges the skill, silenced or not
+      attack(c, b, e, a) { if ((a.n ?? 0) < n - 1) a.n = (a.n ?? 0) + 1; },
     },
     { death(c, b, e) { if (c.reason === 'killed') replaceLater(b, e, key, 0); } },
   ];
@@ -624,6 +651,8 @@ function kitDkmage(ab) {
   ];
 }
 
+// [ASSUMED] Walking runtime children of 饲育者、巨岩蛛、寄生者 and 集养者 use the child's enemy record
+// for kill/leak eligibility. Runtime spawns already stay outside the scheduled wave counter (inTotal).
 /** 饲育者: weighted death spawn (dsfull_tr_1 RandomAction prob1, otherwise prob2, otherwise enemy_3).
  *  The child buff is MOVE_SPEED MULTIPLIER, loadFromBlackboard, value fallback 0. Talent 0.move_speed 2 is ×2.
  *  _useRandomDelay is false and _delayTime is 0, so the summon is immediate. */
@@ -1331,6 +1360,39 @@ function kitDsdivi(ab) {
  * only a blocker whose blockCnt can cover that weight holds it (battle/blocking.js _blockerFor).
  * The other line names 乌萨斯平民 and 斗士塔露拉. Those units are not in this mode's enemy table.
  */
+/**
+ * 炫目刀技厨师 (enemy_10229_agactr_2): PRTS 「使自身周围一定范围内地面敌人的攻击速度和法术抗性提升」 —
+ * AuraAttributeUp within `range_radius` (2.5) on all ground enemies including self, ignoring targetability, stackable,
+ * not silenceable (format NORMAL): defFlat +`def`, resFlat +`magic_resistance`, aspd +`attack_speed` (PR #1083,
+ * DESIGN §37.497). [ASSUMED] the 0.25 s refresh (no blackboard interval; the same as kitAcblk): a cook that leaks or
+ * walks out of range leaves its aura on a neighbour for at most 0.35 s (auraBuff lasts iv + 0.1); its death clears it.
+ */
+function kitAgactr(ab) {
+  const r = tv(ab, 'AuraAttributeUp.range_radius', 2.5);
+  const aspd = tv(ab, 'AuraAttributeUp.attack_speed', 0);
+  const resFlat = tv(ab, 'AuraAttributeUp.magic_resistance', 0);
+  const defFlat = tv(ab, 'AuraAttributeUp.def', 0);
+  const mods = {};
+  if (aspd) mods.aspd = aspd;
+  if (resFlat) mods.resFlat = resFlat;
+  if (defFlat) mods.defFlat = defFlat;
+  if (!(r > 0) || !Object.keys(mods).length) return [];
+  const iv = 0.25; // [ASSUMED] the refresh: see above
+  const apply = (b, e) => {
+    const key = `reg:agactr:${e.id}`;
+    for (const o of b.enemiesInRadius(e.x, e.y, r)) if (!o.isFlying) auraBuff(b, o, key, iv, mods, null, true);
+  };
+  return [{
+    iv,
+    spawn(b, e) { apply(b, e); },
+    tick(b, e) { apply(b, e); },
+    death(c, b, e) {
+      const key = `reg:agactr:${e.id}`;
+      for (const o of b.enemies) if (o && o.alive) b.removeBuff(o, key);
+    },
+  }];
+}
+
 const UCOMMD_BLOCK = 2;
 function kitUcommd() {
   return [blockWeight(UCOMMD_BLOCK)];
@@ -1401,4 +1463,5 @@ export const REGULATION_KITS = Object.freeze({
   enemy_9031_acrefd: kitAcrefd,
   enemy_9038_achest: kitAchest,
   enemy_1111_ucommd_2: kitUcommd,
+  enemy_10229_agactr_2: kitAgactr,
 });
