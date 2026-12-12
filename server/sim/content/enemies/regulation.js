@@ -11,7 +11,7 @@ import { canTargetAlly, areaSelectable } from '../../targeting.js';
 import { isHpLoss } from '../../attack.js';
 import {
   hurt, elem, areaAllies, areaAlliesInTiles, fieldAllies, targetsNear, auraAllies, remainingRoute, stayRoute, spawnChildren, nthOf, canCast, BOOM_RADIUS, auraBuff, watchDeaths,
-  unbalancedNow, castSlot, stepToward, setForm,
+  unbalancedNow, castSlot, stepToward, setForm, directShotPick,
 } from './helpers.js';
 import { skill, stealth, ep, refraction, reborn, deathBoom, blockWeight, noAirTargets } from './archetypes.js';
 
@@ -88,24 +88,28 @@ function kitChghmr(ab) {
   }];
 }
 
-/** 管乐家: +atk per second while unblocked; the next attack spends the stacks and stuns.
- *  switchMode (沉郁 / 热情) has no field-wide variation signal — left unused. */
+/** 管乐家: one stack every 0.5 s while unblocked (PRTS 残党乐团管乐家 天赋 「每0.5秒检测一次：若未被阻挡，则获得1层攻击力最终增加30的
+ *  增益（最多叠加30层，普通攻击结束后清空所有层数）」 — no interval key in the data; round 109: it was 1 s); the next attack
+ *  spends the stacks. The stacks are a FINAL_ADDITION (buff template enemy_ltnclr[boost_atk]: added after ATK
+ *  percentages — atkFinal).
+ *  switchMode (沉郁 / 热情) has no field-wide variation signal in this mode — left unused, and with it the 10 s stun:
+ *  「在沉郁变奏下，攻击使目标长时间晕眩」 — enemy_ltnclr[effect_ctlr] grants [effect] only in the Depressed audio state
+ *  (round 107 kit audit: it used to stun on every stack-spending hit). */
+const LTNCLR_CHECK = 0.5;
 function kitLtnclr(ab) {
   const flat = tv(ab, 'atkboostCore.atk', 30);
   const cap = tv(ab, 'atkboostCore.max_stack_count', 30);
-  const stun = tv(ab, 'atkboostCore.attack@stun_duration', 10);
   return [{
     tick(b, e, a, dt) {
       if (e.blockedBy) return;
       a.acc = (a.acc ?? 0) + dt;
-      if (a.acc + 1e-9 < 1) return;
-      a.acc -= 1;
+      if (a.acc + 1e-9 < LTNCLR_CHECK) return;
+      a.acc -= LTNCLR_CHECK;
       a.stacks = Math.min(cap, (a.stacks ?? 0) + 1);
-      b.addBuff(e, { key: 'reg:boost', persist: true, refresh: 'replace', mods: { atkFlat: flat * a.stacks } });
+      b.addBuff(e, { key: 'reg:boost', persist: true, refresh: 'replace', mods: { atkFinal: flat * a.stacks } });
     },
     dealt(c, b, e, a) {
       if (!(a.stacks > 0)) return;
-      if (stun > 0 && c.target && c.target.alive) b.applyStatus(c.target, 'stun', { duration: stun, source: e });
       a.stacks = 0;
       b.removeBuff(e, 'reg:boost');
     },
@@ -241,40 +245,59 @@ function kitMtrbty(ab) {
   }];
 }
 
-/** 马特奥的近卫: two phys shots down a shared row or column. Unblocked damage resistance. */
+/**
+ * 马特奥的近卫 直击 (`CrossBomb`; PRTS 马特奥的近卫 「此技能仅自身未被阻挡，且所在行列（基于射线，碰撞判定）存在…我方单位时可触发」,
+ * 「向目标方向发射2枚爆破弹，每枚爆破弹击中首个目标时爆炸，对1.1半径内的我方单位造成攻击力70%的物理伤害」 — the main game's 70 %; this
+ * mode's blackboard atk_scale is 0.5 (第三期上半) / 0.4 (第三期下半), which the code reads): only while unblocked, the
+ * nearest ally it can target in its row or column sets the direction; each of the `times` bombs flies at the first such
+ * ally that way and bursts there for `atk_scale` × ATK physical on every ally within `projectile_range` (the burst radius,
+ * as 无畏掷弹兵's Bomb — round 107 kit audit: it used to read 1.1 as the shot's reach and hit the locked ally only, blocked
+ * or not). Client prefab (fx index units.enemy_1409_bdguad_2.skills.crossbomb): MultiRangedAttack `triggerDelta` 0.1 — the
+ * bombs 0.1 s apart; projectile_enemy_bdguad FarthestPointMovement `speed` 5, `distance` 0 (no reach of its own: the field's
+ * edge), `_maxHitNum` 1, `_ignoreCamouflage` 1 — a 迷彩 ally is hit and sets the direction too, a 隐匿 one is not (round
+ * 109: they were 0.3 s apart, reached 6 tiles and skipped 迷彩). [ASSUMED] a stun / silence or its death cancelling the
+ * bombs not yet thrown. Unblocked damage resistance (`DmgResist`).
+ */
+const BDGUAD_GAP = 0.1, BDGUAD_SPEED = 5;
 function kitBdguad(ab) {
   const sk = ab.sk.CrossBomb;
   const dr = tv(ab, 'DmgResist.damage_resistance', 0.4);
+  const aim = (b, e) => {
+    let best = null;
+    let bd = Infinity;
+    for (const u of b.allies()) {
+      if (!directShotPick(e, u)) continue;
+      const dx = u.x - e.x, dy = u.y - e.y;
+      if (!(Math.abs(dy) < 0.5 || Math.abs(dx) < 0.5)) continue;
+      const d = hypot(dx, dy);
+      if (!best || d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && u.id < best.id)) { best = u; bd = d; }
+    }
+    return best;
+  };
   return [
     sk && skill(sk, (b, e) => {
-      const range = bb(sk, 'projectile_range', 1.1);
+      const t = aim(b, e);
+      if (!t) return;
+      const radius = bb(sk, 'projectile_range', 1.1);
       const times = Math.max(1, Math.min(4, bb(sk, 'times', 2)));
       const scale = bb(sk, 'atk_scale', 0.5);
-      let best = null;
-      let bd = Infinity;
-      for (const u of b.allies()) {
-        if (!u.alive) continue;
-        const line = Math.abs(u.y - e.y) < 0.5 || Math.abs(u.x - e.x) < 0.5;
-        if (!line) continue;
-        const d = hypot(u.x - e.x, u.y - e.y);
-        if (d > range + 1e-9) continue;
-        if (!best || d < bd || (d === bd && u.id < best.id)) { best = u; bd = d; }
-      }
-      if (!best) return;
-      const shot = () => { if (best.alive) hurt(b, e, best, e.s.atk * scale, 'phys'); };
-      shot();
-      for (let i = 1; i < times; i++) b.after(0.3 * i, shot);
+      const [dx, dy] = axisTo(e, t);
+      const throwBomb = () => {
+        if (!e.alive || e.hidden || e.s.flags.stun || e.s.flags.silence) return;
+        const u = firstOnLine(b, e, dx, dy, Infinity, (o) => directShotPick(e, o));
+        if (!u) return;
+        const atk = e.s.atk * scale;
+        b.addProjectile({ from: e, target: u, speed: BDGUAD_SPEED, visual: 'enemy', source: e, hitDead: true,
+          onHit: (h) => {
+            b.fx('explode', { x: h.x, y: h.y, r: radius, kind: 'crossBomb' });
+            for (const v of areaAllies(b, e, h.x, h.y, radius)) hurt(b, e, v, atk, 'phys', { tags: ['crossBomb'] });
+          } });
+      };
+      throwBomb();
+      for (let i = 1; i < times; i++) b.after(BDGUAD_GAP * i, throwBomb, { owner: e });
     }, {
       sil: true,
-      cond: (b, e) => {
-        const range = bb(sk, 'projectile_range', 1.1);
-        for (const u of b.allies()) {
-          if (!u.alive) continue;
-          const line = Math.abs(u.y - e.y) < 0.5 || Math.abs(u.x - e.x) < 0.5;
-          if (line && hypot(u.x - e.x, u.y - e.y) <= range + 1e-9) return true;
-        }
-        return false;
-      },
+      cond: (b, e) => !e.blockedBy && !!aim(b, e),
     }),
     {
       hitIn(c, b, e) {
@@ -1004,12 +1027,14 @@ const axisTo = (e, t) => {
  * units.enemy_1403_gunsho.skills.crossattack: 1 + `additionalTimes` 2 shots, `triggerDelta` 0.1 s apart, animKey Skill =
  * GUNSHO_CLIP in data/assets.json; projectile_enemy_gunsho at `_speed` 5), so it takes the attack's turn (DESIGN §35.52):
  * its trigger is its own line check (`own`), its cooldown counts from the clip's end, it stands through the clip. The
- * nearest ally it can target (canTargetAlly: a ranged pick) in its row or column sets the direction; each bolt flies at
- * the first such ally in that direction then. [ASSUMED] the reach (GUNSHO_REACH, as 重弩突袭者's 直击), the first bolt at
- * the cast, a stun / silence or its death cancelling the bolts not yet shot (as 重弩突袭者), a bolt whose ally falls in
- * flight hitting nothing. Not in ENEMY_ATTACK_SKILL_CLIP: that table holds the default season's keys only.
+ * nearest ally it can target in its row or column sets the direction; each bolt flies at the first such ally in that
+ * direction then. PRTS 特殊机制 §直击: only while it is not blocked, along its whole row / column (the bolt's
+ * FarthestPointMovement `distance` 0: no reach of its own), 迷彩 ignored (helpers.js directShotPick) — round 109: it shot
+ * while blocked, reached 6 tiles and skipped 迷彩. [ASSUMED] the first bolt at the cast, a stun / silence or its death
+ * cancelling the bolts not yet shot (as 重弩突袭者), a bolt whose ally falls in flight hitting nothing. Not in
+ * ENEMY_ATTACK_SKILL_CLIP: that table holds the default season's keys only.
  */
-const GUNSHO_SHOTS = 3, GUNSHO_GAP = 0.1, GUNSHO_CLIP = 1.567, GUNSHO_BOLT_SPEED = 5, GUNSHO_REACH = 6;
+const GUNSHO_SHOTS = 3, GUNSHO_GAP = 0.1, GUNSHO_CLIP = 1.567, GUNSHO_BOLT_SPEED = 5;
 
 function kitGunsho(ab) {
   const sk = ab.sk.CrossAttack;
@@ -1017,11 +1042,10 @@ function kitGunsho(ab) {
     let best = null;
     let bd = Infinity;
     for (const u of b.allies()) {
-      if (!canTargetAlly(e, u, true)) continue;
+      if (!directShotPick(e, u)) continue;
       const dx = u.x - e.x, dy = u.y - e.y;
       if (!(Math.abs(dy) < 0.5 || Math.abs(dx) < 0.5)) continue;
       const d = hypot(dx, dy);
-      if (d > GUNSHO_REACH + 1e-9) continue;
       if (!best || d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && u.id < best.id)) { best = u; bd = d; }
     }
     return best;
@@ -1033,7 +1057,7 @@ function kitGunsho(ab) {
     b.addBuff(e, { key: 'reg:gunshoAim', duration: GUNSHO_CLIP, flags: { noMove: true } });
     const shoot = () => {
       if (!e.alive || e.hidden || e.s.flags.stun || e.s.flags.silence) return;
-      const u = firstOnLine(b, e, dx, dy, GUNSHO_REACH, (o) => canTargetAlly(e, o, true));
+      const u = firstOnLine(b, e, dx, dy, Infinity, (o) => directShotPick(e, o));
       if (!u) return;
       const atk = e.s.atk;
       b.addProjectile({ from: e, target: u, speed: GUNSHO_BOLT_SPEED, visual: 'enemy', source: e,
@@ -1041,7 +1065,7 @@ function kitGunsho(ab) {
     };
     shoot();
     for (let i = 1; i < GUNSHO_SHOTS; i++) b.after(GUNSHO_GAP * i, shoot, { owner: e });
-  }, { sil: true, cond: (b, e) => !!target(b, e), turn: { atk: true, clip: GUNSHO_CLIP, own: true } })];
+  }, { sil: true, cond: (b, e) => !e.blockedBy && !!target(b, e), turn: { atk: true, clip: GUNSHO_CLIP, own: true } })];
 }
 
 /**
@@ -1050,7 +1074,8 @@ function kitGunsho(ab) {
  * 伤害 ※技能结束后退出掷弹模式，移动速度+0.7，重量-2 ※此技能仅能触发一次，不可沉默，触发技能不需要目标」). Template
  * enemy_boomer_skill_trigger: ON_TAKE_DAMAGE (no 流失), not SILENCED, not blocked → the D2L mode, whose one skill Bomb
  * (`atk_scale`, `projectile_range`) is a NoTargetRangedAttack on Skill_1 (BOOMER_CLIP, data/assets.json); each bomb is a
- * projectile_enemy_boomer at `_speed` 5 and bursts on the first ally (canTargetAlly) in its direction, the burst an area
+ * projectile_enemy_boomer at `_speed` 5 (`_ignoreCamouflage` 1: 迷彩 does not hide an ally from it, 隐匿 does — helpers.js
+ * directShotPick, round 109) and bursts on the first ally in its direction, the burst an area
  * selection; then the Light mode: `Light.move_speed` flat, `Light.mass_level` 重量. [ASSUMED] it stands through the clip,
  * the four bombs leave at its start, a bomb flies on to the field's edge (no range in the data or PRTS; nobody in its way:
  * no burst) and bursts where its ally stood if that ally falls first.
@@ -1083,7 +1108,7 @@ function kitBoomer(ab) {
       if (sk) castSlot(b, e, sk);
       const atk = e.s.atk * scale;
       for (const [dx, dy] of FOUR_DIRS) {
-        const t = firstOnLine(b, e, dx, dy, Infinity, (u) => canTargetAlly(e, u, true));
+        const t = firstOnLine(b, e, dx, dy, Infinity, (u) => directShotPick(e, u));
         if (!t) continue;
         b.addProjectile({ from: e, target: t, speed: BOOMER_BOMB_SPEED, visual: 'enemy', source: e, hitDead: true,
           onHit: (h) => blast(b, e, atk, h.x, h.y) });

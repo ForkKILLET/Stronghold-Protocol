@@ -666,6 +666,11 @@
                             "minimum": -1000000000,
                             "maximum": 1000000000
                           },
+                          "hpRegenMul": {
+                            "type": "number",
+                            "minimum": -1000000000,
+                            "maximum": 1000000000
+                          },
                           "spRecoveryMul": {
                             "type": "number",
                             "minimum": -1000000000,
@@ -803,6 +808,9 @@
                             "type": "boolean"
                           },
                           "exile": {
+                            "type": "boolean"
+                          },
+                          "nightmare": {
                             "type": "boolean"
                           },
                           "groundbind": {
@@ -1473,6 +1481,11 @@
                                   "minimum": -1000000000,
                                   "maximum": 1000000000
                                 },
+                                "hpRegenMul": {
+                                  "type": "number",
+                                  "minimum": -1000000000,
+                                  "maximum": 1000000000
+                                },
                                 "spRecoveryMul": {
                                   "type": "number",
                                   "minimum": -1000000000,
@@ -1610,6 +1623,9 @@
                                   "type": "boolean"
                                 },
                                 "exile": {
+                                  "type": "boolean"
+                                },
+                                "nightmare": {
                                   "type": "boolean"
                                 },
                                 "groundbind": {
@@ -2149,6 +2165,11 @@
                   "maximum": 1000000000
                 },
                 "healingTakenMul": {
+                  "type": "number",
+                  "minimum": -1000000000,
+                  "maximum": 1000000000
+                },
+                "hpRegenMul": {
                   "type": "number",
                   "minimum": -1000000000,
                   "maximum": 1000000000
@@ -3475,6 +3496,11 @@
                               "minimum": -1000000000,
                               "maximum": 1000000000
                             },
+                            "hpRegenMul": {
+                              "type": "number",
+                              "minimum": -1000000000,
+                              "maximum": 1000000000
+                            },
                             "spRecoveryMul": {
                               "type": "number",
                               "minimum": -1000000000,
@@ -3612,6 +3638,9 @@
                               "type": "boolean"
                             },
                             "exile": {
+                              "type": "boolean"
+                            },
+                            "nightmare": {
                               "type": "boolean"
                             },
                             "groundbind": {
@@ -4282,6 +4311,11 @@
                                     "minimum": -1000000000,
                                     "maximum": 1000000000
                                   },
+                                  "hpRegenMul": {
+                                    "type": "number",
+                                    "minimum": -1000000000,
+                                    "maximum": 1000000000
+                                  },
                                   "spRecoveryMul": {
                                     "type": "number",
                                     "minimum": -1000000000,
@@ -4419,6 +4453,9 @@
                                     "type": "boolean"
                                   },
                                   "exile": {
+                                    "type": "boolean"
+                                  },
+                                  "nightmare": {
                                     "type": "boolean"
                                   },
                                   "groundbind": {
@@ -4958,6 +4995,11 @@
                     "maximum": 1000000000
                   },
                   "healingTakenMul": {
+                    "type": "number",
+                    "minimum": -1000000000,
+                    "maximum": 1000000000
+                  },
+                  "hpRegenMul": {
                     "type": "number",
                     "minimum": -1000000000,
                     "maximum": 1000000000
@@ -6298,6 +6340,11 @@
                                   "minimum": -1000000000,
                                   "maximum": 1000000000
                                 },
+                                "hpRegenMul": {
+                                  "type": "number",
+                                  "minimum": -1000000000,
+                                  "maximum": 1000000000
+                                },
                                 "spRecoveryMul": {
                                   "type": "number",
                                   "minimum": -1000000000,
@@ -6435,6 +6482,9 @@
                                   "type": "boolean"
                                 },
                                 "exile": {
+                                  "type": "boolean"
+                                },
+                                "nightmare": {
                                   "type": "boolean"
                                 },
                                 "groundbind": {
@@ -7105,6 +7155,11 @@
                                         "minimum": -1000000000,
                                         "maximum": 1000000000
                                       },
+                                      "hpRegenMul": {
+                                        "type": "number",
+                                        "minimum": -1000000000,
+                                        "maximum": 1000000000
+                                      },
                                       "spRecoveryMul": {
                                         "type": "number",
                                         "minimum": -1000000000,
@@ -7242,6 +7297,9 @@
                                         "type": "boolean"
                                       },
                                       "exile": {
+                                        "type": "boolean"
+                                      },
+                                      "nightmare": {
                                         "type": "boolean"
                                       },
                                       "groundbind": {
@@ -7781,6 +7839,11 @@
                         "maximum": 1000000000
                       },
                       "healingTakenMul": {
+                        "type": "number",
+                        "minimum": -1000000000,
+                        "maximum": 1000000000
+                      },
+                      "hpRegenMul": {
                         "type": "number",
                         "minimum": -1000000000,
                         "maximum": 1000000000
