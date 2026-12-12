@@ -6,6 +6,7 @@ export function isBoardResourceJson(url) {
   return /\/assets\/local\/ui\/season\/act3autochess\/entry\/prefabs\.json$/.test(pathname)
     || /\/assets\/local\/themes\/(?:ac_n_initial|ac_n_iron|ac_s_closur)\/(?:theme|layout|prefabs|card|shop|spine\/[A-Za-z0-9_.-]+)\.json$/.test(pathname)
     || /\/assets\/local\/map\/(?:fx\/(?:materials|prefab)|autochess\/(?:materials|tiles))\.json$/.test(pathname)
+    || /\/assets\/local\/mesh\/trap_110\/(?:materials|prefab)\.json$/.test(pathname)
     || /\/assets\/local\/fx\/(?:(?:index|textures)|prefabs\/[A-Za-z0-9_.-]+|mesh\/[A-Za-z0-9_.-]+)\.json$/.test(pathname)
     || /\/assets\/local\/scene\/(?:act1autochess_m0[1-7]|act2autochess_m0[1-4]|act3autochess_m(?:0[1-6]|09|1[0-2]))\/scene\.json$/.test(pathname);
 }

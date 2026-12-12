@@ -93,6 +93,7 @@ test('export/import round trip includes only cached files and serves imported by
 
 test('board/scene JSON metadata and bracket textures preload, round-trip through ZIP and match encoded CDN requests', async () => {
   const paths = ['/assets/local/map/fx/materials.json', '/assets/local/map/fx/prefab.json', '/assets/local/map/autochess/tiles.json',
+    '/assets/local/mesh/trap_110/materials.json', '/assets/local/mesh/trap_110/prefab.json',
     '/assets/local/map/fx/[opt]merged_textures.png', '/assets/local/map/water/[ucp]TX_water_normal.png',
     '/assets/local/scene/act2autochess_m02/scene.json', '/assets/local/scene/act2autochess_m02/scene.bin'];
   const files = paths.map((url) => file(url, url.endsWith('.json') ? '{"board":true}' : 'texture'));

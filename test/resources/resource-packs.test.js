@@ -119,6 +119,8 @@ test('Python packs separate voices, optional FX and official themes without chan
     ['/assets/local/fx/mesh/probe.json', 2, 'fx'],
     ['/assets/local/fx/tex/half/probe.webp', 2, 'fx'],
     ['/assets/local/map/fx/materials.json', 1, 'map'],
+    ['/assets/local/mesh/trap_110/materials.json', 1, 'map'],
+    ['/assets/local/mesh/trap_110/prefab.json', 1, 'map'],
     ['/assets/local/themes/ac_n_iron/theme.json', 2, 'other'],
     ['/assets/local/themes/ac_n_iron/prefabs.json', 2, 'other'],
     ['/assets/local/themes/ac_s_closur/card.json', 2, 'other'],

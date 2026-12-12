@@ -549,21 +549,22 @@ describe('the resource index cache', () => {
   test('hash tooling includes only board JSON metadata and encodes bracket filenames', async (t) => {
     const names = ['assets/local/map/fx/materials.json', 'assets/local/map/fx/prefab.json',
       'assets/local/map/autochess/tiles.json', 'assets/local/map/autochess/materials.json',
-      'assets/local/map/fx/[opt]merged_textures.png', 'assets/local/map/fx/other.json', 'assets/game-data.json'];
+      'assets/local/mesh/trap_110/materials.json', 'assets/local/mesh/trap_110/prefab.json',
+      'assets/local/map/fx/[opt]merged_textures.png'];
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-res-hashes-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    for (const name of names) {
+    for (const name of [...names, 'assets/local/map/fx/other.json', 'assets/local/mesh/trap_111/materials.json', 'assets/game-data.json']) {
       const file = path.join(root, 'public', name);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, name);
     }
     const listed = await listResourceFiles('public/assets', { root });
     assert.ok(listed.includes('/assets/local/map/fx/%5Bopt%5Dmerged_textures.png'));
-    assert.equal(listed.filter((f) => f.endsWith('.json')).length, 4);
+    assert.equal(listed.filter((f) => f.endsWith('.json')).length, 6);
     const hashes = await collectHashes({ root, trees: ['public/assets'] });
-    assert.equal(hashes.count, 5);
+    assert.equal(hashes.count, names.length);
     assert.deepEqual(hashes.missing, []);
-    for (const name of names.slice(0, 5)) assert.equal(hashes.files[encodeURI('/' + name)],
+    for (const name of names) assert.equal(hashes.files[encodeURI('/' + name)],
       createHash('sha1').update(name).digest('hex').slice(0, 12));
   });
   test('the version follows the hashes, not the file times', async () => {
