@@ -174,7 +174,7 @@ export const REGULATION_SELF_BOUND = Object.freeze({
 });
 /**
  * Self-bound leaders whose area strike hits a random operator within the leader's rangeRadius and the four tiles beside
- * it — 阿利斯泰尔's 【王权号令】 (kitLion decree). The bots space their units against it (server/match/bot.js, DESIGN §37.64).
+ * it — 阿利斯泰尔's 【王权号令】 (kitLion decree).
  */
 export const PLUS_STRIKE = Object.freeze(['enemy_9032_aclionk']);
 /** 阿利斯泰尔: enemy SP per second [ASSUMED] and 莫非王土 delay after each 王权号令 [ASSUMED]. */
