@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DIRS, normDir, rotateOffset, rangeTiles, dirFromDelta, dirFromKey, pieceDir, previewGrid, artHasFacing, needsFacing,
+  DIRS, normDir, rotateOffset, rangeTiles, previewRangeTiles, dirFromDelta, dirFromKey, pieceDir, previewGrid, artHasFacing, needsFacing,
   facingIntent, underframeActions, retreatSlot, DEAD_ZONE_TILES,
 } from '../../public/js/ui/facing.js';
 import { placementContext, canPlace, dropIntent } from '../../public/js/ui/gameLogic.js';
@@ -52,6 +52,20 @@ describe('rotation (DESIGN §3: RIGHT (dr,dc) · UP (dc,−dr) · LEFT (−dr,�
     assert.deepEqual(rotateOffset(0, 1, 'up'), [1, 0], 'the tile in front of an UP unit is the next row up');
     assert.deepEqual(rotateOffset(0, 1, 'DOWN'), [-1, 0]);
     assert.deepEqual(rotateOffset(0, 1, null), [0, 1], 'default RIGHT');
+  });
+
+  test('downward previews stop before the bench even when the range reaches the boss field', () => {
+    const grid = [[-1, 0], [0, 0], [1, 0], [0, 1], [0, 2], [0, 3], [0, 4]];
+    assert.deepEqual(previewRangeTiles(grid, 9, 5, 'DOWN'), [[9, 4], [9, 5], [9, 6]]);
+    assert.deepEqual(previewRangeTiles(grid, 9, 5, null), []);
+    assert.deepEqual(previewRangeTiles([[0, 3]], 9, 5, 'DOWN'), []);
+    assert.deepEqual(rangeTiles([[0, 3]], 9, 5, 'DOWN'), [[6, 5]], 'placement still uses the full grid');
+  });
+
+  test('live boss previews retain the lower field and stop before crossing back onto the normal board', () => {
+    const line = [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]];
+    assert.deepEqual(previewRangeTiles(line, 3, 5, 'DOWN'), [[3, 5], [2, 5], [1, 5], [0, 5]]);
+    assert.deepEqual(previewRangeTiles(line, 5, 5, 'UP'), [[5, 5], [6, 5]]);
   });
 
   test('rangeTiles: a sniper grid (3 wide, 4 deep) turns with the facing; clipped to the stage; deduplicated', () => {

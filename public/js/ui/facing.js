@@ -87,6 +87,14 @@ export function rangeTiles(grid, row, col, dir, { extend = 0, rows = GEO.ROWS, c
   return out;
 }
 
+/** The bench separates the normal board from the boss field on the same stage grid.
+ * Boss prep still uses board coordinates here, before the view shifts and mirrors them. */
+export function previewRangeTiles(grid, row, col, dir) {
+  if (!dir) return [];
+  const onBossField = row < GEO.HAND_ROW;
+  return rangeTiles(grid, row, col, dir).filter(([r]) => onBossField ? r < GEO.HAND_ROW : r >= GEO.FIELD.r0);
+}
+
 /**
  * Direction of a swipe from the wheel centre. `dx`, `dy` in screen px (+y down); `dead` = dead-zone radius in px.
  * The dominant axis decides (ties go to the horizontal axis, where the lanes are).

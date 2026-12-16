@@ -22,10 +22,10 @@
 // the dropped piece's view on the target tile, re-orienting its model). All of it is guarded: a missing hook only
 // loses the visual, never the interaction.
 
-import { useEffect, useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.js';
 import { html } from './components.js';
 import { LocalSprite } from './gameComponents.js';
-import { DIRS, DIR_LABEL, DEAD_ZONE_TILES, dirFromDelta, dirFromKey, rangeTiles, normDir, boardDir, viewMirrored } from './facing.js';
+import { DIRS, DIR_LABEL, DEAD_ZONE_TILES, dirFromDelta, dirFromKey, previewRangeTiles, normDir, boardDir, viewMirrored } from './facing.js';
 import { facingSwallows, facingEnter } from './gameLogic.js';
 import { settingsStore, shortcutsStore } from './settings.js';
 import { rangeStyle } from './rangeStyle.js';
@@ -139,12 +139,9 @@ export function syncPieceDirs(view, priv, skip = null) {
   for (const list of [priv.hand, priv.temp]) for (const p of Array.isArray(list) ? list : []) if (p && p.uid !== skip && p.kind !== 'item') setPieceDir(view, p.uid, 'RIGHT');
 }
 
-/** Light the rotated range of a piece on (row, col) facing `dir` (no grid / dir clears the style's group). */
-export function showRange(view, grid, row, col, dir, style = FACING_STYLE) {
-  if (!view || typeof view.highlightTiles !== 'function') return [];
-  const tiles = grid && dir ? rangeTiles(grid, row, col, dir) : [];
-  try { view.highlightTiles(tiles, style); } catch { /* cosmetic */ }
-  return tiles;
+/** Use the same board tiles for the native highlight and the SVG stripes. */
+export function showRange(view, tiles, style = FACING_STYLE) {
+  try { view?.highlightTiles(tiles, style); } catch { /* cosmetic */ }
 }
 
 /** Follow a tile's screen position (~30 Hz while the camera glides or the window resizes; immediate on mount). */
@@ -210,7 +207,7 @@ export function FacingWheel({ view, row, col, grid, healing = false, name = '', 
   // preview: model / wedge direction and the rotated range under the units
   const tiles = useRangeHighlight(view, grid, row, col, bdir, healing);
   useEffect(() => { try { onPreview?.(bdir); } catch { /* ignore */ } }, [bdir]);
-  useEffect(() => () => { showRange(view, null, row, col, null); }, []);
+  useEffect(() => () => { showRange(view, []); }, []);
 
   const choose = (clientX, clientY) => {
     const L = live.current;
@@ -302,8 +299,8 @@ export function FacingWheel({ view, row, col, grid, healing = false, name = '', 
 
 /** Keep the view's 'facing' highlight group on the rotated range; returns the tiles. */
 function useRangeHighlight(view, grid, row, col, dir, healing) {
-  const [tiles, setTiles] = useState([]);
-  useLayoutEffect(() => { setTiles(showRange(view, grid, row, col, dir, rangeStyle(FACING_STYLE, healing))); }, [view, grid, row, col, dir, healing]);
+  const tiles = useMemo(() => previewRangeTiles(grid, row, col, dir), [grid, row, col, dir]);
+  useLayoutEffect(() => { showRange(view, tiles, rangeStyle(FACING_STYLE, healing)); }, [view, tiles, healing]);
   return tiles;
 }
 
