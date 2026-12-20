@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {startServer} from '../server/index.js';
 import {TestClient} from './helpers/wsClient.js';
 import {EMOTES} from '../shared/constants.js';
+import {DEFAULT_VERSION} from '../shared/versions.js';
 import {normalizeDraft} from '../public/js/ui/gameLogic/draft.js';
 
 test('waiting-room chat/emotes are isolated, rate-limited and spectator read-only; draft focus broadcasts',async()=>{
- const srv=await startServer({port:0,quiet:true,workers:0});const clients=[];
+ // This fixture uses a Covenant strategy and an in-process match, not a version host handshake.
+ const srv=await startServer({port:0,quiet:true,workers:0,versions:{enabled:[DEFAULT_VERSION]}});const clients=[];
  const connect=async name=>{const c=await TestClient.connect(srv.url.replace('http','ws')+'/ws');clients.push(c);const w=await c.hello(name);c.id=w.playerId;return c;};
  try{
   const a=await connect('A'),b=await connect('B'),other=await connect('other'),spectator=await connect('observer');

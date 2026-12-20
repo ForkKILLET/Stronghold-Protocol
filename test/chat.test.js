@@ -17,6 +17,13 @@ test('chat: 20 Unicode code points, with identical client/protocol validation', 
     assert.equal(validChatText(text), false, String(text));
     assert.ok(validateC2S({ t: 'g.chat', text }), String(text));
   }
+  for (const route of ['room.chat', 'g.chat']) {
+    for (const text of ['敌人\u202e甲', '\u2066abc\u2069', '甲\u200b乙', '甲\u200c乙', '\ufeff甲', '\u200d \u0300', '\u{e0061}']) {
+      assert.equal(validChatText(text), false);
+      assert.ok(validateC2S({ t: route, text }));
+    }
+    assert.equal(validateC2S({ t: route, text: '👩‍🚒 你好' }), null);
+  }
   assert.equal(chatLength('中😀a'), 3);
   assert.equal(truncateChat('😀'.repeat(21)), '😀'.repeat(20));
   assert.ok(S2C.includes('m.chat'));

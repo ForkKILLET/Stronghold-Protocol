@@ -21,7 +21,7 @@ import { useRef } from '../../vendor/hooks.module.js';
 import { html, Button, Icon, MicroLabel, BondDisc, Tooltip, Modal, useModalFocus } from './components.js';
 import { BondPopup } from './bondStrip.js';
 import { UnitThumb } from './gameComponents.js';
-import { bannedPerBond, disabledBondSets, briefingBondTip, diyBannedPieces } from './gameLogic.js';
+import { bannedPerBond, disabledBondSets, regulationExcluded, briefingBondTip, diyBannedPieces } from './gameLogic.js';
 import { bondIconUrl } from './assetUrls.js';
 import { data, localAsset } from '../data.js';
 import { BOND_GROUP_HINT, REGULATION_BOND_LEGEND, REGULATION_LEGEND_CHIP } from './gameLogic/bonds.js';
@@ -31,7 +31,7 @@ const cx = (...p) => p.flat().filter(Boolean).join(' ');
 
 /**
  * @typedef {{ sets: { drawn: Set<string>, off: Set<string> }, stateOf: (bondId: string) => 'off'|'drawn'|null,
- *   bonds: any[], core: any[], addon: any[], banned: string[], perBond: Map<string, number>,
+ *   bonds: any[], core: any[], addon: any[], banned: string[], shownBanned: string[], absent: Set<string>, perBond: Map<string, number>,
  *   regulation: boolean, choice: { groups: string[][], picked: number|null }|null,
  *   diyBanned: Array<{ slotId: string, charId: string, name: string }> }} MatchInfoModel
  */
@@ -45,8 +45,11 @@ const cx = (...p) => p.flat().filter(Boolean).join(' ');
  *   data.get('backups')) to name them
  * @returns {MatchInfoModel}
  *   stateOf: 'off' = the mode never activates the bond (本局禁用), 'drawn' = in the drawn set D (阵容不完整), null = normal;
- *   banned: the banned chess ids the data knows, by tier (ties keep the server's order); perBond: greyed bondId → its
- *   banned members (a lit bond is not in it: no ring, count or list anywhere, §37.396)
+ *   banned: the banned chess ids the data knows, by tier (ties keep the server's order) — the bond popups mark these;
+ *   absent: 规程 only, the banned operators the mode's fixed inactive bonds alone leave out — operators of bonds the
+ *   mode does not load into its pool; shownBanned: banned less absent,
+ *   the 本局禁用干员 lists and counts (§37.525); perBond: greyed bondId → its shown banned members (a lit bond is not in it: no
+ *   ring, count or list anywhere, §37.396)
  */
 export function matchInfoModel(pub, { bonds = [], chess = () => null, mode = null, priv = null, diyData = null } = {}) {
   const sets = disabledBondSets(pub, mode?.inactiveBondIds);
@@ -64,10 +67,16 @@ export function matchInfoModel(pub, { bonds = [], chess = () => null, mode = nul
   // 「联合模拟里还会出现亮着的盟约里有人被ban掉的情况」 — the red ring, 「N 名干员无法出现」 and the list on lit 迅捷 / 坚守 / 协防干员 …).
   // Covenant's joint rule never bans a member of a lit bond, so this changes nothing there.
   const greyed = list.filter((b) => stateOf(b.bondId));
+  // 规程: operators restricted by this mode alone aren't random bans (§37.525). Keep the affected bonds visible as
+  // incomplete lineups; they still activate on this fork, so disabledBondSets().off is deliberately empty.
+  const fixed = new Set(regulation && Array.isArray(mode?.inactiveBondIds) ? mode.inactiveBondIds : []);
+  const coreIds = new Set(fixed.size ? list.filter((b) => b.isCore).map((b) => b.bondId) : []);
+  const absent = new Set(fixed.size ? banned.filter((id) => regulationExcluded(chess(id), fixed, (b) => coreIds.has(b))) : []);
+  const shownBanned = absent.size ? banned.filter((id) => !absent.has(id)) : banned;
   return {
     regulation, choice: pub?.bondChoice ?? null,
     sets, stateOf, bonds: list, core: list.filter((b) => b.isCore), addon: list.filter((b) => !b.isCore),
-    banned, perBond: bannedPerBond(greyed, banned),
+    banned, absent, shownBanned, perBond: bannedPerBond(greyed, shownBanned),
     diyBanned: priv && diyData ? diyBannedPieces(priv, chess, diyData) : [],
   };
 }
@@ -150,7 +159,7 @@ export function BondLackTag() {
  */
 export function MatchBondRow({ title, micro, bonds, model, onBond, children }) {
   const m = data.get('assets');
-  const banned = new Set(model.banned);
+  const banned = new Set(model.shownBanned ?? model.banned);
   return html`<div class="brief-bonds">
     <h3 class="brief-h"><span>${title}</span><${MicroLabel}>${micro}</${MicroLabel}>${children ? html`<span class="brief-bonds__actions">${children}</span>` : null}</h3>
     <div class="brief-bonds__row">
@@ -256,11 +265,12 @@ export function MatchLegend({ model }) {
 }
 
 /**
- * 本局禁用干员: the count and the greyed avatars by tier.
+ * 本局禁用干员: the count and the greyed avatars by tier (MatchInfoModel `shownBanned`).
  * @param {{ model: MatchInfoModel }} props
  */
 export function BannedOperators({ model }) {
-  const { banned } = model;
+  // 规程: not the operators of the mode's fixed inactive bonds — not of this mode (MatchInfoModel `absent`, §37.525)
+  const banned = model.shownBanned ?? model.banned;
   return html`<div class="brief-banned">
     <h3 class="brief-h"><span>${t('本局禁用干员')}</span><${MicroLabel}>BANNED OPERATORS</${MicroLabel}><b class="num brief-banned__n">${banned.length}</b></h3>
     ${banned.length ? html`<div class="brief-banned__grid">
@@ -296,7 +306,7 @@ export function BannedThumb({ id }) {
  * @param {{ model: MatchInfoModel, onBond?: (id:string)=>void }} props
  */
 export function BannedByBond({ model, onBond }) {
-  const banned = model?.banned || [];
+  const banned = model?.shownBanned || model?.banned || [];
   const order = new Map(banned.map((id, i) => [id, i]));
   const claimed = new Set();
   const groups = [];

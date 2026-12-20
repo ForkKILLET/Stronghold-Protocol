@@ -29,6 +29,8 @@ import { DEFAULT_VERSION, VERSIONS, lobbyDefaultFor, versionById } from '../../s
 /** Repository root. */
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+export { tlsConfigured, tlsConfigIssue, tlsPaths, TlsConfigError } from './tlsConfig.js';
+
 export const noopLog = { info() {}, warn() {}, error() {}, debug() {} };
 
 /** startServer() options handed on to net.js Network / lobby.js Lobby (an absent one keeps that module's default). */

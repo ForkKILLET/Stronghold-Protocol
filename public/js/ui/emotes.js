@@ -198,7 +198,7 @@ export function EmoteBubble({ id, text, class: cls, ttl = EMOTE_BUBBLE_MS, at })
   const bg = emoteUiSprite('emoji_bubble_bkg');
   const e = emoteInfo(id);
   const style = [`--ebubble-ttl:${life}ms`, age && `--ebubble-age:${Math.round(age)}ms`, bg && `--ebubble-bg:url("${bg}")`].filter(Boolean).join(';');
-  if (validChatText(text)) return html`<div class=${cx('ebubble', 'ebubble--chat', cls)} style=${style} role="status">
+  if (validChatText(text)) return html`<div class=${cx('ebubble', 'ebubble--chat', cls)} style=${style} role="status" dir="auto">
     ${text}
   </div>`;
   return html`<div class=${cx('ebubble', bg && 'has-sprite', cls)} style=${style} role="img"
@@ -447,7 +447,7 @@ function ChatHistory({ history, myId }) {
     ${history.length ? history.map((entry) => html`<div key=${entry.seq} class=${cx('echat__entry', entry.playerId === myId && 'is-self')}>
       <div class="echat__meta"><span>${entry.name}${entry.playerId === myId ? ` (${t('你')})` : ''}</span>
         <time>${new Date(entry.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time></div>
-      <div class="echat__text">${entry.text}</div>
+      <div class="echat__text" dir="auto">${entry.text}</div>
     </div>`) : html`<div class="echat__empty">${t('暂无聊天记录')}</div>`}
   </div>`;
 }

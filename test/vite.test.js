@@ -363,3 +363,49 @@ test('built regulation roster and enemies match Node state and events', async t 
     assert.deepEqual(built.drainEvents(), native.drainEvents(), rec.id);
   }
 });
+
+test('built third-season combat retains attack wind-ups, bomber drops and charged horn attacks', async (t) => {
+  const simulation = Object.values(manifest).find(m => m.name === 'simulation');
+  const ns = Object.values(await import(pathToFileURL(path.join(outDir, simulation.file)).href));
+  const spec = ns.find(n => typeof n?.createBattleFromSpec === 'function');
+  const simdata = ns.find(n => typeof n?.setSimData === 'function');
+  const support = ns.find(n => typeof n?.setGameData === 'function');
+  const previous = getData({ log: { warn() {} } });
+  const version = 'act3autochess@V3_1_1';
+  const raw = getVersionData(version, { log: { warn() {} } });
+  function useData(data) {
+    setData(data); setNativeSimData(data); setNativeGameData(null);
+    simdata.setSimData(data); support.setGameData(null);
+  }
+  useData(raw);
+  t.after(() => useData(previous));
+  const input = nativeSpec.buildBattleSpec({ version, seed: 118, kind: 'normal', modeId: 'mode_single_12', timeLimit: 12,
+    stageId: 'act3autochess_m01', rect: { r0: 9, r1: 12, c0: 0, c1: 10 },
+    players: [{ playerId: 'p', units: [
+      { uid: 1, chessId: 'chess_char_5_25_b', row: 10, col: 4, dir: 'RIGHT' },
+      { uid: 2, chessId: 'chess_char_1_06_a', row: 11, col: 4, dir: 'RIGHT' },
+    ] }],
+    spawns: ['enemy_1373_ltnhor', 'enemy_10147_nsbomb'].map(enemyKey => ({
+      enemyKey, pos: [10, 5], time: 0, mods: { speedMul: 0, hpMul: 10, atkMul: 0.25 },
+    })),
+  });
+  function trace(b) {
+    const windUps = [], hornTargets = [];
+    b.on('beforeAttack', ({ attacker, startedAt }) => {
+      if (attacker.uid === 1) windUps.push(Math.round((b.time - startedAt) * 30));
+    });
+    b.on('attack', ({ attacker, targets }) => {
+      if (attacker.defId === 'enemy_1373_ltnhor') hornTargets.push(targets.length);
+    });
+    b.runToEnd(15);
+    assert.deepEqual(b.errors, []);
+    return { windUps, hornTargets, events: b.drainEvents(), snapshot: b.snapshot() };
+  }
+  const options = { quiet: true, recordEvents: true };
+  const native = trace(nativeSpec.createBattleFromSpec(input, new DataSource(raw), options));
+  const built = trace(spec.createBattleFromSpec(input, new simdata.DataSource(raw), options));
+  assert.ok(native.windUps[0] > 0, '冻河 actually uses her attack clip');
+  assert.deepEqual(native.hornTargets.slice(0, 3), [1, 1, 2], 'the third horn attack strikes two targets');
+  assert.ok(native.events.some(ev => ev[0] === 'fx' && ev[1] === 'explode' && ev[4]?.kind === 'bomb'), 'the bomber drops a bomb');
+  assert.deepEqual(built, native);
+});

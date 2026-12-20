@@ -103,7 +103,8 @@ test('S1 冲盈 (MANUAL, attack SP 5 / 4, 3 charges, data DEFAULT): 250 % / 290 
     const e = h.spawn('enemy_dummy', { pos: [10, 6] });
     const fly = h.spawn('enemy_fly', { pos: [10, 6] });
     assert.ok(h.runUntil(() => u.skill.activations === 1, 3), `T${tier}: cast`);
-    h.step();
+    // §37.522: the three strikes land together after the swing's wind-up
+    assert.ok(h.runUntil(() => hitsBy(h, u).filter((c) => c.dmg.isSkill).length >= 3, 2), `T${tier}: the strike`);
     const strike = hitsBy(h, u).filter((c) => c.dmg.isSkill);
     assert.equal(strike.length, 3, `T${tier}: three strikes`);
     for (const c of strike) {
@@ -119,7 +120,7 @@ test('S1 冲盈 (MANUAL, attack SP 5 / 4, 3 charges, data DEFAULT): 250 % / 290 
     assert.equal(u.skill.charges, 1);
     const n0 = hitsBy(h, u).filter((c) => c.dmg.isSkill).length;
     assert.ok(h.runUntil(() => u.skill.activations === 2, 4), `T${tier}: second cast`);
-    h.step();
+    assert.ok(h.runUntil(() => hitsBy(h, u).filter((c) => c.dmg.isSkill).length > n0, 2));
     assert.equal(hitsBy(h, u).filter((c) => c.dmg.isSkill).length - n0, 1, `T${tier}: one strike`);
     done(h);
   }
@@ -131,7 +132,8 @@ test('S1 冲盈: exact damage — 290 % ATK per strike, ×1.7 on a 止戈-marked
   const e = h.spawn('enemy_dummy', { pos: [10, 6] });
   u.skill.gainSp(u.skill.spCost);
   assert.ok(h.runUntil(() => u.skill.activations === 1, 3));
-  h.step();
+  // §37.522: the strike lands after the swing's wind-up
+  assert.ok(h.runUntil(() => hitsBy(h, u).some((x) => x.dmg.isSkill), 2));
   const c = hitsBy(h, u).find((x) => x.dmg.isSkill);
   approx(c.amount, u.s.atk * sk.bb.atk_scale, '290 % (no mark yet)');
   assert.equal(markOf(u, e), null, 'the skill strike marks nothing');
@@ -139,7 +141,7 @@ test('S1 冲盈: exact damage — 290 % ATK per strike, ×1.7 on a 止戈-marked
   h.b.addBuff(e, { key: `talent:chyue:mark#${u.id}`, duration: 2.5 });
   u.skill.gainSp(u.skill.spCost);
   assert.ok(h.runUntil(() => u.skill.activations === 2, 4));
-  h.step();
+  assert.ok(h.runUntil(() => hitsBy(h, u).filter((x) => x.dmg.isSkill).length >= 2, 2));
   const c2 = hitsBy(h, u).filter((x) => x.dmg.isSkill)[1];
   approx(c2.amount, u.s.atk * sk.bb.atk_scale * 1.7, '×1.7 on the marked target');
   done(h);
@@ -166,8 +168,11 @@ test('S2 拂尘 (MANUAL, 2 charges, data SKILL_RANGE x-4): ≤ 4 enemies around 
     assert.ok(lifted.isFlying);
     u.skill.gainSp(sk.spCost);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 2), `T${tier}: cast`);
-    const t0 = h.b.time;
+    const t0 = u.skill.lastStart;
+    assert.equal(hitsBy(h, u).filter((c) => c.dmg.isSkill).length, 0, `T${tier}: a 2 s cast clip (方舟测评#18, §37.520): nothing at the cast`);
+    assert.ok(h.runUntil(() => !u.skill.cast || u.skill.cast.next > 0, 1));
     const first = hitsBy(h, u).filter((c) => c.dmg.isSkill);
+    assert.ok(first.every((c) => Math.round((c.t - t0) * 30) === 11), `T${tier}: the first segment on frame 11`);
     const hitSet = new Set(first.map((c) => c.target));
     assert.equal(first.length, 4, `T${tier}: four targets`);
     assert.deepEqual([m1, m2, flyM, blocked].map((e) => hitSet.has(e)), [true, true, true, true], `T${tier}: the marked (flyer included), then the blocked one`);
@@ -178,15 +183,17 @@ test('S2 拂尘 (MANUAL, 2 charges, data SKILL_RANGE x-4): ≤ 4 enemies around 
     assert.equal(blocked.blockedBy, u, 'still blocked');
     h.run(0.4);
     assert.equal(hitsBy(h, u).filter((c) => c.dmg.isSkill).length, 4, `T${tier}: nothing yet`);
-    h.runUntil(() => h.b.time >= t0 + 0.5 - 1e-9, 0.3);
-    h.step();
+    assert.ok(h.runUntil(() => !u.skill.cast || u.skill.cast.next > 1, 1));
     const second = hitsBy(h, u).filter((c) => c.dmg.isSkill).slice(4);
+    assert.ok(second.every((c) => Math.round((c.t - t0) * 30) === 26), `T${tier}: the second segment on frame 26`);
     assert.deepEqual(new Set(second.map((c) => c.target)), new Set([m1, m2, lifted]), `T${tier}: every 浮空 enemy around (the other source's too)`);
     for (const c of second) approx(c.amount, u.s.atk * sk.bb.atk_scale_down * (c.target === lifted ? 1 : 1.7), `T${tier}: ${sk.bb.atk_scale_down * 100} % (its own mark comes after the damage)`);
     for (const e of [m1, m2, lifted]) {
       assert.ok(!e.s.flags.levitate, `T${tier}: 浮空 over`);
       approx(markOf(u, e).timeLeft, 2.5, `T${tier}: marked 2.5 s`, 0.1);
     }
+    assert.ok(h.runUntil(() => !u.skill.cast, 2));
+    assert.equal(Math.round((h.b.time - t0) * 30) - 1, 60, `T${tier}: the clip ends on frame 60 (「阻回时间长达两秒」)`);
     done(h);
   }
 });
@@ -203,8 +210,10 @@ test('S3 我无 (MANUAL, attack SP 11 / 10, data DEFAULT): its strike hits the t
     const strikes = () => hitsBy(h, u).filter((c) => c.dmg.isSkill);
     for (let n = 1; n <= 5; n++) {
       u.skill.gainSp(999);
+      const before = strikes().length;
       assert.ok(h.runUntil(() => u.skill.activations === n, 5), `T${tier}: cast ${n} (3 s apart: the automatic-operation cooldown)`);
-      h.step();
+      // §37.522: onEnd (the 5th cast's 【变身】) runs when the strike lands, a wind-up after the cast
+      assert.ok(h.runUntil(() => strikes().length > before, 2), `T${tier}: cast ${n} strikes`);
       assert.equal(u.mem.chyueAwake, n === 5, `T${tier}: transformed after the 5th cast only`);
     }
     const pre = strikes();
@@ -291,7 +300,7 @@ test('T2 万象为宾: a skill kill gives 3 SP when the skill ends (阻回 ignor
     u.skill.sp = 0;
     u.skill.addCharge(1);
     const sp0 = u.skill.sp;
-    assert.ok(h.runUntil(() => u.skill.activations === 1, 2), label(f));
+    assert.ok(h.runUntil(() => u.skill.activations === 1 && !(u.skill.cast && u.skill.cast.next === 0), 2), label(f));   // the first segment: frame 11
     assert.ok(!frail.alive, `${label(f)}: killed by the skill`);
     approx(u.skill.sp - sp0, x3 ? 4 : 3, `${label(f)}: +${x3 ? 4 : 3} under 阻回`);
     h.run(1.05);
@@ -320,7 +329,7 @@ test('T2 万象为宾: a skill kill gives 3 SP when the skill ends (阻回 ignor
   h.b.addBuff(tough, { key: `talent:chyue:mark#${u.id}`, duration: 9 });
   u.skill.addCharge(1);
   const sp0 = u.skill.sp;
-  assert.ok(h.runUntil(() => u.skill.activations === 1, 2));
+  assert.ok(h.runUntil(() => u.skill.activations === 1 && !(u.skill.cast && u.skill.cast.next === 0), 2));   // segment 1: frame 11
   approx(u.skill.sp - sp0, 1, 'segment 1 killed nobody: +1');
   h.run(1.05);
   assert.ok(!late.alive, 'the second segment killed the 浮空 one');

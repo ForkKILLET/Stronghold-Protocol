@@ -143,6 +143,9 @@ test('T1 好礼: each aftershock on a marked enemy goes off 15 % of the time —
     assert.ok(h.runUntil(() => on(h, e).some((c) => tag(c, 'wisdel:bomb')), 200), `${label(f)}: it goes off on a marked one`);
     const b = on(h, e).find((c) => tag(c, 'wisdel:bomb'));
     approx(b.amount, u.s.atk * t0['attack@bomb_atk_scale'], `${label(f)}: ×${t0['attack@bomb_atk_scale']}`);
+    // §37.522: a shot already in flight re-marks the old target, and that explosion splashes e
+    // before e's own 残影 detonates. The mark is spent on that detonation.
+    assert.ok(h.runUntil(() => !e.findBuff(markKey(u)), 200), `${label(f)}: the mark is spent`);
     assert.ok(!e.findBuff(markKey(u)) || on(h, e).filter((c) => c.t > b.t && !tag(c, 'wisdel:bomb')).length > 0, `${label(f)}: spent (or re-marked by a later attack)`);
     h.b.addBuff(e, { key: markKey(u), source: u });
     h.b.retreat(u);
@@ -264,10 +267,11 @@ test('S1 定点清算 (AUTO, attack SP 4 / 3, data DEFAULT): the next attack spl
     const sp = h.spawn('enemy_dummy', { pos: [10, 9.05] });   // 1.05: only the 1.1 splash
     u.skill.gainSp(999);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 4), `${label(f)}: cast on her next attack`);
-    h.run(2);
+    const n = (elite && mod ? 2 : 1) + 2;
+    // §37.522: the last aftershock is 0.3 s × n after the strike, just past 2 s from the cast
+    assert.ok(h.runUntil(() => from(h, u).filter((c) => !tag(c, 'wisdel:bomb') && c.dmg.isSkill && c.target === main && tag(c, 'aftershock')).length >= n, 4), `${label(f)}: the aftershocks`);
     const atk = u.s.atk;
     const hits = from(h, u).filter((c) => !tag(c, 'wisdel:bomb') && c.dmg.isSkill);
-    const n = (elite && mod ? 2 : 1) + 2;
     assert.equal(hits.filter((c) => c.target === main && tag(c, 'aftershock')).length, n, `${label(f)}: ${n} aftershocks`);
     for (const c of hits.filter((x) => tag(x, 'aftershock'))) approx(c.amount, atk * sk.bb.append_atk_scale * (c.target === main ? t0['attack@main_atk_scale'] : 1), `${label(f)}: ${sk.bb.append_atk_scale * 100} %`);
     assert.ok(hits.some((c) => c.target === sp && !tag(c, 'aftershock')), `${label(f)}: the 1.1 splash`);
@@ -325,7 +329,7 @@ test('S3 爆裂黎明 (MANUAL, data SP_FULL: at once, no enemy needed): 1 / 2 sh
     const sh = shadowsOf(h, u);
     assert.equal(sh.length, 1 + sk.bb.max_cnt, `T${tier}: the talent's + ${sk.bb.max_cnt}`);
     assert.ok(Math.floor(sh[1].skill.sp) === 3 && (sh.length < 3 || Math.floor(sh[2].skill.sp) === 0), `T${tier}: the first S3 shadow with 3 SP`);
-    approx(u.s.interval, (2.1 + 2.9) * 100 / u.s.aspd, `T${tier}: interval +2.9 s`);
+    approx(u.s.intervalExact, (2.1 + 2.9) * 100 / u.s.aspd, `T${tier}: interval +2.9 s`);
     const fly = h.spawn('enemy_fly', { pos: [10, 7] });
     assert.ok(h.runUntil(() => on(h, fly).length > 0, 2), `T${tier}: an air unit alone in her range is her target now`);
     const g = h.spawn('enemy_dummy', { pos: [11, 8] });          // √2 from the flyer: her 2.5 splash, her aftershocks

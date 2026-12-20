@@ -68,7 +68,7 @@ function InfoTab({ pub, priv, onChess, onBond, bandId = null, bandOwner = null, 
     // the own 自选 pieces this match leaves out of the shop (m.private.diyBanned) — not while scouting a teammate
     priv: bandOwner ? null : priv, diyData: { chess: data.get('chess'), backups: data.get('backups') },
   });
-  const { bonds, banned, perBond, stateOf } = model;
+  const { bonds, shownBanned: banned, perBond, stateOf } = model;
   const disabled = new Set(bonds.filter((b) => stateOf(b.bondId)).map((b) => b.bondId));
   // While watching a teammate's prep board or combat, the drawer shows their strategy and captured progress.
   const command = effects?.find(e => e.command === true);

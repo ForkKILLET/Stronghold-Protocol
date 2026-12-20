@@ -1229,6 +1229,12 @@ trophies, reward }] }`. Trophies and 卫戍认证 follow each row's OWN rounds p
 Hidden-Core trophy row only for the players still in when it was cleared — a teammate eliminated or departed earlier
 gets the table value of its own rounds. `onEnd(summary)` receives the same object (without `t`, plus `errors`).
 
+Alliance text chat uses `room.chat {text}` in the waiting room and `g.chat {text}` during the match (§8.1).
+Messages must contain visible single-line text, at most 20 Unicode code points. Leading and trailing spaces
+count toward the limit and are trimmed before delivery. Text and emotes share a per-player cooldown.
+When moderation is configured, it checks text before broadcast. Only the current page keeps up to 100 messages;
+chat text does not enter the replay or a server backlog.
+
 `m.emote { playerId, id }`: `id` must be one of `shared/constants.js EMOTES` (`BAD_MSG` otherwise, also when `handle()`
 is called without protocol validation); 1 per second per player (`RATE`).
 

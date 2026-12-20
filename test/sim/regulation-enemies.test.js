@@ -822,7 +822,7 @@ test('规程 终极 applies the round ASPD to wave enemies and leaders and respe
   const h = fight({ defs: { enemies: V.enemies, chess: CHESS, effects: V.effects } });
   const unit = h.spawn(spec.enemyKey, { pos: [9, 8], mods: spec.mods });
   assert.equal(unit.s.aspd, unit.def.aspd + 30);
-  assert.ok(near(unit.s.interval, (unit.s.bat * 100) / (unit.def.aspd + 30)));
+  assert.ok(near(unit.s.intervalExact, (unit.s.bat * 100) / (unit.def.aspd + 30)));
 
   const chest = h.spawn('enemy_9038_achest', { pos: [9, 8], mods: spec.mods });
   assert.equal(chest.s.maxHp, chest.def.maxHp);
@@ -1436,11 +1436,11 @@ test('畸变恶性瘤: a block that ends without a kill (block count drop, push)
   h.step(1);
   const wall = h.allies().find((u) => u.uid === 1);
   h.b.addBuff(wall, { key: 'test:aspd', duration: Infinity, mods: { aspd: 68 } });
-  const fast = wall.s.interval;
+  const fast = wall.s.intervalExact, fastIv = wall.s.interval;   // the stat, and its whole frames (§37.521)
   const t1 = put(h, 'enemy_1138_tumor', [9, 8]);
   h.step(2);
   assert.equal(t1.blockedBy, wall);
-  assert.ok(near(wall.s.interval, fast * 5), `slowed interval ${wall.s.interval}`);
+  assert.ok(near(wall.s.intervalExact, fast * 5), `slowed interval ${wall.s.interval}`);
 
   // The wall's block count drops to 0 on a tick where its attack is ready: ai.js enforceBlockCapacity releases the
   // tumor at the top of updateAlly ('unblocked'), so the swing that follows stores the normal interval, not ×5.
@@ -1450,7 +1450,7 @@ test('畸变恶性瘤: a block that ends without a kill (block count drop, push)
   assert.equal(t1.blockedBy, null);
   assert.ok(!wall.findBuff('reg:tumorSlow'));
   assert.ok(near(wall.s.aspd, 168), `released: ${wall.s.aspd}`);
-  assert.ok(wall.atkCd > 0 && wall.atkCd <= fast + 1e-9, `the swing after the release: atkCd ${wall.atkCd} vs ${fast}`);
+  assert.ok(wall.atkCd > 0 && wall.atkCd <= fastIv + 1e-9, `the swing after the release: atkCd ${wall.atkCd} vs ${fastIv}`);
 
   // Any release path (displacement and hiding call Battle._unblock) ends it at once, not at the end of the tick.
   h.b.removeBuff(wall, 'test:noblock');
@@ -1462,3 +1462,87 @@ test('畸变恶性瘤: a block that ends without a kill (block count drop, push)
   assert.ok(near(wall.s.aspd, 168));
   assert.equal(h.b.errors.length, 0);
 });
+
+for (const [label, version] of [['V3_1', V], ['V3_1_1', V11]]) {
+  test(label + ' · 遮天面包机 (enemy_10147_nsbomb): drops 200% ATK phys splash bombs every 2.5s onto ground allies within radius 1 (+collider) while unblocked', () => {
+    const groundNear = chessRec({ id: 't_ns_near', profession: 'DEFENDER', position: 'MELEE', projectile: 'none', stats: { atk: 0, maxHp: 1e6, def: 0, res: 0, blockCnt: 3 }, rangeGrid: [[0, 0]], skill: null });
+    const groundFar = chessRec({ id: 't_ns_far', profession: 'DEFENDER', position: 'MELEE', projectile: 'none', stats: { atk: 0, maxHp: 1e6, def: 0, res: 0, blockCnt: 0 }, rangeGrid: [[0, 0]], skill: null });
+    const h = fight({
+      defs: { enemies: version.enemies, chess: { ...CHESS, t_ns_near: groundNear, t_ns_far: groundFar } },
+      units: [
+        { chessId: 't_ns_near', row: 9, col: 9, uid: 1 }, // dist 1.0 from (9, 8) → inside 1.0 + 0.25
+        { chessId: 't_ns_far', row: 9, col: 5, uid: 2 },  // dist 3.0 → outside
+      ],
+    });
+    h.step(1);
+    const nearU = h.allies().find((u) => u.uid === 1);
+    const farU = h.allies().find((u) => u.uid === 2);
+    assert.ok(nearU && farU, 'both test units deployed');
+    // Stand still at (9, 8) so bomb lands deterministically at (9, 8).
+    const e = put(h, 'enemy_10147_nsbomb', [9, 8], 'FLY');
+    const expected = e.s.atk * 2;
+    // WaitFirstTriggerInterval: no damage before 2.5s + 0.5s drop delay.
+    h.run(2.4);
+    assert.equal(nearU.s.maxHp - nearU.hp, 0, 'no bomb before interval');
+    // Trigger at 2.5s, lands at 3.0s (even if silenced — not silenceable).
+    h.b.applyStatus(e, 'silence', { duration: 10 });
+    h.run(0.7);
+    assert.ok(near(nearU.s.maxHp - nearU.hp, expected), `expected ${expected}, got ${nearU.s.maxHp - nearU.hp}`);
+    assert.equal(farU.s.maxHp - farU.hp, 0, 'far ally not splashed');
+    // The second bomb was released at 5s. Its source can disappear before impact.
+    h.run(2.1);
+    assert.ok(near(nearU.s.maxHp - nearU.hp, expected), 'second bomb still in flight');
+    h.b.kill(e, null);
+    h.run(0.5);
+    assert.ok(near(nearU.s.maxHp - nearU.hp, 2 * expected), 'released bomb survives source death');
+    assert.equal(h.b.errors.length, 0);
+  });
+}
+
+for (const [label, version] of [['act1', getVersionData('act1autochess')], ['act1 V1_1', getVersionData('act1autochess@V1_1')], ['V3_1', V], ['V3_1_1', V11]]) {
+  test(label + ' · 残党/巫王乐团圆号手 (enemy_1373_ltnhor/_2): every 3rd attack hits 2 targets in range, silence delays without losing SP', () => {
+    for (const key of label.startsWith('act1') ? ['enemy_1373_ltnhor_2'] : ['enemy_1373_ltnhor', 'enemy_1373_ltnhor_2']) {
+      const t1 = chessRec({ id: 't_hor_1', profession: 'GUARD', position: 'MELEE', projectile: 'none', stats: { atk: 0, maxHp: 1e6, def: 0, res: 0, blockCnt: 0 }, rangeGrid: [[0, 0]], skill: null });
+      const t2 = chessRec({ id: 't_hor_2', profession: 'GUARD', position: 'MELEE', projectile: 'none', stats: { atk: 0, maxHp: 1e6, def: 0, res: 0, blockCnt: 0 }, rangeGrid: [[0, 0]], skill: null });
+      const h = fight({
+        defs: { enemies: version.enemies, chess: { ...CHESS, t_hor_1: t1, t_hor_2: t2 } },
+        units: [
+          { chessId: 't_hor_1', row: 9, col: 9, uid: 1 }, // deployed earlier
+          { chessId: 't_hor_2', row: 9, col: 7, uid: 2 }, // deployed later → higher ranged aggro
+        ],
+        timeLimit: 40,
+      });
+      h.step(1);
+      const u1 = h.allies().find((u) => u.uid === 1);
+      const u2 = h.allies().find((u) => u.uid === 2);
+      assert.ok(u1 && u2, `${key}: both test units deployed`);
+      const e = put(h, key, [9, 8], 'WALK');
+      const atk = e.s.atk;
+      // First 2 attacks hit only the highest-aggro ally.
+      h.runUntil(() => e.stats.attacks >= 2, 15);
+      // Silence across the 3rd attack (bat=3s): blocks the extra target without losing charge.
+      h.b.applyStatus(e, 'silence', { duration: 4.0 });
+      h.run(0.5); // let 2nd ranged projectile land
+      const [pri, sec] = u1.hp < u1.s.maxHp ? [u1, u2] : [u2, u1];
+      assert.equal(sec.s.maxHp - sec.hp, 0, `${key}: secondary ally untouched on first 2 attacks`);
+      assert.ok(near(pri.s.maxHp - pri.hp, atk * 2), `${key}: primary ally took 2 normal hits`);
+      h.runUntil(() => e.stats.attacks >= 3, 10);
+      h.run(0.5);
+      assert.equal(sec.s.maxHp - sec.hp, 0, `${key}: silenced 3rd attack hits only 1 target`);
+      assert.ok(near(pri.s.maxHp - pri.hp, atk * 3), `${key}: primary took 3rd normal hit while silenced`);
+      // Once silence ends (4s total < 6s for 4th attack), the held charge fires 2 targets on the 4th attack.
+      h.runUntil(() => e.stats.attacks >= 4, 10);
+      h.run(0.5);
+      assert.ok(near(sec.s.maxHp - sec.hp, atk), `${key}: secondary ally hit once silence expires`);
+      assert.ok(near(pri.s.maxHp - pri.hp, atk * 4), `${key}: primary ally also hit on empowered attack`);
+      h.runUntil(() => e.stats.attacks >= 6, 10);
+      h.run(0.5);
+      assert.ok(near(sec.s.maxHp - sec.hp, atk), 'two single-target attacks recharge the skill');
+      h.runUntil(() => e.stats.attacks >= 7, 5);
+      h.run(0.5);
+      assert.ok(near(sec.s.maxHp - sec.hp, atk * 2), 'next unsilenced cycle hits both targets on its third attack');
+      assert.ok(near(pri.s.maxHp - pri.hp, atk * 7));
+      assert.equal(h.b.errors.length, 0, key);
+    }
+  });
+}

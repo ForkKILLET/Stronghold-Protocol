@@ -152,7 +152,11 @@ test('named operator, band, hammer, 黑云 and warden loops stop at the official
   };
   const unit = { alive: true, deployed: true, tileR: 8, tileC: 4, dir: 0, x: 4, y: 8, fwd: { x: 1, y: 0 }, s: { atk: 100 }, mem: {}, id: 'u' };
   const tZuole = Date.now();
-  zuole.char_4121_zuole({}, zuoleForm).skills.skchr_zuole_3.onStart({ battle: zuoleBattle, unit });
+  // S3 is a cast clip (§37.519): one slash per hit frame, the slashes beyond its 7 hits with the last one
+  const zuoleS3 = zuole.char_4121_zuole({}, zuoleForm).skills.skchr_zuole_3;
+  zuoleS3.onStart({ battle: zuoleBattle, unit });
+  const zuoleHits = zuoleS3.cast.hits.length;
+  for (let hit = 0; hit < zuoleHits; hit++) zuoleS3.onCast({ battle: zuoleBattle, unit, hit, hits: zuoleHits });
   assert.equal(slashes, timesCap);
   assert.ok(Date.now() - tZuole < 1000, `zuole ${Date.now() - tZuole}ms`);
 
@@ -218,7 +222,7 @@ test('named operator, band, hammer, 黑云 and warden loops stop at the official
   const ally = { alive: true, deployed: true, hidden: false, kind: 'op', s: { flags: {} }, id: 'a' };
   let hits = 0;
   const tCloud = Date.now();
-  salvo.fire({ allies: () => [ally], rng: { pick: (xs) => xs[0] }, fx() {}, dealDamage() { hits++; } }, enemy);
+  salvo.fire({ allyUnits: [ally], rng: { pick: (xs) => xs[0] }, fx() {}, dealDamage() { hits++; } }, enemy);
   assert.equal(hits, ammoCap);
   assert.ok(Date.now() - tCloud < 1000, `black cloud ${Date.now() - tCloud}ms`);
 

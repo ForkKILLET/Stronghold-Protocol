@@ -163,7 +163,7 @@ test('T2 噬光残影: ASPD +10; +6 more with 高台 (HIGHLAND) among the four t
   for (const [row, col, high] of [[10, 5, false], [10, 3, true], [12, 6, true], [11, 5, false]]) {
     const { h, u } = field({ tier: 6, elite: true, skill: 1, row, col });
     approx(u.s.aspd, 100 + 10 + (high ? 6 : 0), `(${row},${col}): ASPD`);
-    approx(u.s.interval, 3.5 * 100 / u.s.aspd, 'interval');
+    approx(u.s.intervalExact, 3.5 * 100 / u.s.aspd, 'interval');
     done(h);
   }
   assert.deepEqual(FORMS['2/1/4/0'].talents.find((t) => t.index === 1).bb, { attack_speed: 10, attack_speed_add: 6, cnt: 1 });
@@ -178,7 +178,8 @@ test('S1 追袭 (AUTO, 2 / 3 charges, data DEFAULT): the next attack strikes eve
     const a = h.spawn('enemy_dummy', { pos: [10, 6] }), b = h.spawn('enemy_dummy', { pos: [11, 5] });
     u.skill.gainSp(999);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 3), `T${tier}: cast on her next attack`);
-    h.step();
+    // §37.522: the doubled strike lands after the swing's wind-up, not on the cast tick
+    assert.ok(h.runUntil(() => atkHits(h, u).filter((c) => c.dmg.isSkill).length >= 4, 3), `T${tier}: the strike`);
     const hits = atkHits(h, u).filter((c) => c.dmg.isSkill);
     assert.equal(hits.length, 4, `T${tier}: 2 enemies × 2 strikes`);
     for (const c of hits) approx(c.amount, u.s.atk * sk.bb.atk_scale, `T${tier}: ×${sk.bb.atk_scale}`);
@@ -244,7 +245,7 @@ test('S3 降临 (MANUAL, 45 s, data ACTIVE_RANGE on y-10): an enemy only on y-10
     assert.ok(h.runUntil(() => u.skill.active, 1), `T${tier}: cast for [2,0]`);
     assert.deepEqual(u.liveRangeGrid, sk.rangeGrid, `T${tier}: y-10 while it runs`);
     approx(u.s.atk, u.base.atk * 1.2, 'ATK +20 %');
-    approx(u.s.interval, (3.5 + sk.bb.base_attack_time) * 100 / u.s.aspd, 'interval');
+    approx(u.s.intervalExact, (3.5 + sk.bb.base_attack_time) * 100 / u.s.aspd, 'interval');
     assert.equal(u.s.taunt, 1, 'taunt level +1');
     h.b.kill(far, null);
     // a ground hitter in her range: count its attacks before and after the 命中率 roll

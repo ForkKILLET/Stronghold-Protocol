@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
+import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -23,7 +25,8 @@ async function fixture(t, kind) {
   }
   for (const rel of ['tools/setup.mjs', 'tools/doctor.mjs', 'tools/local-extract/expected.mjs',
     'tools/local-extract/client-candidates.json',
-    'server/update.js', 'server/plugins/fxReferences.js', 'server/plugins/artReferences.js']) {
+    'server/update.js', 'server/plugins/fxReferences.js', 'server/plugins/artReferences.js',
+    'server/http/tlsConfig.js']) {   // doctor's standalone TLS configuration (PR #1101)
     put(rel, fs.readFileSync(path.join(ROOT, rel)));
   }
   put('package.json', '{"type":"module"}');
@@ -53,15 +56,23 @@ for (const kind of ['directory', 'empty', 'missing', 'file']) {
   });
 }
 
-for (const [script, flags] of [['setup', ['--check', '--no-local', '--no-scenes']], ['doctor', ['--port', '0', '--host', '127.0.0.1']]]) {
+for (const script of ['setup', 'doctor']) {
   test(`${script} CLI warns when manifest files are directories`, async (t) => {
     const { root, put } = await fixture(t, 'directory');
+    let flags = ['--check', '--no-local', '--no-scenes'];
+    if (script === 'doctor') {
+      // The CLI interprets --port 0 as its default, which may be in use on a developer machine.
+      const socket = net.createServer().listen(0, '127.0.0.1');
+      await once(socket, 'listening');
+      flags = ['--port', String(socket.address().port), '--host', '127.0.0.1'];
+      await new Promise((resolve) => socket.close(resolve));
+    }
     const run = () => {
       const r = spawnSync(process.execPath, [path.join(root, 'tools', `${script}.mjs`), ...flags], {
         cwd: root, encoding: 'utf8', timeout: 30000, env: { ...process.env, NO_COLOR: '1' },
       });
       assert.ifError(r.error);
-      assert.equal(r.status, 0, r.stderr); // Missing art stays optional.
+      assert.equal(r.status, 0, r.stderr || r.stdout); // Missing art stays optional.
       return r.stdout.split('\n').find((line) => line.includes('美术/音频 public/assets'));
     };
     assert.match(run(), /^! .*缺 2\/2/);

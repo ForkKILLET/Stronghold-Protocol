@@ -19,7 +19,7 @@ for (const entry of GUARDIANS) {
     p.hp = p.s.maxHp * 0.5;u.atkCd = 1;
     h.run(0.5);assert.equal(u.skill.activations, 0, 'wait for the attack interval');
     assert.ok(h.runUntil(() => u.skill.activations > 0, 1));
-    assert.ok(p.hp > p.s.maxHp * 0.5, 'exact half HP is eligible');
+    assert.ok(h.runUntil(() => p.hp > p.s.maxHp * 0.5, 2), 'exact half HP is eligible'); // the heal lands at the strike (§37.522)
     p.hp = p.s.maxHp * 0.2;
     assert.ok(h.runUntil(() => u.skill.activations >= 2, 4));
     const casts = h.hooksOf('skillStart').filter(c => c.unit === u);
@@ -65,7 +65,7 @@ for (const motion of ['WALK', 'FLY']) {
     const e = h.spawn('target', { pos: [10, 7] });h.b.applyStatus(e, 'sleep', { duration: 1 });
     assert.equal(h.b.enemiesInKeys(u.baseRangeKeys, u, { canHitFly: true }).length, 0);
     h.run(0.5);assert.equal(u.skill.activations, 0, 'sleep cannot open the mixed skill');
-    assert.ok(h.runUntil(() => u.skill.active, 1));
+    assert.ok(h.runUntil(() => u.skill.cast || u.skill.active, 1));   // (its bullets come after a 前摇: §37.520)
     assert.equal(u.skill.activations, 1);checkInvariants(h.b);assert.deepEqual(h.b.errors, []);
   });
 }
