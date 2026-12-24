@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { operatorCharIds } from '../../shared/protocol.js';
 import { createStore } from '../../public/js/store.js';
-import { installSkinsSync, skinOperatorIds, SYNC_DEBOUNCE_MS } from '../../public/js/ui/skins.js';
+import { installSkinsSync, skinOperatorIds, SYNC_DEBOUNCE_MS, RETRY_MS } from '../../public/js/ui/skins.js';
 import { SKINS_KEY, SKINS_SYNC_KEY } from '../../public/js/ui/skins.js';
 
 const ticks = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
@@ -21,7 +21,7 @@ const DEFAULT_OPS = new Set([BOTH, 'char_2_b']);
 const V1_OPS = new Set([BOTH, V1_ONLY]);
 const SKINS = { [BOTH]: `${BOTH}@s#1`, [V1_ONLY]: `${V1_ONLY}@s#2` };
 
-function harness({ skins = SKINS, ops = DEFAULT_OPS } = {}) {
+function harness({ skins = SKINS, ops = DEFAULT_OPS, register = installSkinsSync } = {}) {
   const listeners = new Map(), pending = new Map();
   let time = 0, timerId = 0;
   const timers = {
@@ -35,16 +35,54 @@ function harness({ skins = SKINS, ops = DEFAULT_OPS } = {}) {
   };
   const net = {
     status: 'online', sent: [],
-    on(name, fn) { listeners.set(name, fn); return () => listeners.delete(name); },
-    emit(name, msg = {}) { listeners.get(name)?.(msg); },
+    on(name, fn) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      const handlers = listeners.get(name);
+      handlers.add(fn);
+      return () => handlers.delete(fn);
+    },
+    emit(name, msg = {}) { for (const fn of listeners.get(name) ?? []) fn(msg); },
     async request(t, fields) { net.sent.push({ t, ...fields }); return { t: 'ok' }; },
   };
   let shown = ops;
   const content = createStore({ cs: null, status: 'idle' });
   const target = createStore({ [SKINS_KEY]: skins, [SKINS_SYNC_KEY]: 'idle' });
-  const sync = installSkinsSync({ net, timers, target, content, settings: createStore({skinsEnabled:true}), operatorsReady: async () => shown });
-  return { net, timers, target, content, show: (o) => { shown = o; }, ...sync };
+  const settings = createStore({ skinsEnabled: true });
+  const sync = register({ net, timers, target, content, settings, operatorsReady: async () => shown });
+  return { net, timers, target, content, settings, show: (o) => { shown = o; }, ...sync };
 }
+
+test('boot restores saved skin choices without an empty sync retry clearing them', async (t) => {
+  const main = readFileSync(new URL('../../public/js/main.js', import.meta.url), 'utf8');
+  const installs = [...main.matchAll(/\binstallSkinsSync\(\{\s*net\s*(,\s*settings:\s*settingsStore)?\s*\}\)/g)];
+  const h = harness({ skins: { [BOTH]: SKINS[BOTH] }, register: ({ settings, ...deps }) => {
+    const syncs = installs.map(([, withSettings]) => installSkinsSync(withSettings ? { ...deps, settings } : deps));
+    return { dispose: () => syncs.forEach(sync => sync.dispose()) };
+  } });
+  t.after(h.dispose);
+  let published = {}, limitNextEmpty = true;
+  h.net.request = async (type, { skins }) => {
+    h.net.sent.push({ type, skins });
+    if (limitNextEmpty && Object.keys(skins).length === 0) {
+      limitNextEmpty = false;
+      throw { code: 'RATE' };
+    }
+    published = skins;
+  };
+  h.net.emit('welcome');
+  await h.timers.advance(50);
+  assert.deepEqual(published, { [BOTH]: SKINS[BOTH] });
+  await h.timers.advance(RETRY_MS);
+  assert.deepEqual(published, { [BOTH]: SKINS[BOTH] }, 'no late startup clear after rate-limit retry');
+  assert.equal(h.net.sent.length, 1, 'only one skin publisher on startup');
+  assert.equal(h.settings.get().skinsEnabled, true);
+  assert.deepEqual(h.target.get().entries, { [BOTH]: SKINS[BOTH] });
+
+  h.net.emit('welcome');
+  await h.timers.advance(50);
+  assert.equal(h.net.sent.length, 2, 'one resync per welcome');
+  assert.deepEqual(h.net.sent.at(-1).skins, { [BOTH]: SKINS[BOTH] });
+});
 
 test('skins sync: a skin for an operator only the new version has reaches room.skins after the switch', async (t) => {
   const h = harness();

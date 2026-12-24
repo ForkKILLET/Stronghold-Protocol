@@ -604,16 +604,11 @@ async function boot() {
   // the loadout / 干员持有 / 自选 settings by operator, shown for the data on screen (DESIGN §35.23; a v1 store migrates)
   installSettingsViews();
   installLoadoutSync({ net });
+  // One publisher for each cosmetic map; both update the server after every welcome.
   installSkinsSync({ net, settings: settingsStore });
   installCardSync({ net });
   installOwnershipSync({ net });
   installDiySync({ net });
-  // 干员皮肤 (docs/SKINS.md): keeps the server's copy of this browser's chosen appearances current (room.skins), from
-  // ui/skins.js' own store — its 皮肤 section is rendered by screens/loadout.js.
-  installSkinsSync({ net });
-  // 名片干员 (PR #643 split 6): the operator on this browser's seat card (room.card, ui/seatArt.js cardStore) — after every
-  // welcome, pick and content change, with the engine's retries (the room screen only reads and sets the pick)
-  installCardSync({ net });
   // A bot prep's layout rehearsal the server offers this host's browser (DESIGN §14, SP_BOT_REHEARSAL=host on the
   // server): a same-origin module Worker simulates the candidates off the main thread and answers with its pick; a
   // browser that cannot run one answers `error` and the server rehearses itself. Nothing happens while the server
