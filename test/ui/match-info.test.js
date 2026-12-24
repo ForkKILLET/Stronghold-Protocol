@@ -24,7 +24,8 @@ globalThis.fetch = async (url) => {
   }
 };
 
-const { matchInfoModel, MatchBondGroups, MatchBondRow, MatchLegend, BannedOperators, MatchInfo, MatchInfoDialog, regulationCoreAbsent, BondLackTag } = await import('../../public/js/ui/matchInfo.js');
+const { matchInfoModel, MatchBondGroups, MatchBondRow, MatchLegend, BannedOperators, MatchInfo, MatchInfoDialog, MatchInfoButton, PreparationMatchInfo, regulationCoreAbsent, BondLackTag } = await import('../../public/js/ui/matchInfo.js');
+const { Component, h, options } = await import('../../public/vendor/preact.module.js');
 const { BondPopup } = await import('../../public/js/ui/bondStrip.js');
 const { EnemyDrawer } = await import('../../public/js/ui/enemyDrawer.js');
 const { MatchEnemies, factionDescId, leaderBlockOf } = await import('../../public/js/ui/matchEnemies.js');
@@ -220,7 +221,7 @@ test('draftInfoStatus: the dialog repeats the turn and its seconds (warning at �
   assert.equal(draftInfoStatus({ myPick: 'band_bldsk', pickName: '华法琳', myTurn: false }).text, '已选择「华法琳」');
 });
 
-test('the briefing, the strategy draft and the in-game 本局信息 tab all read ui/matchInfo.js (no second copy to drift)', () => {
+test('the briefing, strategy draft, DIY check and in-game tab all read ui/matchInfo.js', () => {
   const brief = read('public/js/screens/briefing.js');
   assert.match(brief, /import \{ MatchInfo, matchInfoModel, MatchBondDialog, regulationCoreAbsent \} from '\.\.\/ui\/matchInfo\.js';/);
   assert.match(brief, /<\$\{MatchInfo\} model=\$\{info\} onBond=\$\{setBondId\} onGroup=\$\{pickGroup\}/, 'briefing uses the shared blocks regardless of layout wrappers');
@@ -228,10 +229,12 @@ test('the briefing, the strategy draft and the in-game 本局信息 tab all read
   assert.match(brief, /const info = matchInfoModel\(pub, \{ bonds: gd\.list\('bonds'\), chess: gd\.chess, mode, priv, diyData: \{ chess: data\.get\('chess'\), backups: data\.get\('backups'\) \} \}\);/);
   assert.doesNotMatch(brief, /brief-legend|brief-banned|function BondRow|bannedPerBond|disabledBondSets/, 'no own copy of the blocks');
   const draft = read('public/js/screens/bandDraft.js');
-  assert.match(draft, /import \{ MatchInfoDialog, matchInfoModel, MatchBondDialog, regulationCoreAbsent \} from '\.\.\/ui\/matchInfo\.js';/);
-  assert.match(draft, /const info = infoOpen \? matchInfoModel\(pub, \{ bonds: gd\.list\('bonds'\), chess: gd\.chess, mode, priv, diyData: \{ chess: data\.get\('chess'\), backups: data\.get\('backups'\) \} \}\) : null;/);
-  assert.match(draft, /data-testid="match-info-open"[\s\S]*?onClick=\$\{\(\) => setInfoOpen\(true\)\}[\s\S]*?title=\$\{t\('本局信息'\)\}/);
-  assert.match(draft, /<\$\{MatchInfoDialog\} open=\$\{infoOpen\} onClose=\$\{\(\) => setInfoOpen\(false\)\} model=\$\{info\}/);
+  const diy = read('public/js/screens/diyCheck.js');
+  for (const screen of [draft, diy]) {
+    assert.match(screen, /import \{ MatchInfoButton, PreparationMatchInfo \} from '\.\.\/ui\/matchInfo\.js';/);
+    assert.match(screen, /<\$\{MatchInfoButton\} onClick=\$\{\(\) => setInfoOpen\(true\)\}/);
+    assert.match(screen, /<\$\{PreparationMatchInfo\} pub=\$\{pub\} priv=\$\{priv\} gd=\$\{gd\} onClose=\$\{\(\) => setInfoOpen\(false\)\}/);
+  }
   // a turn change or my pick closes it; the draft's end unmounts the screen
   assert.match(draft, /const turnKey = `\$\{draft\.turnPid \|\| ''\}\|\$\{myPick \|\| ''\}`;\n\s*useEffect\(\(\) => \{ setInfoOpen\(false\); \}, \[turnKey\]\);/);
   const drawer = read('public/js/ui/enemyDrawer.js');
@@ -243,6 +246,40 @@ test('the briefing, the strategy draft and the in-game 本局信息 tab all read
 
 
 
+
+test('both pre-match screens have an accessible square entry and a read-only modal with nested bond detail', () => {
+  const click = () => {};
+  const entry = MatchInfoButton({ onClick: click });
+  assert.equal(entry.type, Button);
+  assert.equal(entry.props.onClick, click);
+  assert.equal(entry.props['aria-label'], '本局信息');
+  assert.equal(entry.props.title, '本局信息');
+  assert.equal(entry.props['aria-haspopup'], 'dialog');
+  assert.equal(entry.props.icon, 'search');
+  assert.equal(entry.props.square, true);
+  const css = read('public/css/screens/draft.css');
+  assert.match(css, /\.btn:not\(\.match-info-open\) \.btn__icon \{ display:none; \}/, 'narrow draft must not hide its icon-only entry');
+  const props = { pub: PUB, priv: {}, gd: makeLookups(), onClose: click };
+  const vnode = h(PreparationMatchInfo, props);
+  const instance = new Component(props, {});
+  instance.__h = []; vnode.__c = instance; instance.__v = vnode;
+  const previous = options.__s; options.__s = true;
+  try {
+    options.__r(vnode);
+    const [dialog, detail] = PreparationMatchInfo(props).filter(v => v?.type);
+    assert.equal(dialog.type, MatchInfoDialog);
+    assert.equal(dialog.props.open, true);
+    assert.equal(dialog.props.onClose, click);
+    assert.equal(dialog.props.enemies.type, MatchEnemies);
+    const bans = dialog.props.model.banned;
+    assert.ok(bans.includes('chess_char_1_17_a'));
+    assert.equal(dialog.props.model.stateOf('sargonShip'), 'drawn');
+    assert.equal(detail.type.name, 'MatchBondDialog');
+    assert.equal(detail.props.bondId, null);
+    assert.equal(detail.props.banned, bans, 'detail and overview share the same ban data');
+    assert.equal(detail.props.onMember, undefined, 'read only');
+  } finally { options.diffed(vnode); options.unmount(vnode); options.__s = previous; }
+});
 
 test('MatchInfoDialog retains the briefing bonds, enemy information, 关闭 and the status line', () => {
   const m = model();
@@ -537,4 +574,22 @@ test('preparation keeps fixed bond order and marks inactive entries in both rule
   const covenant = matchInfoModel({ disabledBonds: ['a', 'x'] }, { bonds, mode });
   assert.deepEqual(ids(covenant.core), ['a', 'b', 'c']);
   assert.deepEqual(ids(covenant.addon), ['x', 'y', 'z']);
+});
+
+
+test('the shared info dialog aligns its full-width battlefield and three training enemy cards', () => {
+  const tree = MatchEnemies({ pub: PUB, gd: makeLookups() });
+  const enemy = [...walk(tree)].find(v => hasClass(v, 'brief-enemy'));
+  const [bossArt, bossText, stage, factions] = enemy.props.children.filter(v => v?.type);
+  assert.ok(hasClass(bossArt, 'brief-boss') && hasClass(bossText, 'brief-boss__text'));
+  assert.ok(hasClass(stage, 'brief-stage') && hasClass(factions, 'brief-factions'));
+  const css = read('public/css/screens/draft.css');
+  assert.match(css, /\.minfo-dlg \.brief-enemy > \.brief-stage \{ grid-column:1\/-1; \}/);
+  assert.match(css, /\.minfo-dlg \.brief-faction \{[^}]*flex:1;[^}]*justify-content:space-between;[^}]*padding:clamp\(8px,/);
+  assert.match(read('public/css/screens/draft.css'), /\.minfo-dlg \.brief-enemy \.brief-factions \{[^}]*repeat\(3,minmax\(0,1fr\)\)/);
+});
+
+test('briefing and match-info corner badges stay within the bond disc below the heading', () => {
+  const css = read('public/css/screens/briefing.css');
+  assert.match(css, /\.brief-bonds \.bond__disc > :is\(\.bond__tag, \.bond__ban\) \{ top: 0; right: 0; \}/);
 });

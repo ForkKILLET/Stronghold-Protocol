@@ -55,6 +55,18 @@ for(const matchWorkers of [0,1])test(`account HTTP and ${matchWorkers?'Worker':'
  const room=srv.lobby.roomOf([...srv.registry.all()].find(s=>s.userId===a.data.user.id));
  assert.equal((await c.request({t:'room.start'})).t,'ok');await c.waitFor('m.public',p=>p.phase==='INFO_CHECK');
  const checkpoint=await (room.match.remote?room.match.snapshot():snapshotMatch(room.match));assert.ok(checkpoint.replayArchive);
+ assert.equal((await c.request({t:'g.infoReady'})).t,'ok');
+ await c.waitFor('m.public',p=>p.phase==='BAND_DRAFT');
+ const privateBand='private-favorite-not-offered';
+ const pick=matchWorkers?{t:'g.bandFavorite',bands:[privateBand,'band_amiya']}:{t:'g.bandRandom'};
+ const preview=await c.request(pick);
+ assert.equal(preview.t,'ok');assert.equal(typeof preview.bandId,'string');
+ const focused=await c.waitFor('m.public',p=>Object.values(p.draft?.focus||{}).includes(preview.bandId));
+ assert.deepEqual(focused.draft.picks,{});
+ assert.equal((await c.request({t:'g.band',bandId:preview.bandId})).t,'ok');
+ const picked=await c.waitFor('m.public',p=>p.players?.some(player=>player.bandId));
+ if(matchWorkers)assert.equal(picked.players[0].bandId,'band_amiya');
+ assert.ok(!JSON.stringify(picked).includes(privateBand));
  assert.equal((await c.request({t:'g.leave'})).t,'ok');
  let stats;
  for(let i=0;i<100;i++){stats=await srv.users.call('stats',{id:a.data.user.id});if(stats.records.length)break;await new Promise(r=>setTimeout(r,20));}
@@ -62,6 +74,9 @@ for(const matchWorkers of [0,1])test(`account HTTP and ${matchWorkers?'Worker':'
  const matchId=stats.records[0].id,url='/api/user/replay?matchId='+matchId;
  const archive=await api(url,cookie);assert.equal(archive.status,200);assert.equal(archive.headers.get('cache-control'),'no-store');
  assert.equal(archive.headers.get('x-sp-replay-content'),srv.content.cs);assert.ok(archive.data.replay.events.length);
+ assert.ok(archive.data.replay.events.some(e=>e.kind==='action'&&e.action==='g.band'));
+ assert.ok(!archive.data.replay.events.some(e=>e.kind==='action'&&e.action===pick.t));
+ assert.ok(!JSON.stringify(archive.data).includes(privateBand));
  assert.equal(JSON.stringify(archive.data).includes(a.data.user.id),false);
  assert.equal((await api(url)).status,401);assert.equal((await api(url,other)).status,404);
  assert.equal((await api(url,cookie,null,'https://evil.test')).status,403);

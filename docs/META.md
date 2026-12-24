@@ -139,6 +139,12 @@ no other unpicked player remains; finished players stay in the published order b
 refused (队友已选); band must list the mode type in `modeTypeList`. A single human (co-op with AI teammates only):
 untimed. Solo: free pick, no timer, no skip. Starting LP = `bands[id].totalHp`.
 
+右栏星标用于收藏或取消收藏当前查看的策略；「配置最爱策略」弹窗用于调整优先级、移除及预选。列表按策略 ID 存在当前浏览器；切换版本或模式时保留未提供的条目。玩家可主动预选最爱策略，或开启默认关闭的「轮到我时自动预选」。没有合格项时不改当前选择。
+
+服务端在当前回合处理 `g.bandFavorite {bands}` 和 `g.bandRandom`。两者均排除已确认、不在当前模式的策略，以及与本局被禁用的核心盟约绑定的策略；最爱额外排除队友预选，随机不把预选当作占位。返回并公开高亮候选，但不确认、不消耗回合，仍需 `g.band`。普通手动高亮的超时规则保持不变；快捷预选未经确认时走原默认策略兜底，不按推荐项确认。收藏列表不进入公共帧或正式回放。
+
+「选择策略」和「选择自编」在右下确认操作旁共用只读「本局信息」入口，展示本局盟约、禁用干员和可展开的盟约详情。已确认或观战时也可查看；弹窗不修改预选、带入草稿或计时，离开当前阶段关闭。
+
 ### 1.1a Regulation commands
 
 `server/match/bandCommands.js` owns the command chain of a band with `skills` (currently 61 regulation strategies,

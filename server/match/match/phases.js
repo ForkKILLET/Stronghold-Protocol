@@ -13,6 +13,7 @@ import { OK, fail, DELAYS, BAND_TURN_SECONDS } from './common.js';
 import { SharedPool, bannedChessForBonds } from '../pool.js';
 import { botPickBondGroup } from '../botBondGroups.js';
 import { diySlot, diySlotIds } from '../../../shared/diy.js';
+import { cleanBandFavorites, quickBandAllowed, quickBandExclusions } from '../../../shared/bandQuickPick.js';
 import { botPickDiy, checkDiyBring, defaultDiyBring } from '../../../shared/diyBring.js';
 
 export class MatchPhases {
@@ -259,7 +260,7 @@ export class MatchPhases {
    */
   timeoutBand(playerId) {
     const f = this.draft && this.draft.focus instanceof Map ? this.draft.focus.get(playerId) : null;
-    if (typeof f === 'string' && this.gd.bandAllowed(f) && !this.bandTaken(f, playerId)) return f;
+    if (!this.draft?.quickFocus?.has(playerId) && typeof f === 'string' && this.gd.bandAllowed(f) && !this.bandTaken(f, playerId)) return f;
     return this.defaultBand(playerId);
   }
 
@@ -267,13 +268,15 @@ export class MatchPhases {
    * g.bandFocus { bandId? }: the strategy the player highlights in the draft screen (any time before its pick; also
    * while waiting for its turn). A missing / null bandId clears it. Only a timed-out turn reads it (timeoutBand).
    */
-  bandFocus(ps, bandId) {
+  bandFocus(ps, bandId, quick = false) {
     if (this.phase !== PHASE.BAND_DRAFT || !this.draft) return fail(ERR.WRONG_PHASE);
     const d = this.draft;
     if (d.picks[ps.playerId]) return fail(ERR.ALREADY);
     if (!(d.focus instanceof Map)) d.focus = new Map();
-    if (bandId == null) { if (d.focus.delete(ps.playerId)) this.markPublic(); return OK; }
+    if (bandId == null) { d.quickFocus?.delete(ps.playerId); if (d.focus.delete(ps.playerId)) this.markPublic(); return OK; }
     if (typeof bandId !== 'string' || !this.gd.bandAllowed(bandId)) return fail(ERR.BAD_TARGET);
+    if (quick) (d.quickFocus ??= new Set()).add(ps.playerId);
+    else d.quickFocus?.delete(ps.playerId);
     if (d.focus.get(ps.playerId) !== bandId) { d.focus.set(ps.playerId, bandId); this.markPublic(); }
     return OK;
   }
@@ -286,6 +289,21 @@ export class MatchPhases {
     if (this.bandTaken(bandId, ps.playerId)) return fail(ERR.BAD_TARGET, '队友已选'); // i18n-ignore: developer detail (players see ERR_TEXT)
     this._applyBand(ps, bandId);
     return OK;
+  }
+
+  /** A shortcut suggests a candidate without committing it or opting into the highlighted timeout pick. */
+  previewQuickBand(ps, favorites = null) {
+    const d = this.draft;
+    if (this.phase !== PHASE.BAND_DRAFT || !d) return fail(ERR.WRONG_PHASE);
+    if (d.picks[ps.playerId]) return fail(ERR.ALREADY);
+    if (this.draftTurn() !== ps.playerId) return fail(ERR.NOT_YOUR_TURN);
+    const coreBans = new Set([...this.disabledBonds, ...this.staticInactiveBonds].filter(id => this.gd.bond(id)?.isCore));
+    const blocked = quickBandExclusions(new Map(Object.entries(d.picks)), d.focus ?? new Map(), ps.playerId, favorites !== null);
+    const eligible = id => this.gd.bandAllowed(id) && quickBandAllowed(id, this.gd.bandBondIds(id), blocked, coreBans);
+    const id = favorites === null ? this.rngDraft.pick(this.gd.bandIds().filter(eligible)) : cleanBandFavorites(favorites).find(eligible);
+    if (!id) return fail(ERR.BAD_TARGET);
+    const result = this.bandFocus(ps, id, true);
+    return result.error ? result : { ok: true, reply: { bandId: id } };
   }
 
   _applyBand(ps, bandId, { dedupe = false } = {}) {

@@ -13,12 +13,13 @@ import { useEffect, useMemo, useRef, useState } from '../../vendor/hooks.module.
 import { html, Button, Icon, MicroLabel, useTicker, secondsLeft } from '../ui/components.js';
 import { useGameData, BandIcon, RichText, PlayerAvatar, LpTower, Sprite } from '../ui/gameComponents.js';
 import { StepHeader, ExitModal } from '../ui/matchChrome.js';
-import { MatchInfoDialog, matchInfoModel, MatchBondDialog, regulationCoreAbsent } from '../ui/matchInfo.js';
-import { MatchEnemies } from '../ui/matchEnemies.js';
+import { MatchInfoButton, PreparationMatchInfo } from '../ui/matchInfo.js';
 import { actions, act } from '../ui/gameActions.js';
+import { bandFavorites, BandFavoriteButton, BandFavoritesDialog } from '../ui/bandFavorites.js';
+import { quickBandAllowed, quickBandExclusions, MAX_BAND_FAVORITES } from '../../../shared/bandQuickPick.js';
 import { normalizeDraft, sortedPlayers, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
 import { useStore, isSpectating } from '../store.js';
-import { data, useData } from '../data.js';
+import { data } from '../data.js';
 import { audio } from '../audio.js';
 import { TurnBanner, TURN_BANNER_LATE_MS } from '../ui/turnBanner.js';
 import { onBootArt, preloadBootArt } from '../ui/protocolBoot.js';
@@ -26,7 +27,7 @@ import { reducedMotion } from '../ui/device.js';
 import {useStrategyProgress} from '../ui/draftProgress.js';
 export {draftRecords} from '../ui/draftProgress.js';
 import {shownVersion} from '../versions.js';
-import { modeOffBonds, bandOffBonds, bandOffLine } from '../ui/gameLogic.js';
+import { bandOffBonds, bandOffLine } from '../ui/gameLogic.js';
 import { t, tParts } from '../../../shared/i18n.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -194,17 +195,19 @@ export function BandDraftScreen({ held = null } = {}) {
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const roomSolo = useStore((s) => s.room?.mode === 'solo');
   const gd = useGameData();
-  const [sel, setSel] = useState(null);
+  const restoredFocus = pub?.draft?.focus?.[myId] ?? null;
+  const [sel, setSel] = useState(restoredFocus);
   const [peek, setPeek] = useState(null);    // a teammate's / my own pick opened from its row (read-only)
   const [busy, setBusy] = useState(null);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
+  const prefs = useStore(s => s, Object.is, bandFavorites);
+  const online = useStore(s => s.connection.status === 'online');
+  const autoAttempt = useRef(null);
   const [exit, setExit] = useState(false);
   const [skipped, setSkipped] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [bondId, setBondId] = useState(null);
-  useEffect(() => { setBondId(null); }, [infoOpen]);
 
   const mode = gd.config?.modes?.[pub?.modeId];
-  const offBonds = modeOffBonds(mode); // the bonds this mode never activates (标准: 10 of 23)
   const solo = roomSolo || mode?.type === 'SINGLE' || String(pub?.modeId || '').includes('single');
   const bands = useMemo(() => allowedBands(gd.list('bands'), mode?.type || (solo ? 'SINGLE' : 'MULTI'), pub?.modeId || null),
     [gd.ready, mode?.type, solo, pub?.modeId, data.locale(), data.contentId()]);
@@ -252,12 +255,12 @@ export function BandDraftScreen({ held = null } = {}) {
   const turnKey = `${draft.turnPid || ''}|${myPick || ''}`;
   useEffect(() => { setInfoOpen(false); }, [turnKey]);
   // the held screen (inert) keeps no dialog open over it
-  useEffect(() => { if (held) { setInfoOpen(false); setExit(false); } }, [!!held]);
+  useEffect(() => { if (held) { setInfoOpen(false); setExit(false); setFavoritesOpen(false); } }, [!!held]);
 
   // one countdown (user playtest #4 item 4): the current turn's — m.public.deadline
   const clock = solo ? null : draftClock(pub);
   // the highlighted band is what a turn that runs out takes (Match.timeoutBand): report every change before my pick
-  const focusSent = useRef(null);
+  const focusSent = useRef(restoredFocus);
   useEffect(() => {
     // (a spectator seat — community report #26 — is in no draft order: it never reports)
     if (!inOrder || solo || myPick || !sel || focusSent.current === sel || !draft.order.includes(myId)) return;
@@ -267,6 +270,38 @@ export function BandDraftScreen({ held = null } = {}) {
 
   const band = sel ? gd.band(sel) : null;
   const selTaken = !!band && taken.has(band.bandId);
+  const coreBans = new Set((pub?.disabledBonds || []).filter(id => gd.bond(id)?.isCore));
+  const randomBlocked = quickBandExclusions(draft.picks, draft.focus, myId, false);
+  const favoriteBlocked = quickBandExclusions(draft.picks, draft.focus, myId, true);
+  const eligible = (b, blocked) => quickBandAllowed(b.bandId, b.bondIds, blocked, coreBans);
+  const quickReady = !held && myTurn && gd.ready && online && !pub?.paused;
+  const canRandom = quickReady && bands.some(b => eligible(b, randomBlocked));
+  const hasFavorite = new Set(bands.filter(b => eligible(b, favoriteBlocked)).map(b => b.bandId));
+  const choices = prefs.bands.filter(id => hasFavorite.has(id));
+  const canFavorite = quickReady && choices.length > 0;
+  const favoriteKey = choices.join(',');
+  const favorites = new Set(prefs.bands);
+  const quickPick = async (kind, automatic = false) => {
+    if (busy || !(kind === 'random' ? canRandom : canFavorite)) return;
+    setBusy(kind);
+    try {
+      const reply = kind === 'random' ? await actions.bandRandom() : await actions.bandFavorite(prefs.bands, { quiet: automatic });
+      if (!reply?.bandId) return;
+      focusSent.current = reply.bandId; // the server already published it; do not resend as a manual focus
+      setSel(reply.bandId);
+      setPeek(null);
+      if (kind === 'favorite') setFavoritesOpen(false);
+    } finally {
+      setBusy(null);
+    }
+  };
+  useEffect(() => {
+    if (!myTurn || !online || !prefs.auto) { autoAttempt.current = null; return; }
+    if (busy || favoritesOpen || infoOpen || exit || !canFavorite || autoAttempt.current === favoriteKey) return;
+    // No tight retry loop if the server saw a newer pick or focus. Another candidate set or turn can try again.
+    autoAttempt.current = favoriteKey;
+    void quickPick('favorite', true);
+  }, [myTurn, online, prefs.auto, busy, favoritesOpen, infoOpen, exit, canFavorite, favoriteKey]);
   const confirm = async () => {
     if (!band || busy || !myTurn || selTaken) return;
     setBusy('pick');
@@ -285,7 +320,6 @@ export function BandDraftScreen({ held = null } = {}) {
   useTicker(clock ? 250 : 0);
   const turnSecs = clock ? secondsLeft(clock.deadline) : null;
   // 本局信息: the briefing's blocks (built only while the dialog is open) and the draft's state under it
-  const info = infoOpen ? matchInfoModel(pub, { bonds: gd.list('bonds'), chess: gd.chess, mode, priv, diyData: { chess: data.get('chess'), backups: data.get('backups') } }) : null;
   const infoStatus = infoOpen ? draftInfoStatus({ myPick, pickName: myPick ? gd.band(myPick)?.name : null, myTurn, turnName, secs: turnSecs,
     waiting: !solo && !draft.done }) : null;
 
@@ -317,26 +351,27 @@ export function BandDraftScreen({ held = null } = {}) {
         <div class="draft-communication"><${PreparationTools} players=${players} disabled=${!inOrder} /></div>
       </aside>
 
-        <section class="draft-grid" role="listbox" aria-label=${t('策略')}>
+        <section class="draft-grid" role="group" aria-label=${t('策略')}>
           ${bands.map((b, i) => {
             const isTaken = taken.has(b.bandId);
-            const offNames = bandOffBonds(b, offBonds).map((id) => gd.bond(id)?.name || id); // 本局禁用 (still selectable)
+            const offNames = bandOffBonds(b, coreBans).map((id) => gd.bond(id)?.name || id); // 本局禁用 (still selectable)
             const on = (peek || sel) === b.bandId;
             const mine = myPick === b.bandId;
             const previewed = [...draft.focus].some(([pid, bid]) => pid !== myId && bid === b.bandId && !draft.picks.has(pid));
             const preselected = previewed || (inOrder && !myPick && sel === b.bandId);
             const status = mine ? 'mine' : isTaken ? 'taken' : preselected ? 'preview' : null;
             const badged = progress.badges.has(b.bandId); // (the count is the detail pane's 已通过模拟 N 次)
-            return html`<button key=${b.bandId} type="button" role="option" aria-selected=${on ? 'true' : 'false'} data-band=${b.bandId}
+            return html`<button key=${b.bandId} type="button" aria-pressed=${on ? 'true' : 'false'} data-band=${b.bandId}
                 title=${isTaken ? t('已被选择') : offNames.length ? bandOffLine(offNames) : b.name}
                 class=${cx('dband', status === 'preview' && previewed && 'is-preview', on && 'is-sel', mine && 'is-mine', isTaken && 'is-taken', offNames.length && 'is-off')} style=${`--n:${Math.min(i, 15)}`}
-                onClick=${() => pickTile(b.bandId)}>
-              <span class="dband__frame"><${BandIcon} bandId=${b.bandId} size="lg" /></span>
-              <span class="dband__name">${b.name}</span>
+                disabled=${busy === 'favorite' || busy === 'random'} onClick=${() => pickTile(b.bandId)}>
+              <span class="dband__frame"><${BandIcon} bandId=${b.bandId} size="lg" />
               ${badged ? html`<span class="dband__badge" data-testid="band-badge" aria-hidden="true">
                 <${Sprite} k="statistics/strategyBadge" class="dband__badge-art" fallback=${html`<span class="dband__medal"><${Icon} name="rook" /></span>`} /></span>` : null}
-              ${status ? html`<span class=${`dband__state dband__state--${status}`}>${mine ? t('已选择') : isTaken ? t('已被选择') : t('预选')}</span>` : null}
-              <${BandOffTag} names=${offNames} />
+              </span>
+              <span class="dband__name">${b.name}</span>
+              <span class="dband__tags">${status ? html`<span class=${`dband__state dband__state--${status}`}>${mine ? t('已选择') : isTaken ? t('已被选择') : t('预选')}</span>` : null}
+              <${BandOffTag} names=${offNames} /></span>
             </button>`;
           })}
         </section>
@@ -354,7 +389,7 @@ export function BandDraftScreen({ held = null } = {}) {
             <span class="draft-tag">STRATEGY</span>
             <h2 class="draft-detail__name">${shownBand.name}</h2>
             </div>
-            <${BandOffNote} names=${bandOffBonds(shownBand, offBonds).map((id) => gd.bond(id)?.name || id)} />
+            <${BandOffNote} names=${bandOffBonds(shownBand, coreBans).map((id) => gd.bond(id)?.name || id)} />
             <span class="draft-tag">INTRO</span>
             <div class="draft-detail__eff"><${BandText} band=${shownBand} class="draft-detail__desc" /></div>
           </div>
@@ -364,24 +399,28 @@ export function BandDraftScreen({ held = null } = {}) {
                 : peek ? html`<${Icon} name="search" />${myPick === peek ? t('你选择的策略') : (pickers.get(peek)?.length ? t('{names} 选择的策略', { names: pickers.get(peek).map(x => x.name).join('、') }) : t('查看策略'))}`
                 : selTaken ? t('队友已选，请选择其他策略') : !inOrder ? t('观战中') : !myTurn && turnName ? t('{turnName} 正在决策…', { turnName }) : '\u00a0'}
             </p>
+            ${inOrder ? html`<div class="draft-quick">
+              <${BandFavoriteButton} id=${shownBand.bandId} name=${shownBand.name} selected=${favorites.has(shownBand.bandId)} full=${favorites.size >= MAX_BAND_FAVORITES} />
+              <${Button} size="sm" aria-haspopup="dialog" onClick=${() => setFavoritesOpen(true)}>${t('配置最爱策略')}<//>
+              <${Button} size="sm" disabled=${!canRandom || !!busy} loading=${busy === 'random'} onClick=${() => quickPick('random')}>${t('随机策略')}<//>
+            </div>` : null}
             <div class="draft-detail__btns">
-              <${Button} variant="secondary" size="lg" square=${true} icon="search" class="draft-info" data-testid="match-info-open"
-                aria-haspopup="dialog" onClick=${() => setInfoOpen(true)} aria-label=${t('本局信息')} title=${t('本局信息')} />
+              <${MatchInfoButton} onClick=${() => setInfoOpen(true)} />
               ${!solo ? html`<${Button} variant="secondary" size="lg" icon="chevronRight" class="draft-skip" disabled=${!canSkip || !!busy}
                 loading=${busy === 'skip'} title=${skipsLeft > 0 ? t('跳过本轮，稍后再选') : t('跳过次数已用完')} onClick=${skip}>${t('跳过')}<//>` : null}
-              <${Button} variant="primary" size="lg" icon="check" class="draft-confirm" disabled=${!!myPick || !!peek || !myTurn || !band || selTaken}
+              <${Button} variant="primary" size="lg" icon="check" class="draft-confirm" disabled=${!!myPick || !!peek || !myTurn || !band || selTaken || !!busy}
                 loading=${busy === 'pick'} title=${myPick ? t('已选择') : t('确认选择')} aria-label=${myPick ? t('已选择') : t('确认选择')} onClick=${confirm}><span class="draft-confirm__full">${myPick ? t('已选择') : t('确认选择')}</span><span class="draft-confirm__compact">${myPick ? t('已选择') : t('确认')}</span><//>
             </div>
           </div>
         </aside>` : null}
     </main>
+    <${BandFavoritesDialog} open=${favoritesOpen && !held} onClose=${() => setFavoritesOpen(false)}
+      bands=${bands} prefs=${prefs} canPick=${canFavorite} busy=${busy} onPick=${() => quickPick('favorite')} />
     <${ExitModal} open=${exit} onClose=${() => setExit(false)} solo=${solo} />
-    <${MatchInfoDialog} open=${infoOpen} onClose=${() => setInfoOpen(false)} model=${info} onBond=${setBondId}
-      enemies=${infoOpen ? html`<${MatchEnemies} pub=${pub} gd=${gd} idScope="minfo" />` : null}
+    ${infoOpen && !held ? html`<${PreparationMatchInfo} pub=${pub} priv=${priv} gd=${gd} onClose=${() => setInfoOpen(false)}
       status=${infoStatus ? html`<span class=${cx('minfo-dlg__turn', `is-${infoStatus.tone}`)}>
         <${Icon} name=${infoStatus.tone === 'mint' ? 'check' : 'hourglass'} />${infoStatus.text}${infoStatus.secs != null ? html`<b class="num">${infoStatus.secs}s</b>` : null}
-      </span>` : null} />
-    <${MatchBondDialog} dimUnowned=${false} bondId=${infoOpen ? bondId : null} onClose=${() => setBondId(null)} priv=${priv} banned=${info?.banned} off=${!!info?.sets.off.has(bondId)} coreAbsent=${regulationCoreAbsent(info, bondId)} />
+      </span>` : null} />` : null}
     ${turnBanner ? html`<${TurnBanner} key=${turnBanner} onDone=${() => setTurnBanner(0)} />` : null}
   </div>`;
 }

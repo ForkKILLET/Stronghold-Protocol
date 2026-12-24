@@ -99,7 +99,7 @@ export class MatchPlatform {
     }
     if(!res?.error)recordAction(this,ps,msg);
     try { this.flush(); } catch (e) { this.reportError('flush', e); }
-    if (res && typeof res === 'object' && res.error) return res;
+    if (res && typeof res === 'object' && (res.error || res.reply)) return res;
     return OK;
   }
 

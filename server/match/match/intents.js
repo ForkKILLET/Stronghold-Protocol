@@ -26,6 +26,8 @@ export class MatchIntents {
       case 'g.bondGroup': return this.pickBondGroup(ps, msg.idx, msg.setupRevision);
       case 'g.rerollVote': return this.voteSetupReroll(ps, msg.voteId, msg.agree);
       case 'g.band': return this.pickBand(ps, msg.bandId);
+      case 'g.bandFavorite': return this.previewQuickBand(ps, msg.bands ?? []);
+      case 'g.bandRandom': return this.previewQuickBand(ps);
       case 'g.diyBring': return this.confirmDiyBring(ps, msg.slots);
       case 'g.bandSkip': return this.skipBand(ps);
       // the strategy highlighted in the draft screen (what a timed-out turn takes, timeoutBand)

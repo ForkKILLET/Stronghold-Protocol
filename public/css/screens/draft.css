@@ -48,6 +48,8 @@ button.dorder__box:hover { border-color:var(--mint-400); }
   min-height: 0; overflow: auto; padding: calc(.04 * var(--ui-unit, 1rem)) calc(.08 * var(--ui-unit, 1rem)) calc(.04 * var(--ui-unit, 1rem)) calc(.04 * var(--ui-unit, 1rem)); align-content: start;
 }
 .dband, .draft-skip { border: 0; font: inherit; }
+.dband__frame { position:relative; display:block; }
+.dband__tags { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:3px; min-width:0; min-height:1.6em; font-size:var(--draft-state-text); }
 .dband {
   --draft-state-text: max(9px, calc(.11 * var(--utility-text, var(--t))));
   position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(.05 * var(--ui-unit, 1rem)); padding: calc(.08 * var(--ui-unit, 1rem)) calc(.06 * var(--ui-unit, 1rem)) calc(.1 * var(--ui-unit, 1rem));
@@ -64,7 +66,6 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 .dband.is-preview::before { content:''; position:absolute; inset:0; border:2px solid var(--ice); pointer-events:none; }
 .dband.is-sel { border-color: var(--mint-400); background: linear-gradient(180deg, rgba(78, 216, 175, .18), rgba(12, 15, 14, .85)); background: linear-gradient(180deg, color-mix(in srgb, var(--mint-500) 18%, transparent), color-mix(in srgb, var(--bg-0) 85%, transparent)); box-shadow: 0 0 0 1px var(--mint-400), 0 0 calc(.24 * var(--ui-unit, 1rem)) rgba(23, 249, 183, .2); box-shadow: 0 0 0 1px var(--mint-400), 0 0 calc(.24 * var(--ui-unit, 1rem)) color-mix(in srgb, var(--mint-glow) 20%, transparent); }
 .dband__state {
-  position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 2;
   padding-inline: calc(.06 * var(--ui-unit, 1rem));
   font-size: var(--draft-state-text); line-height: 1.5; font-weight: 700;
   color: var(--text-on-mint); white-space: nowrap; pointer-events: none;
@@ -84,11 +85,8 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 .draft-detail__eff { align-self: stretch; display: flex; flex-direction: column; gap: calc(.06 * var(--ui-unit, 1rem)); padding: 0; background: none; border: 0; flex: 1; min-height: 0; overflow: auto; }
 .draft-detail__eff b { font-size: calc(.2 * var(--utility-text, var(--utility-text, var(--t)))); color: var(--mint-400); }
 .draft-detail__desc { font-size: calc(.16 * var(--utility-text, var(--utility-text, var(--t)))); line-height: 1.7; color: var(--text-md); }
-.draft-detail__actions { align-self: stretch; display: flex; flex-direction: column; gap: calc(.1 * var(--ui-unit, 1rem)); }
 .draft-detail__status { display: flex; align-items: center; gap: calc(.06 * var(--ui-unit, 1rem)); font-size: calc(.15 * var(--utility-text, var(--utility-text, var(--t)))); color: var(--text-lo); }
 .draft-detail__status .icon { width: calc(.18 * var(--ui-unit, 1rem)); height: calc(.18 * var(--ui-unit, 1rem)); }
-.draft-detail__btns { display: flex; gap: calc(.1 * var(--ui-unit, 1rem)); }
-.draft-detail__btns .btn { flex: 1; }
 .dorder__secs { margin-left: calc(.06 * var(--ui-unit, 1rem)); font-size: calc(.15 * var(--utility-text, var(--utility-text, var(--t)))); color: var(--gold); }
 /* 队友已选 (research 09 §5): a strategy a teammate picked cannot be chosen again */
 .dband.is-taken { cursor: var(--sp-cursor-pointer, pointer); border-color: rgba(246, 163, 41, .35); }
@@ -126,13 +124,9 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 .draft-detail__name { margin: 0 0 calc(.04 * var(--ui-unit, 1rem)); font-size: calc(.36 * var(--utility-text, var(--t))); font-weight: 900; letter-spacing: .04em; color: #f4f6f6; }
 .draft-detail__eff { min-height: 0; }
 .draft-detail__desc { margin: 0; font-size: calc(.2 * var(--utility-text, var(--t))); line-height: 1.55; color: #eef2f2; }
-.draft-detail__actions { flex: none; display: flex; flex-direction: column; gap: calc(.08 * var(--ui-unit, 1rem)); padding: calc(.12 * var(--ui-unit, 1rem)) 0 calc(.1 * var(--ui-unit, 1rem)); }
 .draft-detail__status { display: flex; align-items: center; gap: calc(.06 * var(--ui-unit, 1rem)); margin: 0; font-size: calc(.16 * var(--utility-text, var(--t))); color: var(--text-lo); }
 .draft-detail__status .icon { width: calc(.2 * var(--ui-unit, 1rem)); height: calc(.2 * var(--ui-unit, 1rem)); flex: none; }
 .draft-detail__status--taken { color: #ff8f80; }
-.draft-detail__btns { display: flex; gap: calc(.1 * var(--ui-unit, 1rem)); }
-.draft-detail__btns .btn { flex: 1; }
-.draft-detail__btns .btn--lg { height: calc(.92 * var(--ui-unit, 1rem)); font-size: calc(.32 * var(--utility-text, var(--t))); }
 
 /* ---- 已选定策略 (after the pick: the wall gives way) ---- */
 .draft-done {
@@ -228,20 +222,14 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 .dband__medal { position: absolute; right: 20%; top: 20%; width: .36rem; height: .36rem; display: grid; place-items: center; color: #ffb03a;
   background: rgba(70, 36, 4, .7); box-shadow: inset 0 0 0 .03rem #ff9a1f, 0 0 .1rem rgba(255, 150, 30, .4); }
 .dband__medal .icon { width: 70%; height: 70%; }
-/* a strategy built around a bond the mode switches off (bandDraft.js BandOffTag / BandOffNote, DESIGN §21.26 — the
-   §21.7 本局禁用 look: dim, dashed, the bond struck through): information only, it stays selectable. Px floors keep it
-   readable on phones (1rem = 40 px). */
-.dband__off { position: absolute; left: .1rem; top: .1rem; font-size: max(calc(.12 * var(--t)), 8px); line-height: 1.5; padding: 0 .05rem; color: var(--text-lo); background: rgba(0, 0, 0, .6);
-  border: 1px dashed rgba(255, 255, 255, .32); white-space: nowrap; pointer-events: none; }
-.dband__state + .dband__off { top: calc(.1rem + 1.5 * var(--draft-state-text)); }
+
 .draft-detail__off { display: flex; align-items: flex-start; gap: .06rem; margin: .04rem 0 .06rem; padding: .06rem .1rem;
   font-size: max(calc(.15 * var(--t)), 9px); line-height: 1.5; color: var(--text-lo); background: rgba(0, 0, 0, .25); border-left: 2px solid rgba(255, 255, 255, .28); }
 .draft-detail__off .icon { width: max(.16rem, 10px); height: max(.16rem, 10px); flex: none; margin-top: .02rem; }
 .draft-detail__offname { color: var(--text-dim); text-decoration: line-through; text-decoration-color: rgba(255, 84, 84, .6); }
 
 /* One layout for default selection, previews, confirmed picks and teammate browsing. */
-.draft-detail { --draft-action-gap:calc(.18 * var(--ui-unit,1rem)); grid-column:4; min-width:0; gap:calc(.1 * var(--ui-unit,1rem)); padding:var(--draft-action-gap); }
-.draft-detail__btns { --draft-action-height:max(32px,calc(.6 * var(--ui-unit,1rem))); gap:var(--draft-action-gap); }
+.draft-detail { grid-column:4; min-width:0; gap:calc(.1 * var(--ui-unit,1rem)); padding:calc(.18 * var(--ui-unit,1rem)); }
 .draft-detail__body { flex:1; align-items:stretch; overflow:auto; }
 /* The official brackets flank the portrait; the whole decoration shares its centre and scale. */
 .draft-detail__art {
@@ -260,10 +248,23 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 }
 .draft-detail__corners > .icon { width:100%; height:100%; }
 .draft-detail__eff { flex:none; overflow:visible; }
-.draft-detail__actions { align-self:stretch; padding:0; }
+.draft-detail__actions {
+  --draft-action-gap:clamp(4px,calc(.08 * var(--ui-unit,1rem)),12px);
+  --draft-action-height:max(32px,calc(.6 * var(--ui-unit,1rem)));
+  flex:none; align-self:stretch; display:grid; gap:var(--draft-action-gap);
+}
+.draft-quick, .draft-detail__btns {
+  display:grid; grid-template-columns:var(--draft-action-height) repeat(2,minmax(0,1fr)); gap:var(--draft-action-gap);
+  grid-auto-rows:minmax(var(--draft-action-height),auto);
+}
+.draft-detail__btns > :nth-child(2):last-child { grid-column:2 / -1; }
+.draft-quick .btn, .draft-detail__btns .btn {
+  min-width:0; min-height:var(--draft-action-height); height:auto; padding:4px;
+  font-size:max(11px,calc(.18 * var(--utility-text,var(--t)))); white-space:normal; overflow-wrap:anywhere;
+}
+.draft-detail__actions :is(.draft-favorite,.match-info-open) { width:100%; padding:0; }
+.draft-quick .draft-favorite.is-active { --btn-fg:var(--amber); }
 .draft-detail__status { box-sizing:border-box; height:2.8em; margin:0; overflow:auto; font-size:calc(.16 * var(--utility-text,var(--t))); }
-.draft-detail__btns .btn--lg { height:var(--draft-action-height); min-height:32px; padding:4px 6px; font-size:max(11px,calc(.2 * var(--utility-text,var(--t)))); }
-.draft-detail__btns .draft-info { flex:0 0 var(--draft-action-height); width:var(--draft-action-height); min-width:0; padding:0; }
 
 .draft-detail__overview { display:flex; flex-direction:column; gap:calc(.08 * var(--ui-unit,1rem)); }
 .draft-detail__stats-status { display:flex; align-items:center; justify-content:center; gap:8px; font-size:max(12px,calc(.14 * var(--utility-text,var(--t)))); color:var(--text-lo); }
@@ -293,7 +294,28 @@ button.dorder__box:hover { border-color:var(--mint-400); }
 @media (max-height:560px) {
  .draft-confirm__full { display:none; }
  .draft-confirm__compact { display:inline; }
- .draft-detail__btns .btn--lg { font-size:min(12px,max(11px,calc(.2 * var(--utility-text,var(--t))))); }
+ .draft-quick .btn, .draft-detail__btns .btn { font-size:min(12px,max(11px,calc(.2 * var(--utility-text,var(--t))))); }
 }
 
-@media (max-width:760px) and (max-height:560px) { .draft-detail__btns .btn__icon { display:none; } }
+@media (max-width:760px) and (max-height:560px) { .draft-detail__btns .btn:not(.match-info-open) .btn__icon { display:none; } }
+
+.band-favorites__body { display:grid; gap:.55em; }
+.band-favorites__body p { margin:0; }
+.band-favorites__auto { display:flex; align-items:center; gap:.45em; min-height:32px; }
+.band-favorites__list { list-style:none; margin:0; padding:0; }
+.band-favorites__list li { display:grid; grid-template-columns:2ch minmax(0,1fr) auto; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.band-favorites__rank { color:var(--text-lo); text-align:end; }
+.band-favorites__controls { display:flex; align-items:center; gap:4px; }
+.band-favorites__controls .btn { width:32px; min-width:32px; height:32px; padding:0; }
+.band-favorites > .modal__actions .btn { min-height:36px; }
+.band-favorites__name { min-width:0; overflow-wrap:anywhere; }
+.band-favorites__name small { display:block; }
+.minfo-dlg .brief-enemy > .brief-stage { grid-column:1/-1; }
+.minfo-dlg .brief-stage__pool { margin-inline-start:auto; white-space:normal; }
+.minfo-dlg .brief-enemy .brief-factions { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.minfo-dlg .brief-faction__tt { min-width:0; }
+.minfo-dlg .brief-faction {
+  flex:1; min-width:0; box-sizing:border-box; flex-wrap:wrap; justify-content:space-between;
+  gap:4px 8px; padding:clamp(8px,calc(.16 * var(--ui-unit,1rem)),24px);
+}
+.minfo-dlg .brief-faction__text { min-width:0; overflow-wrap:anywhere; }

@@ -17,3 +17,11 @@ test('选择自编 screen exposes its controls and both pages link the styleshee
     assert.match(read(page), /href="\/css\/screens\/diy-check\.css"/, page);
   }
 });
+
+
+test('the read-only info entry stays beside confirm even after editing is disabled', () => {
+  const js = read('public/js/screens/diyCheck.js');
+  assert.match(js, /<\$\{PreparationReady\}[^\n]+\n\s*<\$\{MatchInfoButton\} onClick=\$\{\(\) => setInfoOpen\(true\)\} \/>\n\s*<\$\{Button\}[^\n]+data-testid="diy-check-confirm"/);
+  assert.match(js, /disabled=\$\{!canEdit\}/);
+  assert.match(js, /infoOpen \? html`<\$\{PreparationMatchInfo\}/, 'opening info mounts only the overlay, not a new roster');
+});

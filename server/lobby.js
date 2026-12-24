@@ -311,7 +311,7 @@ const fail = (code, detail) => (detail ? { error: code, detail } : { error: code
 /** A match's answer to a request as the platform replies it: OK, or its error (an unknown code: INTERNAL). */
 const matchAnswer = (res) => (res && typeof res === 'object' && res.error
   ? fail(isErrCode(res.error) ? res.error : ERR.INTERNAL, typeof res.detail === 'string' ? res.detail : undefined)
-  : OK);
+  : typeof res?.reply?.bandId === 'string' ? { ok: true, reply: { bandId: res.reply.bandId } } : OK);
 const noopLog = { info() {}, warn() {}, error() {}, debug() {} };
 
 /**
@@ -3759,12 +3759,7 @@ export class Lobby {
       return fail(ERR.INTERNAL);
     }
     if (res && typeof res.then === 'function' && match.remote) {
-      return Promise.resolve(res).then((value) => {
-        if (value && typeof value === 'object' && value.error) {
-          return fail(isErrCode(value.error) ? value.error : ERR.INTERNAL, typeof value.detail === 'string' ? value.detail : undefined);
-        }
-        return OK;
-      }).catch((e) => {
+      return Promise.resolve(res).then(matchAnswer).catch((e) => {
         const matchLabel = room?.code || active?.match?.roomCode || 'queue';
         this.log.error(`[lobby] ${matchLabel} async match.handle(${msg.t}) rejected`, e);
         return fail(ERR.INTERNAL);

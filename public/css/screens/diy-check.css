@@ -85,6 +85,9 @@
 }
 .diy-check__footer .brief__foot { max-width: 100%; margin-inline-start: auto; align-items: center; }
 .diy-check__hint { width: 100%; text-align: end; }
+.diy-check__footer .setup-action-group button.match-info-open {
+  flex: 0 0 var(--setup-action-height); width: var(--setup-action-height); min-width: 0; padding: 0;
+}
 
 @media (max-width: 600px) {
   .diy-check__tier { grid-template-columns: minmax(0, 1fr); }

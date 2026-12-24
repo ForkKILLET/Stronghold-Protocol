@@ -17,9 +17,10 @@
 // (关闭, a tap outside or Esc close it) with a status line (the draft's turn and countdown stays in view).
 // Styles: css/screens/briefing.css (.brief-*), css/screens/draft.css (.minfo-dlg).
 
-import { useRef } from '../../vendor/hooks.module.js';
+import { useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Button, Icon, MicroLabel, BondDisc, Tooltip, Modal, useModalFocus } from './components.js';
 import { BondPopup } from './bondStrip.js';
+import { MatchEnemies } from './matchEnemies.js';
 import { UnitThumb } from './gameComponents.js';
 import { bannedPerBond, disabledBondSets, regulationExcluded, briefingBondTip, diyBannedPieces } from './gameLogic.js';
 import { bondIconUrl } from './assetUrls.js';
@@ -375,6 +376,26 @@ export function MatchInfoDialog({ open, onClose, model, enemies = null, status =
       <section class="minfo-dlg__bonds"><${MatchInfo} model=${model} onBond=${onBond} /></section>
     </div>` : null}
   <//>`;
+}
+
+/** The same read-only entry in both pre-match decision footers. */
+export function MatchInfoButton({ onClick }) {
+  const label = t('本局信息');
+  return html`<${Button} variant="secondary" size="lg" square icon="search" class="match-info-open" data-testid="match-info-open"
+    aria-haspopup="dialog" onClick=${onClick} aria-label=${label} title=${label} />`;
+}
+
+/** Mount only while open. Both decision screens share data, artwork and the nested bond detail. */
+export function PreparationMatchInfo({ pub, priv, gd, onClose, status = null }) {
+  const [bondId, setBondId] = useState(null);
+  const model = matchInfoModel(pub, {
+    bonds: gd.list('bonds'), chess: gd.chess, mode: gd.config?.modes?.[pub.modeId], priv,
+    diyData: { chess: data.get('chess'), backups: data.get('backups') },
+  });
+  return html`<${MatchInfoDialog} open=${true} onClose=${onClose} model=${model} onBond=${setBondId}
+      enemies=${html`<${MatchEnemies} pub=${pub} gd=${gd} idScope="minfo" />`} status=${status} />
+    <${MatchBondDialog} dimUnowned=${false} bondId=${bondId} onClose=${() => setBondId(null)} priv=${priv}
+      banned=${model.banned} off=${model.sets.off.has(bondId)} coreAbsent=${regulationCoreAbsent(model, bondId)} />`;
 }
 
 /** The existing bond card above match information, with nested Escape/focus handling (#915).

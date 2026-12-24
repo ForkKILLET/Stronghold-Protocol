@@ -282,3 +282,9 @@ test('the preview is the stage cells until a manifest lists a picture', () => {
   assert.match(srcJs, /name="search"/);
   assert.match(srcJs, /<\$\{Modal\}/);
 });
+
+
+test('the stage preview zoom button keeps a mint border', () => {
+  const css = readFileSync(new URL('../../public/css/screens/briefing.css', import.meta.url), 'utf8');
+  assert.match(css, /\.reg-preview__zoom \{[^}]*border: 1px solid var\(--mint-400\)/);
+});

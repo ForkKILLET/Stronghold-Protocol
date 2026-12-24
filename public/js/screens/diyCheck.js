@@ -9,6 +9,7 @@ import { html, Button, Icon, TierChip } from '../ui/components.js';
 import { useGameData, Img, OperatorImage, BondGlyph } from '../ui/gameComponents.js';
 import { profMarkUrl } from '../ui/assetUrls.js';
 import { StepHeader, ExitModal } from '../ui/matchChrome.js';
+import { MatchInfoButton, PreparationMatchInfo } from '../ui/matchInfo.js';
 import { actions } from '../ui/gameActions.js';
 import { sortedPlayers, phaseTotalSeconds, pregameStepCount, pregameStepIndex } from '../ui/gameLogic.js';
 import { useStore, isSpectating } from '../store.js';
@@ -45,6 +46,7 @@ export function DiyCheckScreen() {
   const solo = useStore((s) => s.room?.mode === 'solo') || String(pub?.modeId || '').includes('single');
   const gd = useGameData();
   const [exit, setExit] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState([]);
   if (!pub) return null;
@@ -146,11 +148,13 @@ export function DiyCheckScreen() {
       <div class="brief__foot setup-action-group">
         ${inMap && !confirmed && !pub.diyCheck?.untimed ? html`<p class="diy-check__hint">${t('超时未确认，本局不带入自选')}</p>` : null}
         <${PreparationReady} players=${players} myId=${myId} />
+        <${MatchInfoButton} onClick=${() => setInfoOpen(true)} />
         <${Button} variant="primary" size="lg" class="brief-go" data-testid="diy-check-confirm" icon=${confirmed ? 'check' : inMap ? 'play' : 'eye'}
           active=${!!confirmed} loading=${busy} disabled=${!canEdit}
           onClick=${confirm}>${confirmed ? t('已就绪') : inMap ? t('确认编队') : t('观战中')}<//>
       </div>
     </footer>
+    ${infoOpen ? html`<${PreparationMatchInfo} pub=${pub} priv=${priv} gd=${gd} onClose=${() => setInfoOpen(false)} />` : null}
     <${ExitModal} open=${exit} onClose=${() => setExit(false)} solo=${solo} />
   </div>`;
 }

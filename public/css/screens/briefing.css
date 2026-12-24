@@ -101,6 +101,8 @@
 .brief-bonds__row { display: flex; flex-wrap: wrap; gap: calc(.16 * var(--ui-unit, 1rem)) calc(.1 * var(--ui-unit, 1rem)); }
 .brief-bond { position: relative; min-width: calc(1 * var(--ui-unit, 1rem)); width: max-content; max-width: 100%; display: flex; justify-content: center; }
 .brief-bond .bond { --disc: calc(.66 * var(--ui-unit, 1rem)); max-width: 100%; }
+/* Keep the corner marks inside the disc so they cannot reach the section heading at any text scale. */
+.brief-bonds .bond__disc > :is(.bond__tag, .bond__ban) { top: 0; right: 0; }
 .brief-bond .bond__name { font-size: calc(.16 * var(--utility-text, var(--t))); max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .brief-bond__ban { position: absolute; top: calc(-.04 * var(--ui-unit, 1rem)); right: calc(.08 * var(--ui-unit, 1rem)); display: inline-flex; align-items: center; gap: calc(.01 * var(--ui-unit, 1rem)); font-size: calc(.12 * var(--utility-text, var(--t))); font-weight: 700; padding: 0 calc(.05 * var(--ui-unit, 1rem)); background: var(--red); color: #fff; line-height: 1.5; box-shadow: 0 0 0 1px #000; }
 .brief-bond__ban .icon { width: calc(.12 * var(--ui-unit, 1rem)); height: calc(.12 * var(--ui-unit, 1rem)); }
@@ -384,7 +386,7 @@
 .reg-preview__zoom {
   position: absolute; right: .04rem; bottom: .04rem; z-index: 1;
   width: max(.36rem, 28px); height: max(.36rem, 28px); display: grid; place-items: center;
-  padding: 0; border: 0; color: #fff; background: rgba(0, 0, 0, .55); cursor: var(--sp-cursor-pointer, pointer);
+  padding: 0; border: 1px solid var(--mint-400); color: #fff; background: rgba(0, 0, 0, .55); cursor: var(--sp-cursor-pointer, pointer);
 }
 .reg-preview__zoom .icon { width: .22rem; height: .22rem; }
 .modal__box.reg-mapdlg { width: min(8rem, calc(100vw - .4rem)); max-width: calc(100vw - .4rem); }

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { ERR, PHASE } from '../../shared/constants.js';
 import { DATA, makeMatch, checkInvariants } from './harness.js';
 import { BAND_TURN_SECONDS } from '../../server/match/Match.js';
+import { validateC2S } from '../../shared/protocol.js';
+import { cleanBandFavorites, MAX_BAND_FAVORITES, quickBandAllowed } from '../../shared/bandQuickPick.js';
 
 const TURN_MS = BAND_TURN_SECONDS * 1000;
 
@@ -132,6 +134,84 @@ test('band draft (solo): free pick, no timer, no skip; mode-restricted bands rej
   assert.deepEqual(m.handle('p_0', { t: 'g.band', bandId: 'band_orchid' }), { ok: true });
   assert.equal(h.ps('p_0').lp, DATA.bands.band_orchid.totalHp);
   m.dispose();
+});
+
+test('quick draft chooses the first favorite that is offered, unclaimed and not tied to a banned core', (t) => {
+  const h = makeMatch({ mode: 'coop', humans: 3, spectators: ['viewer'], seed: 5 }).start();
+  const m = h.m;
+  t.after(() => m.dispose());
+  for (const id of m.players.keys()) m.handle(id, { t: 'g.infoReady' });
+  h.sched.advance(1);
+  const [first, second, third] = m.draft.order;
+  m.disabledBonds = ['yanShip', 'preciShip'];
+  m.staticInactiveBonds = ['egirShip'];
+  assert.equal(m.gd.bond('yanShip').isCore, true);
+  assert.equal(m.gd.bond('egirShip').isCore, true);
+  assert.deepEqual(m.gd.bandBondIds('band_duyaoy'), ['yanShip']);
+  assert.deepEqual(m.gd.bandBondIds('band_clementia'), ['egirShip']);
+  assert.equal(m.handle('viewer', { t: 'g.bandRandom' }).error, ERR.SPECTATOR);
+  assert.equal(m.handle(second, { t: 'g.bandFavorite', bands: ['band_lisa'] }).error, ERR.NOT_YOUR_TURN);
+  assert.deepEqual(m.handle(first, { t: 'g.band', bandId: 'band_amiya' }), { ok: true });
+  m.handle(third, { t: 'g.bandFocus', bandId: 'band_orchid' });
+  m.handle(second, { t: 'g.bandFocus', bandId: 'band_lisa' });
+  const excluded = ['missing', 'band_amiya', 'band_orchid', 'band_duyaoy', 'band_clementia'];
+  const before = m.rngDraft.state();
+  assert.equal(m.handle(second, { t: 'g.bandFavorite', bands: excluded }).error, ERR.BAD_TARGET);
+  assert.equal(m.rngDraft.state(), before);
+  assert.equal(m.draftTurn(), second, 'no fallback and no consumed turn');
+  const bands = [...excluded, 'band_lisa', 'band_bldsk'];
+  assert.deepEqual(m.handle(second, { t: 'g.bandFavorite', bands }), { ok: true, reply: { bandId: 'band_lisa' } });
+  assert.equal(m.publicView().draft.focus[second], 'band_lisa', 'own preview does not exclude its own favorite');
+  assert.equal(m.draft.picks[second], undefined);
+  assert.equal(m.draftTurn(), second);
+  assert.equal(m.timeoutBand(second), m.defaultBand(second), 'a shortcut preview requires explicit confirmation');
+  assert.deepEqual(m.handle(second, { t: 'g.band', bandId: 'band_lisa' }), { ok: true });
+  assert.equal(m.rngDraft.state(), before, 'ordered selection needs no random draw');
+  assert.equal(m.publicView().draft.focus[second], undefined);
+  assert.ok(!JSON.stringify(m.publicView()).includes('missing'), 'the ordered list stays private');
+  assert.deepEqual(m.handle(third, { t: 'g.band', bandId: 'band_duyaoy' }), { ok: true }, 'a manual pick can still use a banned-core strategy');
+});
+
+test('random draft draws once from offered, unclaimed strategies; other players’ previews do not reserve them', (t) => {
+  const h = makeMatch({ mode: 'coop', humans: 3, seed: 5 }).start();
+  const m = h.m;
+  t.after(() => m.dispose());
+  for (const id of m.players.keys()) m.handle(id, { t: 'g.infoReady' });
+  h.sched.advance(1);
+  const [first, second, third] = m.draft.order;
+  m.disabledBonds = ['yanShip', 'preciShip'];
+  m.staticInactiveBonds = ['egirShip'];
+  assert.deepEqual(m.handle(first, { t: 'g.band', bandId: 'band_amiya' }), { ok: true });
+  assert.deepEqual(m.handle(third, { t: 'g.bandFocus', bandId: 'band_orchid' }), { ok: true });
+  const pool = ['band_amiya', 'band_duyaoy', 'band_clementia', 'band_orchid', 'band_lisa'];
+  m.gd.bandIds = () => pool;
+  const realPick = m.rngDraft.pick;
+  let rolls = 0;
+  m.rngDraft.pick = (ids) => { rolls++; assert.deepEqual(ids, ['band_orchid', 'band_lisa']); realPick(ids); return ids[0]; };
+  assert.deepEqual(m.handle(second, { t: 'g.bandRandom' }), { ok: true, reply: { bandId: 'band_orchid' } });
+  assert.equal(m.publicView().draft.focus[second], 'band_orchid');
+  assert.equal(m.draft.picks[second], undefined);
+  assert.equal(m.draftTurn(), second);
+  assert.equal(m.timeoutBand(second), m.defaultBand(second));
+  assert.deepEqual(m.handle(second, { t: 'g.band', bandId: 'band_orchid' }), { ok: true });
+  assert.equal(rolls, 1);
+  m.gd.bandIds = () => pool.slice(0, 3);
+  m.rngDraft.pick = realPick;
+  const before = m.rngDraft.state();
+  assert.equal(m.handle(third, { t: 'g.bandRandom' }).error, ERR.BAD_TARGET);
+  assert.equal(m.draftTurn(), third);
+  assert.equal(m.rngDraft.state(), before, 'empty pool never advances the random stream');
+});
+
+test('favorite list wire validation is bounded; cleaning keeps priority and removes duplicates', () => {
+  assert.equal(validateC2S({ t: 'g.bandFavorite', bands: ['a', 'b', 'a'] }), null);
+  assert.equal(validateC2S({ t: 'g.bandRandom' }), null);
+  for (const bands of [undefined, {}, ['bad/id'], [3], Array(MAX_BAND_FAVORITES + 1).fill('a')]) {
+    assert.equal(validateC2S({ t: 'g.bandFavorite', bands }), 'bad field bands');
+  }
+  assert.deepEqual(cleanBandFavorites(['b', 'a', 'b', 'bad/id', 'c']), ['b', 'a', 'c']);
+  assert.equal(quickBandAllowed('band', ['addon'], new Set(), new Set(['core'])), true);
+  assert.equal(quickBandAllowed('band', ['addon', 'core'], new Set(), new Set(['core'])), false);
 });
 
 test('机变 (co-op): 6 shared cards, random order, 30 s first / 16 s others, timeout auto-assigns, each takes one', () => {

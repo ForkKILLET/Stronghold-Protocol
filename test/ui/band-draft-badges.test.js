@@ -129,3 +129,47 @@ test('account strategy progress combines complete historical buckets, including 
  account.strategyProgress={won:{band_bldsk:4},clears:{band_bldsk:3}};
  assert.equal(accountDraftRecords(account,'a',regulation,current).badges.has('band_takecare'),true);
 });
+
+
+test('favorite strategies editor writes the ordered list and auto choice to local preferences', async (t) => {
+  const { BandFavoritesDialog, BandFavoriteButton, bandFavorites } = await import('../../public/js/ui/bandFavorites.js');
+  const { subscribePrefs } = await import('../../public/js/store.js');
+  const before = bandFavorites.get();
+  bandFavorites.set({ bands: ['band_bldsk', 'other_version'], auto: false });
+  const changes = [];
+  const off = subscribePrefs((key, value) => { if (key === 'bandFavorites') changes.push(value); });
+  t.after(() => { off(); bandFavorites.set(before); });
+  const dialog = () => BandFavoritesDialog({ open: true, bands: Object.values(BANDS), prefs: bandFavorites.get() });
+  function* nodes(value) {
+    if (Array.isArray(value)) { for (const v of value) yield* nodes(v); }
+    else if (value && typeof value === 'object') { yield value; yield* nodes(value.props?.children); }
+  }
+  const control = (match) => [...nodes(dialog())].find(match).props;
+  const star = (selected) => BandFavoriteButton({ id: 'band_amiya', name: '阿米娅', selected, full: false }).props;
+  assert.equal(star(false)['aria-pressed'], 'false');
+  star(false).onClick();
+  control(v => v.props?.['aria-label'] === '上移 阿米娅').onClick();
+  control(v => v.props?.['aria-label'] === '移除 other_version').onClick();
+  control(v => v.type === 'input').onChange({ currentTarget: { checked: true } });
+  assert.deepEqual(changes.at(-1), { bands: ['band_bldsk', 'band_amiya'], auto: true });
+  assert.deepEqual(bandFavorites.get(), changes.at(-1));
+  assert.equal(star(true)['aria-pressed'], 'true');
+  star(true).onClick();
+  assert.deepEqual(bandFavorites.get().bands, ['band_bldsk']);
+});
+
+
+test('bookmark, favorites settings and random appear in order beside the viewed strategy', () => {
+  const src = read('public/js/screens/bandDraft.js');
+  const grid = src.slice(src.indexOf('<section class="draft-grid"'), src.indexOf('<aside class="draft-detail"'));
+  assert.doesNotMatch(grid, /BandFavoriteButton|dband-tile/);
+  assert.match(grid, /class="dband__name"[\s\S]*?class="dband__tags"[\s\S]*?<\$\{BandOffTag\}/);
+  const shortcuts = src.slice(src.indexOf('<div class="draft-quick"'), src.indexOf('<div class="draft-detail__btns"'));
+  assert.match(shortcuts, /<\$\{BandFavoriteButton\} id=\$\{shownBand\.bandId\} name=\$\{shownBand\.name\}[\s\S]*?t\('配置最爱策略'\)[\s\S]*?t\('随机策略'\)/);
+  const css = read('public/css/screens/draft.css');
+  assert.match(css, /\.draft-detail__actions \{[^}]*gap:var\(--draft-action-gap\)/);
+  assert.match(css, /\.draft-quick, \.draft-detail__btns \{[^}]*grid-template-columns:var\(--draft-action-height\) repeat\(2,minmax\(0,1fr\)\); gap:var\(--draft-action-gap\)/);
+  assert.match(css, /\.draft-detail__btns > :nth-child\(2\):last-child \{ grid-column:2 \/ -1; \}/);
+  assert.match(css, /\.dband__tags \{[^}]*flex-wrap:wrap/);
+  assert.doesNotMatch(css, /\.dband__off \{[^}]*position:\s*absolute/);
+});

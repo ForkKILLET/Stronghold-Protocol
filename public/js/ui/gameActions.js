@@ -10,7 +10,7 @@ import { audio } from '../audio.js';
 const SUCCESS_SFX = {
   'g.buy': 'buy', 'g.sell': 'sell', 'g.refresh': 'refresh', 'g.freeze': 'freeze', 'g.levelUp': 'levelup',
   'g.move': 'drop', 'g.equip': 'equip', 'g.art': 'artPlace', 'g.reward': 'pick', 'g.choice': 'pick',
-  'g.band': 'confirm', 'g.diyBring': 'confirm', 'g.bandSkip': 'back', 'g.infoReady': 'ready', 'g.emote': 'emote', 'g.destroy': 'back', 'g.unequip': 'back',
+  'g.band': 'confirm', 'g.bandFavorite': 'tab', 'g.bandRandom': 'tab', 'g.diyBring': 'confirm', 'g.bandSkip': 'back', 'g.infoReady': 'ready', 'g.emote': 'emote', 'g.destroy': 'back', 'g.unequip': 'back',
   'g.console': 'pick',
 };
 
@@ -45,13 +45,17 @@ export function onRefreshBusy(fn) { refreshBusyListeners.add(fn); try { fn(refre
  * @returns {Promise<boolean>}
  */
 export async function act(t, fields = {}, opts = {}) {
+  return !!(await requestAction(t, fields, opts));
+}
+
+async function requestAction(t, fields = {}, opts = {}) {
   inflight += 1;
   emitBusy();
   try {
-    await net.request(t, fields);
+    const reply = await net.request(t, fields);
     const s = opts.sfx === undefined ? SUCCESS_SFX[t] : opts.sfx;
     if (s) audio.sfx(s);
-    return true;
+    return reply ?? true;
   } catch (err) {
     if (!opts.quiet) {
       toastError(err);
@@ -71,6 +75,8 @@ export const actions = {
   rerollVote: (voteId, agree) => act('g.rerollVote', { voteId, agree }, { sfx: agree ? 'confirm' : 'back' }),
   cancelReroll: (voteId) => act('room.cancelReroll', { voteId }, { sfx: 'back' }),
   band: (bandId) => act('g.band', { bandId }),
+  bandFavorite: (bands, opts) => requestAction('g.bandFavorite', { bands }, opts),
+  bandRandom: () => requestAction('g.bandRandom'),
   diyBring: (slots) => act('g.diyBring', { slots }),
   bandSkip: () => act('g.bandSkip'),
   command: (effectId, target) => act('g.command', { effectId, target }, { sfx: 'confirm' }),

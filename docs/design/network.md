@@ -498,6 +498,8 @@ disables picking and the server checks again before consumption.
 
 `m.public.draft.focus` 为未确认玩家的策略预选映射（playerId → bandId）；`g.bandFocus` 实际变化时推送，清除／确认后不继续展示。预选不是正式占用。
 
+本服快捷预选：`g.bandFavorite {bands: string[]}` 可带最多 128 个有序策略 ID，`g.bandRandom {}` 从合格候选随机抽取。成功时回 `ok {rid, bandId}` 并更新 `m.public.draft.focus`，不修改 `picks`；只有 `g.band` 才正式确认该候选。快捷预选未确认时不覆盖超时默认策略。无候选返回 `BAD_TARGET`。列表不进入公共帧或正式回放。详见 [META §1.1](../META.md#11-band-draft)。
+
 `m.public.bossPairs: [[playerId, playerId?], …] | null` publishes the preparation pairing, first member left and
 second right. It is drawn once per match and retained for Hidden Core; intact pairs survive departures, singles
 pair up. Clients use it for preparation camera/placement/team frames; only older servers lacking the field use

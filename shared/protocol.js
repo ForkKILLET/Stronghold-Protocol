@@ -8,6 +8,7 @@ import { isDroppableChess } from './standIn.js';
 import { diySlotIds, validateDiyPicks } from './diy.js';
 import { cultivatedStats, isPotential, isCultivate, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT, hasPotentialData } from './potential.js';
 import { validChatText } from './chat.js';
+import { MAX_BAND_FAVORITES, isBandId } from './bandQuickPick.js';
 import { SKIN_LIMITS, isSkinId } from './skins.js';
 import { isCardPortraitId, isCardAvatarId } from './playerCard.js';
 export { SKIN_LIMITS, isSkinId } from './skins.js';
@@ -607,6 +608,8 @@ export const C2S = {
   'g.infoReady': { setupRevision: (v) => isInt(v, 0, 2 ** 31), $optional: ['setupRevision'] },
   'g.rerollVote': { voteId: (v) => isInt(v, 1, 2 ** 31), agree: isBool },
   'g.band': { bandId: isId },
+  'g.bandFavorite': { bands: (v) => isList(v, MAX_BAND_FAVORITES, isBandId) },
+  'g.bandRandom': {},
   // 规程 选择自编: the slots this match brings (0–2 per tier). Shape only; the match re-checks caps, bans and the roster.
   'g.diyBring': { slots: (v) => isList(v, DIY_LIMITS.slots, isId) },
   'g.command': { effectId: isId, target: (v) => isPlain(v) && (

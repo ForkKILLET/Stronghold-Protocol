@@ -89,7 +89,10 @@ export function MatchEnemies({ pub, gd, idScope = 'brief' }) {
         ${Array.isArray(boss?.abilities) && boss.abilities.length ? html`<ul class="brief-boss__abil">
           ${boss.abilities.slice(0, 3).map((a, i) => html`<li key=${i}><${RichText} text=${a} /></li>`)}
         </ul>` : null}
-        <span class="brief-stage"><${Icon} name="rook" /><b class="brief-stage__name">${stage?.name || pub.stageId || '—'}</b>${pool ? html`<span class="brief-stage__pool">${pool}</span>` : null}</span>
+      </div>
+      <div class="brief-stage">
+        <b class="brief-stage__name"><${Icon} name="rook" />${stage?.name || pub.stageId || '—'}</b>
+        ${pool ? html`<span class="brief-stage__pool">${pool}</span>` : null}
       </div>
       <div class="brief-factions">
         ${types.length ? types.map((type) => factionCell({ type, info: factions[type], m, scope: idScope }))
