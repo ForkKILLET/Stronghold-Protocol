@@ -5,6 +5,7 @@
 // and a Front ⇄ Back swap carries it over. Before, every swing played the role's one clip. Headless fake PIXI.
 
 import { test, before, after } from 'node:test';
+import { FORMS } from '../../public/js/render/units.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,6 @@ import {
   FIRST_ATTACK_BEGIN_MODES, firstAttackBeginModesOf,
 } from '../../public/js/render/attackVariety.js';
 import { presetCamera } from '../../public/js/render/projection.js';
-import { skillAttackMode } from '../../public/js/render/skillAttack.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const assets = JSON.parse(readFileSync(path.join(ROOT, 'data/assets.json'), 'utf8'));
@@ -53,11 +53,6 @@ function swing(a, interval = 1.2, lead = 0.02) {
   return wound;
 }
 
-const BACK_OMITS = new Set([
-  // 棘刺 Back skeleton ships Skill2_1 only (no Skill2_2); SpineActor gracefully falls back to Attack_1 on Back.
-  'char_293_thorns:Skill2_2',
-]);
-
 test('every rule names clips of the operator\'s own models, keyed by the clip our roles play in that mode (char ids only)', () => {
   const namesOf = (p) => (p == null ? [] : typeof p === 'string' ? [p] : p.clips);
   for (const [charId, modes] of Object.entries(ATTACK_VARIETY)) {
@@ -70,14 +65,14 @@ test('every rule names clips of the operator\'s own models, keyed by the clip ou
       for (const [mode, rows] of Object.entries(modes)) {
         assert.match(mode, /^(?:Default|S[123])$/);
         const slot = mode === 'Default' ? null : Number(mode.slice(1)) - 1;
-        const loops = [e.anims.attack?.loop, slot != null ? e.anims.skills?.[slot]?.loop : null].filter(Boolean);
+        const role = slot != null ? e.anims.skills?.[slot] : null;
+        const loops = [e.anims.attack?.loop, role?.loop, role?.carried?.attack, ...(slot == null ? Object.values(FORMS[charId] ?? {}).map((f) => f.roles.attack?.loop) : [])].filter(Boolean);
         for (const [from, rule] of Object.entries(rows)) {
           assert.ok(loops.includes(from), `${charId} ${side} ${mode}: ${from} is a clip our roles play (${loops.join(' / ')})`);
           const baseNamed = [rule.free, rule.blocked].flatMap(namesOf);
           const downNamed = [rule.down, rule.blockedDown].flatMap(namesOf);
           assert.ok(baseNamed.length + downNamed.length, `${charId} ${mode} ${from} says something`);
           for (const clip of baseNamed) {
-            if (side === 'back' && BACK_OMITS.has(`${charId}:${clip}`)) continue;
             assert.ok(clip in e.animations, `${charId} ${side} has ${clip}`);
           }
           if (side === 'front') {
@@ -215,7 +210,7 @@ test('a Front ⇄ Back swap during 伺夜 S3 keeps the turn: the new model resto
   assert.equal(swing(b, 1), 'Skill3_Attack_A');
 });
 
-test('棘刺 S3: plays Skill2_2 on Front (unblocked and blocked), falls back to Attack_1 on Back; Default keeps Attack_2 / Attack_1', () => {
+test('棘刺 S3: its role plays Skill2_2 on Front (unblocked and blocked), Attack_1 on the Back that lacks it; Default keeps Attack_2 / Attack_1', () => {
   const a = actor('char_293_thorns');
   let blocking = false;
   a.blockedNow = () => blocking;
@@ -247,7 +242,7 @@ test('仇白 S2: casts Skill_2 once on activation, then attacks with Attack unbl
   assert.deepEqual([...new Set(seen)].sort(), ['Combat_A', 'Combat_B'], 'blocked S2 swings pick Combat_A / Combat_B');
 });
 
-test('贝洛内 S3: alternates Attack_A / Attack_B without repeating instead of Skill_3_Back, while keeping Skill_3_Idle between swings', () => {
+test('贝洛内 S3: alternates Skill_3_Loop_A / _B without repeating (the mode he lands in, S3_Resapwn), Skill_3_Idle between swings', () => {
   const a = actor('char_4037_demetr');
   a.setSkillIndex(2);
   a.setSkill(true);
@@ -258,7 +253,7 @@ test('贝洛内 S3: alternates Attack_A / Attack_B without repeating instead of 
     seen.push(swing(a, 1.2));
     assert.equal(a.current, 'Skill_3_Idle', 'returns to Skill_3_Idle between swings');
   }
-  assert.deepEqual([...new Set(seen)].sort(), ['Attack_A', 'Attack_B']);
+  assert.deepEqual([...new Set(seen)].sort(), ['Skill_3_Loop_A', 'Skill_3_Loop_B']);
   for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
   a.setSkill(false);
   assert.equal(a.current, 'Skill_3_End');
@@ -495,25 +490,26 @@ test('first-attack begin clip: verified 20 ops play once from idle and skip mid-
     const a = actor(id);
     assert.equal(a.windUp(iv, beginLead), false, `${id} Default: no first-attack begin`);
   }
-  // 耀骑士临光 S2 routes through skillAttack.js -> normal attack role, and still must not play Attack_Begin
+  // 耀骑士临光 S2 attacks with the normal attack role in a mode of its own, and still must not play Attack_Begin
   const nearlS2 = actor('char_1014_nearl2');
   nearlS2.setSkillIndex(1);
-  nearlS2.skillAttackMode = () => ({ ...skillAttackMode(null, { info: { spine: 'char_1014_nearl2' }, skillIndex: 1 }), down: false });
   nearlS2.setSkill(true);
   assert.equal(nearlS2.windUp(1.5, 0.5), false, '耀骑士临光 S2: no Attack_Begin');
   assert.equal(nearlS2.windUp(1.5, 0.4), true);
   assert.equal(nearlS2.current, 'Attack_Loop');
 
-  // 年: Default plays Attack_Begin, S3 (via:'attack', not in FIRST_ATTACK_BEGIN_MODES) does NOT
+  // 年: Default plays Attack_Begin, S3 (the sword's own clips) has no first-attack clip
   const nian = actor('char_2014_nian');
   assert.equal(nian.windUp(1.5, 0.55), true, '年 Default plays Attack_Begin');
   assert.equal(nian.current, 'Attack_Begin');
   run(nian, 2.2);
   nian.setSkillIndex(2);
   nian.setSkill(true);
+  assert.equal(nian.current, 'Skill_2_Begin');
+  run(nian, 1);
   assert.equal(nian.windUp(1.5, 0.55), false, '年 S3 does not play Attack_Begin');
   assert.equal(nian.windUp(1.5, 0.08), true);
-  assert.equal(nian.current, 'Attack_Loop');
+  assert.equal(nian.current, 'Skill_2_Loop');
 
   // Enemies (clipPerAttack): never play begin, and #246 whole-clip branch on attack() stays untouched
   const enemyEntry = {

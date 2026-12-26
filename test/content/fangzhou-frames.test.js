@@ -112,7 +112,41 @@ test('琳琅诗怀雅 S2 见面礼 (§37.520): a champagne throw takes her attac
   checkInvariants(h.b);
 });
 
-test('琳琅诗怀雅 S2: a refused champagne holds her next try back exactly one attack interval — whole frames, not one more (Grok review of §37.521)', () => {
+test('琳琅诗怀雅 S2: a throw under way ends with her deployment — back in the same moment, her new life starts one of its own (Grok review of §37.546)', () => {
+  const h = makeBattle({ stageId: 'flat', seed: 5, autoFinish: false, timeLimit: 60, units: [{ uid: 1, chessId: 'chess_char_3_04_a', row: 9, col: 5 }] });
+  h.step();
+  const u = h.unit(1);
+  u.mem.coins = 6;
+  assert.ok(h.runUntil(() => u.mem.attackTurn, 3), 'a throw starts');
+  h.step(8);   // 8 of its 11 frames
+  h.b.retreat(u);
+  assert.ok(h.b.redeploy(u));
+  const t0 = h.b.tickCount;
+  let at = null;
+  h.b.on('tick', () => { at ??= h.b.allyUnits.some((t) => t.alive && t.ownerUnit === u && t.defId === 'token_10031_swire2_gdtrap') ? h.b.tickCount : null; });
+  h.run(2);
+  assert.ok(at >= t0 + 11, `the first bomb of the new deployment ${at - t0} frames after it`);
+  checkInvariants(h.b);
+});
+
+test('琳琅诗怀雅 S2: throws closer than the 0.5 s her clip shows for play it anew each time, as fast as they come (Grok review of §37.546)', () => {
+  const h = makeBattle({ stageId: 'flat', seed: 5, autoFinish: false, timeLimit: 60, units: [{ uid: 1, chessId: 'chess_char_3_04_a', row: 9, col: 5 }] });
+  h.step();
+  const u = h.unit(1);
+  h.b.addBuff(u, { key: 'test:aspd', mods: { aspd: 200 }, persist: true });
+  u.mem.coins = 6;
+  const from = h.events.length;
+  let turns = 0, last = u.mem.attackTurn;
+  h.b.on('tick', () => { const t = u.mem.attackTurn; if (t && t !== last) { turns++; last = t; } }, { priority: -9999 });
+  h.run(1.5);
+  const ev = h.events.slice(from).filter((e) => e[0] === 'skill' && e[1] === u.id);
+  const on = ev.filter((e) => e[2] === 1);
+  assert.ok(turns >= 2 && on.length === turns, `${on.length} clips for ${turns} throws`);
+  assert.ok(ev.every((e, i) => i === 0 || e[2] !== ev[i - 1][2]), 'off before on again');
+  assert.ok(on.every((e) => Math.abs(e[3] - 1 / u.s.interval) < 1e-2), `a 30-frame clip in ${u.s.interval} s: ${on[0]}`);
+});
+
+test('琳琅诗怀雅 S2: a refused champagne holds her next throw back exactly one attack interval — whole frames, not one more (Grok review of §37.521)', () => {
   const h = makeBattle({
     stageId: 'flat', seed: 5, autoFinish: false, timeLimit: 60,
     units: [{ uid: 1, chessId: 'chess_char_3_04_a', row: 9, col: 5 }],
@@ -131,7 +165,8 @@ test('琳琅诗怀雅 S2: a refused champagne holds her next try back exactly on
   assert.equal(iv, 32);
   assert.ok(tries.length >= 20, `${tries.length} tries`);
   const gaps = tries.slice(1).map((t, i) => t - tries[i]);
-  assert.ok(gaps.every((g) => g === iv), `tries ${iv} frames apart: ${gaps}`);
+  // the next throw starts one interval after the refusal and drops its bomb on frame 11 (Skill_2 strikes on 10 of 30, §37.546)
+  assert.ok(gaps.every((g) => g === iv + 11), `tries ${iv + 11} frames apart: ${gaps}`);
   checkInvariants(h.b);
 });
 
@@ -174,10 +209,11 @@ test('a windup\'s protection holds for the enemies of the 黄条\'s own tick —
 
 test('号角 / 塔露拉 / 贝洛内 S1: a stun over the hit frame loses the hit only — the next attack one interval after the cast (unstunned: exactly), not at the clip\'s end (Grok reviews of §37.520 / §37.521)', () => {
   const dummy = enemyRec({ key: 'e', hp: 1e9, speed: 0, mass: 0, atk: 0 });
-  for (const [label, unit, hitFrame] of [
-    ['号角', { uid: 1, chessId: 'chess_char_5_08_a', skillIndex: 0, row: 10, col: 2 }, 11],
-    ['塔露拉', { uid: 1, diy: { slot: 6, charId: 'char_4247_oxi', skillIndex: 0 }, row: 10, col: 5 }, 10],
-    ['贝洛内', { uid: 1, diy: { slot: 6, charId: 'char_4037_demetr', skillIndex: 0 }, row: 10, col: 5 }, 12],
+  // (号角's clip is shorter than her interval: a tick more, §37.557)
+  for (const [label, unit, hitFrame, more] of [
+    ['号角', { uid: 1, chessId: 'chess_char_5_08_a', skillIndex: 0, row: 10, col: 2 }, 11, 1],
+    ['塔露拉', { uid: 1, diy: { slot: 6, charId: 'char_4247_oxi', skillIndex: 0 }, row: 10, col: 5 }, 10, 0],
+    ['贝洛内', { uid: 1, diy: { slot: 6, charId: 'char_4037_demetr', skillIndex: 0 }, row: 10, col: 5 }, 13, 0],
   ]) {
     for (const stun of [false, true]) {
       const h = makeBattle({ stageId: 'flat', seed: 5, autoFinish: false, timeLimit: 60, captureNoisy: true, defs: { enemies: { e: dummy } }, units: [unit] });
@@ -195,12 +231,14 @@ test('号角 / 塔露拉 / 贝洛内 S1: a stun over the hit frame loses the hit
       h.runUntil(() => atk.some((a) => !a.skill), iv + 2);
       const next = atk.find((a) => !a.skill)?.f;
       assert.ok(stun ? !atk.some((a) => a.skill) : atk.some((a) => a.skill), `${label}${stun ? ' stunned' : ''}: the hit ${stun ? 'lost' : 'made'} (${JSON.stringify(atk)})`);
-      const due = Math.max(frames(iv), frames(u.skill.spec?.cast?.time ?? 0));
+      const rawCastTime = u.skill.spec?.cast?.time ?? 0;
+      const castTime = typeof rawCastTime === 'function' ? rawCastTime({ battle: h.b, unit: u, skill: u.skill, bb: u.skill.bb }) : rawCastTime;
+      const due = Math.max(frames(iv), frames(castTime));
       assert.ok(next >= due, `${label}${stun ? ' stunned' : ''}: the next attack on frame ${next}, not before frame ${frames(iv)} (one ${iv.toFixed(2)} s interval after the cast)`);
       // unstunned exactly then: the cast came in her attack check, after this tick's countdown — no extra tick (ai.js
       // restartAttackCycle; the fixed `+ dt` of §37.520 made it frame due + 1, Grok review of §37.521)
       // §37.522: +N wind-up frames
-      if (!stun) assert.equal(next, due + wind, `${label}: the next attack on frame ${due} + ${wind} wind-up`);
+      if (!stun) assert.equal(next, due + more + wind, `${label}: the next attack on frame ${due + more} + ${wind} wind-up`);
       checkInvariants(h.b);
     }
   }

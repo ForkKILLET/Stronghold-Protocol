@@ -835,7 +835,7 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     const hp = e.hp;
     h.b.dealDamage({ source: u, target: e, amount: 100, type: 'phys' });
     close(hp - e.hp, 100 + 0.65 * u.s.atk, 'window true damage');
-    h.b.addBuff(u, { key: 'bond:egir:devour', persist: true, allowDead: true, mods: { atkFinal: 80, blockCnt: 2, hpFlat: 300 } });
+    h.b.addBuff(u, { key: 'bond:egir:devour', persist: true, allowDead: true, mods: { atkFinal: 80, blockCnt: 2, hpFinal: 300 } });
     h.b.dealDamage({ source: null, target: u, amount: 1e9, type: 'true' });
     assert.equal(u.alive, false);
     assert.equal(u.removed, true);
@@ -1051,12 +1051,71 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     h.b.dealDamage({ source: null, target: u, amount: 1e9, type: 'true' });
     const next = living(h, 'reg_kz_in');
     assert.equal(next.length, 1);
-    close(next[0].s.atk, 500, 'the deploy ATK stack stays on the original members');
+    close(next[0].s.atk, 700, 'the arrival takes the bond ATK: two deployments, +40%');
     const e = tank(h, [9, 4]);
     close(physLoss(h, next[0], e), 100 + 0.65 * next[0].s.atk, 'ON_BUFF_START on the switched-in operator');
     h.run(31);
     close(physLoss(h, next[0], e), 100, 'the arrival window is also 30s');
     assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
+  });
+
+  test('卡西米尔_2: a bench arrival takes the deploy ATK with its cap and is replaced in turn', (t) => {
+    const hand = (slot, id, uid, position = 'MELEE') => ({ slot, id, uid, bonds: ['kazimierzShip'], position });
+    const h = fight(t, {
+      bonds: { kazimierzShip: bond(6, 0) },
+      pieces: [
+        piece('reg_kz_c1', ['kazimierzShip'], { col: 4, skill: null, uid: 1 }),
+        piece('reg_kz_c2', ['kazimierzShip'], { col: 5, skill: null, uid: 2 }),
+        piece('reg_kz_c3', ['kazimierzShip'], { bench: true, skill: null }),
+        piece('reg_kz_c4', ['kazimierzShip'], { bench: true, skill: null }),
+      ],
+      contentInfo: { handPieces: [hand(7, 'reg_kz_c4', 41), hand(8, 'reg_kz_c3', 31)] },
+    });
+    h.step();
+    close(h.unit('reg_kz_c1').s.atk, 700, 'two opening deployments, +40%');
+    h.b.kill(h.unit('reg_kz_c1'));
+    const third = living(h, 'reg_kz_c3')[0];
+    close(third.s.atk, 750, 'the third deployment reaches the +50% cap');
+    close(h.unit('reg_kz_c2').s.atk, 750, 'the same as its teammate');
+    h.b.addLayers('p1', 'kazimierzShip', 10);
+    h.run(0.2);
+    close(third.s.atk, 800, 'a layer change raises the arrival\'s cap too: three deployments, +60%');
+    close(h.unit('reg_kz_c2').s.atk, 800, 'and its teammate\'s');
+    h.b.kill(third);
+    assert.equal(third.removed, true);
+    const fourth = living(h, 'reg_kz_c4');
+    assert.equal(fourth.length, 1, 'the next bench piece replaces the arrival');
+    assert.equal(fourth[0].tileC, 4);
+    close(fourth[0].s.atk, 800, 'four deployments, held at the +60% cap');
+    h.b.kill(fourth[0]);
+    assert.equal(fourth[0].removed, false, 'no piece left: it stays down');
+    assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
+  });
+
+  test('卡西米尔 swapped to bondeffect_kazimierz: an operator fielded during the battle takes the 盟约 effects', (t) => {
+    const h = fight(t, {
+      bondId: 'kazimierzShip', effectId: 'bondeffect_kazimierz',
+      bonds: { kazimierzShip: bond(6, 0) },
+      pieces: [
+        piece('reg_kz_o1', ['kazimierzShip'], { skill: null }),
+        piece('reg_kz_o2', ['kazimierzShip'], { bench: true, skill: null }),
+        piece('reg_kz_o3', [], { bench: true, skill: null }),
+      ],
+    });
+    h.step();
+    const late = h.b.spawnOperator('p1', 'reg_kz_o2', 10, 6);
+    const other = h.b.spawnOperator('p1', 'reg_kz_o3', 10, 8);
+    close(late.s.atk, 750, 'the deploy ATK at its cap');
+    close(other.s.atk, 500, 'not a 卡西米尔 operator');
+    const e = tank(h, [9, 4]);
+    close(physLoss(h, late, e), 100 + 0.3 * late.s.atk, 'the non-blocking true damage');
+    close(physLoss(h, other, e), 100, 'no rider for a non-member');
+    const near = tank(h, [10, 6]);
+    h.step();
+    assert.ok(late.blocking.includes(near));
+    const hp = near.hp;
+    h.run(2.05);
+    close(hp - near.hp, 1.2 * late.s.atk, 'the blocking pulse');
   });
 
   test('卡西米尔_2: periodic output damage adds true damage; ADDITION does not', (t) => {
@@ -1094,19 +1153,31 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     close(physLoss(h, other, e), 100, 'another player\'s operator is not this bond');
   });
 
-  test('卡西米尔 bench switch skips a ranged piece', (t) => {
-    const bench = piece('reg_kz_far', ['kazimierzShip'], { bench: true, position: 'RANGED', profession: 'SNIPER' });
+  test('卡西米尔: only a melee operator is replaced, but the rightmost 卡西米尔 comes in, a ranged one included', (t) => {
+    // the client marks melee owners only (CheckBuildableType MELEE), and the pick checks the bond alone (_checkBuildable false)
     const h = fight(t, {
       bonds: { kazimierzShip: bond(6, 0) },
-      pieces: [piece('reg_kz2', ['kazimierzShip']), bench],
-      contentInfo: { handPieces: [{ slot: 0, id: 'reg_kz_far', bonds: ['kazimierzShip'], position: 'RANGED' }] },
+      pieces: [
+        piece('reg_kz2', ['kazimierzShip']),
+        piece('reg_kz_shot', ['kazimierzShip'], { col: 6, position: 'RANGED', profession: 'SNIPER' }),
+        piece('reg_kz_near', ['kazimierzShip'], { bench: true }),
+        piece('reg_kz_far', ['kazimierzShip'], { bench: true, position: 'RANGED', profession: 'SNIPER' }),
+      ],
+      contentInfo: { handPieces: [
+        { slot: 0, id: 'reg_kz_near', bonds: ['kazimierzShip'], position: 'MELEE' },
+        { slot: 1, id: 'reg_kz_far', bonds: ['kazimierzShip'], position: 'RANGED' },
+      ] },
     });
     h.step();
+    const shot = h.unit('reg_kz_shot');
+    h.b.kill(shot);
+    assert.equal(shot.removed, false, 'a ranged operator is not replaced');
     const u = h.unit('reg_kz2');
     h.b.dealDamage({ source: null, target: u, amount: 1e9, type: 'true' });
-    assert.equal(u.alive, false);
-    assert.equal(u.removed, false);
-    assert.equal(living(h, 'reg_kz_far').length, 0);
+    assert.equal(u.removed, true);
+    assert.equal(living(h, 'reg_kz_far').length, 1, 'the rightmost');
+    assert.equal(living(h, 'reg_kz_near').length, 0);
+    assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
   });
 
   test('卡西米尔 swapped to bondeffect_kazimierz has no bench switch', (t) => {
@@ -1216,7 +1287,7 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     const host = h.unit('reg_eg_host');
     h.b.addBuff(host, {
       key: 'bond:egir:devour', persist: true, allowDead: true,
-      mods: { atkFinal: 80, blockCnt: 2, hpFlat: 300 },
+      mods: { atkFinal: 80, blockCnt: 2, hpFinal: 300 },
     });
     h.b.dealDamage({ source: null, target: host, amount: 1e9, type: 'true' });
     const next = living(h, 'reg_eg_copy');
@@ -1225,10 +1296,11 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     assert.ok(buff, 'the switched-in operator receives the devour buff');
     assert.equal(buff.mods.atkFinal, 80);
     assert.equal(buff.mods.blockCnt, 2);
-    assert.equal(buff.mods.hpFlat, 300);
+    assert.equal(buff.mods.hpFinal, 300);
     close(next[0].s.atk, next[0].base.atk + 80, 'atk final addition');
     close(next[0].s.blockCnt, next[0].base.blockCnt + 2, 'block addition');
-    close(next[0].s.maxHp, next[0].base.maxHp + 300, 'hp final addition');
+    close(next[0].s.maxHp, next[0].base.maxHp * 1.35 + 300, 'the bond HP of its own, then the devoured HP as a 最终加算');
+    close(next[0].hp, next[0].s.maxHp, 'at full HP');
     assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
   });
 
@@ -1785,7 +1857,8 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     assert.equal(note.blocking.length, 1, 'an unselectable held target still fills the note\'s block capacity');
     assert.deepEqual(acquireTargets(h.b, note, note.profile), [alreadyBlocked],
       'with no available block slot, the remaining valid birth-tile target stays selectable');
-    assert.ok(h.runUntil(() => hits.length >= 2, 3), 'the note still attacks a birth-tile target blocked by an operator');
+    // §37.557: the clip is shorter than the interval, so the next strike is one tick later
+    assert.ok(h.runUntil(() => hits.length >= 2, note.s.interval + 2 / 30), 'the note still attacks a birth-tile target blocked by an operator');
     assert.equal(hits[1], alreadyBlocked, 'the note attacks the local target without taking its block link');
     assert.equal(alreadyBlocked.blockedBy, blocker);
     assert.equal(hits.includes(global), false, 'the higher-priority global target remains unselected while local candidates exist');
@@ -1818,14 +1891,15 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     assert.equal(h.b.displace(local, { x: 1, y: 0 }, 1.2), 1.2, 'the local target is moved outside the note\'s attack radius');
     assert.ok(Math.hypot(local.x - note.x, local.y - note.y) > note.profile.attackRangeRadius + 0.1);
     assert.deepEqual(acquireTargets(h.b, note, note.profile), [global], 'after the birth-tile set empties, normal global selection resumes');
-    assert.ok(h.runUntil(() => hits.length >= 2, 3), 'the note attacks the global candidate after local range is empty');
+    // §37.557: the clip is shorter than the interval, so the next strike is one tick later
+    assert.ok(h.runUntil(() => hits.length >= 2, note.s.interval + 2 / 30), 'the note attacks the global candidate after local range is empty');
     assert.equal(hits[1], global);
 
     const lateLocal = tank(h, [12, 8.2]);
     lateLocal.s.flags.unblockable = true;
     assert.deepEqual(acquireTargets(h.b, note, note.profile), [global],
       'a new local enemy after exit does not reactivate birth-tile priority');
-    assert.ok(h.runUntil(() => hits.length >= 3, 3), 'the note continues attacking the global target after a late local spawn');
+    assert.ok(h.runUntil(() => hits.length >= 3, note.s.interval + 2 / 30), 'the note continues attacking the global target after a late local spawn');
     assert.equal(hits[2], global);
     assert.equal(hits.includes(lateLocal), false);
     assert.equal(h.b.errorCount, 0, JSON.stringify(h.b.errors));
@@ -2698,7 +2772,7 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     const tnk = tank(h, [9, 4]);
     const hp0 = tnk.hp;
     h.b.dealDamage({ source: u, target: tnk, amount: 100, type: 'phys' });
-    close(hp0 - tnk.hp, 201, 'arts sees res −1');
+    close(hp0 - tnk.hp, 200, 'the rider arts sees RES 0, not −1');
     const res = tnk.findBuff('bond:arcane:res');
     assert.ok(res);
     close(res.mods.resFlat, -2, 'the phys hit and the rider each drop RES');
@@ -2777,6 +2851,34 @@ describe('规程·序列Ⅰ bonds', { concurrency: 1 }, () => {
     const quiet = tank(low, [9, 2]);
     low.b.dealDamage({ source: low.unit('reg_ar_no'), target: quiet, amount: 50, type: 'phys' });
     assert.equal(quiet.findBuff('bond:arcane:res'), null, 'two players at 2 do not sum to 3');
+  });
+
+  test('奥术 RES cut lowers RES to 0 and adds no arts damage below it', (t) => {
+    const h = fight(t, {
+      bonds: { arcaneShip: bond(3, 0, 2) },
+      pieces: [piece('reg_ar_zero', ['arcaneShip'], { skill: null })],
+    });
+    h.step();
+    // Sourceless hits still cut RES once someone has 3, and they carry no rider.
+    const arts = (e) => {
+      const hp = e.hp;
+      h.b.dealDamage({ source: null, target: e, amount: 1000, type: 'arts' });
+      return hp - e.hp;
+    };
+    const bare = tank(h, [9, 2]);
+    for (let i = 1; i <= 4; i++) close(arts(bare), 1000, `RES 0 hit ${i}`);
+    close(bare.findBuff('bond:arcane:res').mods.resFlat, -4, 'every hit still cuts RES');
+    close(bare.s.res, 0, 'RES stays at its floor of 0');
+    const armored = h.spawn('reg_tank_res', {
+      pos: [8, 2],
+      def: enemyRec({ key: 'reg_tank_res', hp: 1e7, def: 0, res: 20, atk: 0, speed: 0 }),
+    });
+    const losses = [];
+    for (let i = 0; i < 22; i++) losses.push(arts(armored));
+    close(losses[0], 800, 'RES 20');
+    close(losses[10], 900, 'RES 10 after ten cuts');
+    close(losses[20], 1000, 'RES 0 after twenty cuts');
+    close(losses[21], 1000, 'RES −21 deals no more than RES 0');
   });
 
   test('奥术 隐匿 already on an enemy fails inside the range and returns outside it', (t) => {

@@ -34,7 +34,7 @@
 //   leave with her.
 // - S1 重进酒 (MANUAL, data DEFAULT, 25 s): +cnt held at the cast; she and her summons ATK +atk, ASPD +attack_speed, and her
 //   summons' attacks deal arts damage meanwhile ("召唤物伤害类型变为法术"). Passive "召唤物可部署在近战位": placement only.
-// - S2 笑鸣瑟 (MANUAL, data DEFAULT, 2 charges — the cast replaces the attack she is about to make): her attack strikes up to
+// - S2 笑鸣瑟 (MANUAL, data DEFAULT, 2 charges — cast as she is about to attack, on a clip of its own, §37.548): she strikes up to
 //   `value` (2) enemies of her range for atk_scale × ATK arts and 束缚 ling_s2_unmovable.duration s each; every summon of hers
 //   on the field breaks off its attack (its cooldown restarts) and strikes up to 2 enemies of its own range for its skill's
 //   2.atk_scale × its ATK arts + 束缚 2.duration s — stunned / silenced / disarmed ones too (PRTS; `_checkCanUseAblityFlag`
@@ -57,8 +57,9 @@
 
 import { num, talentBb, traitBb, moduleOn, skillRec, batMod, giveSp, up } from '../shared/tier1.js';
 import { summonDeck, holdBuff, tokenStat, summonTriggerArea } from '../shared/summoner.js';
+import { setForm } from '../shared/forms.js';
 import { absoluteRangeKeys } from '../../../targeting.js';
-import { acquireTargets, cutSwing } from '../../../ai.js';
+import { acquireTargets, cutSwing, restartAttackCycle } from '../../../ai.js';
 import { COLS, PROJECTILE_SPEEDS } from '../../../constants.js';
 
 const S1 = 'skchr_ling_1';
@@ -102,6 +103,7 @@ function evolve(battle, t) {
   t.mem.lingAdvanced = true;
   t.hp = t.s.maxHp;
   battle.fx('soul', { x: t.x, y: t.y, id: t.id });
+  setForm(battle, t, 'Evolution');
 }
 
 /** The summons' kit: 禁疗, her skills' effects on them, S3's pulses, the 弦惊 merge. `owner` = 令. */
@@ -119,6 +121,7 @@ function soulKit(t, owner, opts) {
         syncSoul(battle, owner, s, opts);
         if (s.defId === SOUL3) merge(battle, owner, s);
       }, { owner: s });
+      if (s.defId === SOUL3) battle.on('death', (c) => { if (c.unit === s) setForm(battle, s, null); }, { owner: s });   // (after its 'die' event)
       // S1: arts attacks; 高级形态: arts attacks
       battle.on('hit', (c) => {
         if (c.source !== s || !c.dmg || !c.dmg.isAttack || c.dmg.type === 'element') return;
@@ -141,18 +144,24 @@ function soulKit(t, owner, opts) {
   };
 }
 
+/** 弦惊 `s` is taken in by another: it leaves with the client's clip for that (mode Evolution_Die). */
+function absorb(battle, deck, s) {
+  setForm(battle, s, 'Absorbed');
+  deck.withdraw(s, 'absorb');
+}
+
 /** The 弦惊 merge at the deployment of 弦惊 `t` (see the header). */
 function merge(battle, owner, t) {
   const deck = owner.mem.summonDeck;
   if (!deck || !t.rangeKeySet) return;
   const mates = deck.standing().filter((o) => o !== t && o.defId === SOUL3 && !o.mem.lingAdvanced);
   const target = mates.find((o) => t.rangeKeySet.has(tileOf(o)));
-  if (target) { evolve(battle, target); deck.withdraw(t, 'absorb'); return; }
+  if (target) { evolve(battle, target); absorb(battle, deck, t); return; }
   const holders = mates.filter((o) => o.rangeKeySet && o.rangeKeySet.has(tileOf(t)));
   if (!holders.length) return;
   const material = holders.reduce((a, b) => (b.deploySeq > a.deploySeq ? b : a));
   evolve(battle, t);
-  deck.withdraw(material, 'absorb');
+  absorb(battle, deck, material);
 }
 
 /** S2: a summon's synced strike — up to `n` enemies of its range, its skill's 2.atk_scale × ATK arts + 束缚 2.duration s. */
@@ -162,8 +171,8 @@ function syncedStrike(battle, t, { b2 }) {
   const dur = num(tb['2.duration'], num(b2['ling_s2_unmovable.duration']));
   const n = Math.max(1, Math.floor(num(b2.value, 2)));
   const targets = acquireTargets(battle, t, { ...t.profile, maxTargets: n, allInRange: false });
-  cutSwing(t);               // InterruptCharacterAttack: a swing under way is cut (§37.522) …
-  t.atkCd = t.s.interval;   // … and (resetCD) its attack starts over
+  cutSwing(t);                      // InterruptCharacterAttack: a swing under way is cut (§37.522) …
+  restartAttackCycle(battle, t);    // … and (resetCD) its attack starts over
   const strike = (e) => {
     if (!e || !e.alive) return;
     battle.dealDamage(t, e, { amount: t.s.atk * scale, type: 'arts', isSkill: true, tags: ['skill', TAG_S2] });
@@ -195,6 +204,7 @@ export default {
         },
         [S2]: {
           kind: num(s2?.maxChargeTime, 1) > 1 ? 'charges' : 'instant',
+          cast: 'client',   // a strike of its own beside her attacks; her summons strike at the cast (§37.548)
           targeting: { maxTargets: Math.max(1, Math.floor(num(b2.value, 2))) },
           attack: {
             atkScale: num(b2.atk_scale, 1),
@@ -209,7 +219,8 @@ export default {
             for (const t of deck.standing()) syncedStrike(battle, t, opts);
             // 技能结束时回收生命值低于一半的召唤物 (Recycle, 1.2 s after the cast)
             const hp = num(b2.hp_ratio, 0.5);
-            battle.after(RECYCLE_DELAY, () => {
+            // (two ticks on: the clip, as long, and a cast of its own a tick longer (§37.557), is over then and T2's SP is not held back by it [ASSUMED])
+            battle.after(RECYCLE_DELAY + 2 * battle.dt, () => {
               if (!up(unit)) return;
               for (const t of deck.standing()) if (t.hpRatio < hp - 1e-9) deck.recall(t);
             }, { owner: unit });

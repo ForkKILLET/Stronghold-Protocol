@@ -96,8 +96,10 @@ test('2_01 送葬人 S1 铳口收束: ATK +atk; the trait multiplier hits every 
     approx(u.s.atk, u.base.atk * (1 + bb.atk), 'ATK');
     approx(u.s.intervalExact, u.base.bat * 100 / u.s.aspd, 'attack interval unchanged (最终旅程 only)');
     const [front, off] = h.enemies();
-    const hits = dealt(h, u, (x) => x.dmg.isAttack);
     const atks = h.hooksOf('attack').filter((x) => x.attacker === u).length;
+    h.landed();   // §37.558: a shot of 0 lands with the strike; a fixed wait now crosses the next one (§37.557)
+    assert.equal(h.hooksOf('attack').filter((x) => x.attacker === u).length, atks);
+    const hits = dealt(h, u, (x) => x.dmg.isAttack);
     assert.equal(hits.length, 2 * atks, 'one hit per enemy and attack');
     for (const x of hits.filter((y) => y.target === off)) approx(x.amount, u.s.atk * fs, `${id} off-row ×${fs}`);
     for (const x of hits.filter((y) => y.target === front)) approx(x.amount, u.s.atk * fs, `${id} front ×${fs}`);
@@ -116,6 +118,7 @@ test('2_02 赫默 S1 治疗强化·γ型: ATK +atk heals for its duration, no dr
     h.step();
     a.hp = a.s.maxHp * 0.3;
     h.run(1);
+    h.landed(); // §37.558: the heal is still in flight at 1 s
     assert.ok(u.skill.active);
     approx(u.s.atk, u.base.atk * (1 + bb.atk));
     const hh = heals(h, u, (c) => c.target === a);
@@ -185,10 +188,13 @@ test('2_06 莎草 S2 临考发挥: locks the highest-max-HP ally as the only mai
     approx(u.s.intervalExact, (u.base.bat + bb.base_attack_time) * 100 / u.s.aspd, 'base attack time −1.1 s');
     assert.equal(u.profile.heal.count, count0 + bb['attack@chain.extra_value']);
     h.run(u.s.interval * 2.2);
+    h.landed(); // §37.558: the chain lands with the shot, later than the attack hook
     const atks = h.hooksOf('attack').filter((c) => c.attacker === u);
     assert.ok(atks.length >= 2);
     for (const c of atks) assert.equal(c.targets[0], big, 'the locked ally is the only main target');
-    const firstHeals = heals(h, u, (c) => Math.abs(c.t - atks[0].t) < 1e-9 && !(c.opts?.tags || []).length);
+    const plainHeals = heals(h, u, (c) => !(c.opts?.tags || []).length);
+    const t0 = Math.min(...plainHeals.map((c) => c.t));
+    const firstHeals = plainHeals.filter((c) => Math.abs(c.t - t0) < 1e-9);
     assert.equal(firstHeals.length, count0 + bb['attack@chain.extra_value'], 'main target + jumps (one more)');
     // the lock leaves the field ⇒ the skill stops at once; the chain count is restored
     h.b.retreat(big, { reason: 'retreat', permanent: true });
@@ -306,7 +312,7 @@ test('2_10 洛洛 S1 战术咏唱·γ型: ASPD +attack_speed; no overload, no st
     approx(u.s.aspd - u.base.aspd, bb.attack_speed);
     h.run(alt(id).duration / 2 + 1);
     assert.ok(!u.findBuff('rockr:overload'));
-    assert.equal(u.mem.rockLock ?? null, null);
+    assert.equal(u.mem.released ?? null, null);
     h.runUntil(() => !u.skill.active, 40);
     h.run(1);
     assert.equal(statuses(h, 'stun', (c) => c.target === u).length, 0);
@@ -519,6 +525,7 @@ test('2_19 锡人 S1 “老科利”: alchemy unit — 8 s of weaken −atk and 
     usesAlt(u, id);
     h.step();
     assert.equal(started(h, u).length, 1);
+    h.castHits(u);   // the throw comes on the clip's strike frame (§37.548)
     const atk0 = u.s.atk;
     const [g, f, g2, far] = h.enemies();
     h.run(0.5);
@@ -594,6 +601,7 @@ test('modules: removing the elite module changes the trait / talent behaviour th
       const x = h.unit('t_el'), u = h.unit(id);
       x.elem.neural = 900;
       h.runUntil(() => h.hooksOf('attack').some((c) => c.attacker === u), 5);
+      h.landed(); // §37.558: the element recovery rides the heal
       const r = (900 - x.elem.neural) / u.s.atk;
       done(h);
       return r;

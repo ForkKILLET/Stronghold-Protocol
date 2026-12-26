@@ -132,6 +132,7 @@ test('S2 意识联协 (MANUAL, data DEFAULT): 25 s, attack interval 1.6 − 0.6 
     const j3 = h.spawn('enemy_dummy', { pos: [11.5, 10] });
     const out = h.spawn('enemy_dummy', { pos: [11.5, 12.1] });
     cast(u);
+    h.begun(u);
     approx(u.s.interval, 1.6 + b.base_attack_time, `T${tier}: interval`);
     const a0 = h.hooksOf('attack').filter((c) => c.attacker === u).length;
     h.runUntil(() => h.hooksOf('attack').filter((c) => c.attacker === u).length > a0, 2);
@@ -201,6 +202,7 @@ test('S3 无言为真 麻痹付与 and the cap 2: 0.1 s after the cast every ene
     const inside = h.unit(2), outside = h.unit(3);
     for (const a of [inside, outside]) { a.skill.sp = 0; a.skill.charges = 0; }
     cast(u);
+    h.begun(u);
     h.run(0.05);
     // nobody on her range yet: the grant at 0.1 s is kept
     h.run(0.1);
@@ -219,7 +221,7 @@ test('S3 无言为真 麻痹付与 and the cap 2: 0.1 s after the cast every ene
     assert.equal(tagged(h, u, 'mantraOverflow').length, 0, `T${tier}: no overflow yet`);
     // the second: 2 over the cap each ⇒ 溢出麻痹 2 each, one bounce at once each
     const n0 = h.hooksOf('damaged').length;
-    inside.skill.gainSp(999); inside.skill.activate('test');
+    inside.skill.stop(); inside.skill.gainSp(999); inside.skill.activate('test');   // (her clip cut short)
     h.step();
     assert.deepEqual([palsy(e), palsy(near)], [2, 2], `T${tier}: capped at 2`);
     let bounces = h.hooksOf('damaged').slice(n0).filter((c) => c.source === u && (c.dmg.tags || []).includes('mantraOverflow'));
@@ -235,11 +237,11 @@ test('S3 无言为真 麻痹付与 and the cap 2: 0.1 s after the cast every ene
     bounces = h.hooksOf('damaged').slice(n0).filter((c) => c.source === u && (c.dmg.tags || []).includes('mantraOverflow'));
     assert.ok(bounces.length >= 6, `T${tier}: the next one 1.5 s later (${bounces.length})`);
     // the third grant, then no more
-    inside.skill.gainSp(999); inside.skill.activate('test');
+    inside.skill.stop(); inside.skill.gainSp(999); inside.skill.activate('test');   // (her clip cut short)
     h.step();
     assert.equal(u.mem.mantraS3.grants, 0, `T${tier}: 3 grants used`);
     const g = h.hooksOf('statusApplied').filter((c) => c.source === u && c.status === 'palsy').length;
-    inside.skill.gainSp(999); inside.skill.activate('test');
+    inside.skill.stop(); inside.skill.gainSp(999); inside.skill.activate('test');   // (her clip cut short)
     h.step();
     assert.equal(h.hooksOf('statusApplied').filter((c) => c.source === u && c.status === 'palsy').length, g, `T${tier}: no 4th grant`);
     done(h);
@@ -249,6 +251,7 @@ test('S3 无言为真 麻痹付与 and the cap 2: 0.1 s after the cast every ene
 test('S3 无言为真: an enemy holding 3 麻痹 entering her range keeps 2 and bounces the third; 溢出麻痹 left when it leaves the range or the skill ends all bounce at once; a 麻痹免疫 enemy counts the stacks she gives it', () => {
   const { h, u } = field({ tier: 6, elite: true, skill: 2 });
   cast(u);
+  h.begun(u);
   h.run(0.2);   // the grant of 0.1 s finds nobody (kept, never fired again here)
   const e = h.spawn('enemy_dummy', { pos: [10, 12] });   // off her range
   h.b.applyStatus(e, 'palsy', { value: 3 });
@@ -276,6 +279,7 @@ test('S3 无言为真: an enemy holding 3 麻痹 entering her range keeps 2 and 
   const { h: h2, u: u2 } = field({ tier: 6, elite: true, skill: 2, others: [{ uid: 2, chessId: 'chess_char_1_08_a', row: 11, col: 6 }] });
   const imm = h2.spawn('enemy_immune', { pos: [10, 7] });
   cast(u2);
+  h2.begun(u2);
   h2.run(0.2);
   assert.equal(palsy(imm), 0, 'no 麻痹 buff (immune)');
   assert.equal(imm.mem.mantraPalsy, 2, 'counted');

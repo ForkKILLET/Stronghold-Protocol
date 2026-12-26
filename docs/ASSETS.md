@@ -547,7 +547,7 @@ The research JSONs in `docs/research/` (03, 05, 07) define **which** ids are nee
 
 ### BGM
 
-`audio.bgm` / `audio.bossBgm` stay 第二期下半, so an older client and an older manifest keep working. Every other season is `audio.seasons[<season>]` = `{ bgm: { lobby?, combatAlts?, unite? }, bossBgm: { [bossId]: { intro?, loop } } }`. A sub-version whose resolved banks differ from that season is its own key `audio.seasons[<version id>]` (第三期下半 `act3autochess@V3_1_1`); the season key keeps the earlier registry version (第三期上半). `tools/assets/versions.mjs` `seasonMusicSpec` reads each non-default version's built `waves.json` `bgm` (the level's official `bgmEvent`) on its own, not from a hard-coded table: normal levels' `usedBy` rounds 1–7 and 8–13 (`combatAlts[1]` and `[0]`, the same index as `COMBAT_TRACK_SWITCH_ROUND`), boss and hidden levels by `bossId`, escaped levels as `unite`. Versions of one season whose resolved banks agree stay one season entry (both 第一期 versions). A note is only a disagreement inside one version, never between versions. The lobby bank is the activity's `sys.ON_ACTIVITY_LOADED.<season>` — never the version id — when the audio index has it. A split that does not hold inside one version is a plan note and that entry gets no `combatAlts`. Leaves use the same `bgmLeaf` / `flatBgm` path (`audio/bgm/<basename>`).
+`audio.bgm` / `audio.bossBgm` stay 第二期下半, so an older client and an older manifest keep working. Every other season is `audio.seasons[<season>]` = `{ bgm: { lobby?, combatAlts?, unite? }, bossBgm: { [bossId]: { intro?, loop } } }`. A sub-version whose resolved banks differ from that season is its own key `audio.seasons[<version id>]` (规程 3.1.1 `act3autochess@V3_1_1` and 3.1.2 `act3autochess@V3_1_2`, the same banks); the season key keeps the earlier registry version (规程 3.1.0). `tools/assets/versions.mjs` `seasonMusicSpec` reads each non-default version's built `waves.json` `bgm` (the level's official `bgmEvent`) on its own, not from a hard-coded table: normal levels' `usedBy` rounds 1–7 and 8–13 (`combatAlts[1]` and `[0]`, the same index as `COMBAT_TRACK_SWITCH_ROUND`), boss and hidden levels by `bossId`, escaped levels as `unite`. Versions of one season whose resolved banks agree stay one season entry (both 第一期 versions). A note is only a disagreement inside one version, never between versions. The lobby bank is the activity's `sys.ON_ACTIVITY_LOADED.<season>` — never the version id — when the audio index has it. A split that does not hold inside one version is a plan note and that entry gets no `combatAlts`. Leaves use the same `bgmLeaf` / `flatBgm` path (`audio/bgm/<basename>`).
 
 The client (`public/js/versions.js` `musicSeason`) returns the version id only when the loaded manifest lists `audio.seasons[<id>]`, otherwise the season, so an older manifest keeps reading season keys. `resolveBgm` / `uniteKeepsCombat` look up that id's table, then the season's (the id's text before `@`). A version-id table is the whole table: a boss it does not name falls through to the top-level chain, not to the season's other boss.
 
@@ -557,8 +557,8 @@ Current reading of the built waves (the manifest follows the data on the next as
 | --- | --- | --- | --- | --- |
 | act2autochess (top-level, not under `seasons`) | `bat_kazimierz2_2` | `bat_kazimierz2_1` | `corrosion` | today's lobby (the activity-load bank is gone from the current audio index) |
 | act1autochess | `bat_act35side_01` | `bat_act35side_02` | none (`unite: null`) | `sys.ON_ACTIVITY_LOADED.act1autochess` |
-| act3autochess (第三期上半) | `chernobog` | `act3mainss_bat2` | `corrosion` | `sys.ON_ACTIVITY_LOADED.act3autochess` |
-| act3autochess@V3_1_1 (第三期下半) | `act28side1` | `sandbox_2_bossbattle` | `m_bat_act12side_01` | `sys.ON_ACTIVITY_LOADED.act3autochess` (the activity, same file as 上半) |
+| act3autochess (规程 3.1.0) | `chernobog` | `act3mainss_bat2` | `corrosion` | `sys.ON_ACTIVITY_LOADED.act3autochess` |
+| act3autochess@V3_1_1, act3autochess@V3_1_2 (规程 3.1.1, 3.1.2) | `act28side1` | `sandbox_2_bossbattle` | `m_bat_act12side_01` | `sys.ON_ACTIVITY_LOADED.act3autochess` (the activity, same file as 上半) |
 
 第一期's leader ids use the same banks as 第二期 for the ids it has. 规程上半: `boss_1`–`boss_3` `bat_boss_ancestor`, `boss_4` `abyssalhunters`, `boss_6` `bat_boss_vtlionk`, `boss_7` `rl3boss1`, `boss_8`–`boss_10` `act2mainss_boss1` (hidden), `boss_11` / `12` / `13` / `17` `act3autochess_boss`, `boss_14` / `15` / `16` `act3autochess_hideBoss`. 规程下半: `boss_1`–`boss_4`, `boss_6`, `boss_7`, `boss_11` / `12` / `13` / `17` `act3autochess_boss`; `boss_8`–`boss_10` and `boss_14` / `15` / `16` `act3autochess_hideBoss`. Neither table has `boss_5`.
 
@@ -896,16 +896,25 @@ update `26-11-06-12-42-25-70182449`.
   - The parse extracts animation names and durations, event names, `OnAttack` times per animation, and bounds.
   - Attachment paths are checked against the atlas regions.
   - Then the animation-role resolver runs. See `tools/assets/anim-roles.mjs` and research 07 §5.4.
-  - Runtime skill attacks (§34.31) distinguish a cast from a strike. Blemishine S2 uses the verified official
-    mode's Attack / Attack_Down, S3 Skill_3; this does not request the optional effects index. Her Skill_2 has
-    OnAttack and therefore needs that verified mapping even without the index. §35.20 also verifies normal attacks
-    for Texas S1/S2, Vigil S1/S2, Specter the Unchained S1, Reed the Flame Shadow S2 and Nearl the Radiant Knight S2.
-    They select the installed model's attack role (including Begin/End and downward variant), with or without the
-    index. Held loops, own strikes and skill idles retain their existing logic. The alleged Tulip S2 is not an
-    official skill in the local tables (§35.21); no mapping is added for it.
-    Raw effects-index animKey values are not generally skeleton clip names: mode `_replaceAnimPairs` and skin
-    `_animations` are not exported by the current index. Other indexed skills retain their existing roles until
-    those mappings are available [ASSUMED]. No manifest or skeleton metadata is rewritten.
+  - An operator's skills take their clips from the official client, not from the names (DESIGN §37.543):
+    `tools/assets/operator-clips.json`, one row per skill of the 270 operators with a model, applied by
+    `tools/assets/operator-clips.mjs` over the resolver. It holds names only. `tools/local-extract/skill_clips.py` writes
+    it from a local client: the skill prefab (`battle/prefabs/[uc]skills*.ab`: the cast abilities' `_animKey`, a held
+    begin / loop / end, the mode it switches to), that mode of the character prefab (`charpack/<id>.ab`: its attack's
+    clips and the animator hooker's `_replaceAnimPairs`) and the skin's key → clip table (`chararts/<id>.ab`
+    `_animations`, `_mixSettings`). Run it after a client update that adds operators, then `npm run assets`:
+
+    ```bash
+    .venv-extract/bin/python -I tools/local-extract/skill_clips.py --out tools/assets/operator-clips.json --casts tools/assets/operator-casts.json
+    ```
+
+    `--casts` writes how each skill that plays one clip once is timed (the ability's `_timeMode`: 1 its clip's length, 2 its `_cooldown`, 3 a number of the skill's; `_maxAnimScale`,
+    `_selectTargetTiming`, `_additionalTimes`, `_waitAttackEventForAllAttacks`; DESIGN §37.548): the role carries it as
+    `timing`, the data build turns it into `skillCasts` (DATA.md §2).
+
+    The name rules stay for a skill without a row (seven whose prefab the client's bundles lack), for summons and for a
+    plugin's operators; an outfit takes its operator's roles wherever its skeleton has the clips (`public/js/assets.js
+    outfitEntry`; the client's tables of 350 outfits name the same clips but for four).
   - A web enemy model whose clip names mislead the resolver gets the roles of its official battle prefab
     (`tools/assets/spine.mjs PREFAB_SPINE_ROLES`, read from the local client's `battle/enm_pfb_*.ab`: the prefab's anim
     key → clip table and the clip its Spine starts on): 普通囚犯 / 老练囚犯 start on their grey `*3` set (【禁锢】), not
@@ -1076,11 +1085,30 @@ The enemies' attack clip lengths are also a data input: `tools/build-data.mjs` c
 `anims.attack.loop` length and first `hits` time into data/enemies.json `attackAnim` (the sim stands an unblocked
 ranged enemy for that clip, GitHub #58, and strikes every enemy attack at that frame, 0.2.0; docs/DATA.md §9) — rebuild the data after a manifest change that touches them.
 
+### Attack timing (`anims.timing`)
+
+How the official client times a model's ordinary attacks — how far their clip is slowed down, begin clips, attacks without a clip of their own, when
+the targets are picked, the projectile's speed (DESIGN §37.557, §37.558; docs/research/15) — comes from a committed table,
+`tools/assets/attack-timing.json`: { prefab id: { mode: { attack?, blocked? } } }, mode `Default`, an operator's `S1` … `S3` (`S2~`: the stance of a carried
+skill), an enemy's `1`, `2` …. It holds numbers and clip names only. `tools/assets/attack-timing.mjs addAttackTiming` puts the rows on the models as
+`anims.timing` whenever the manifest is written (tools/fetch-assets.mjs); the data build copies them beside the clips (docs/DATA.md §2 `attackAnim`,
+`skillAnims`), and the renderer paces the clips by them (`render/spine.js _how`). A local client writes the table (optional, host-side, never needed to
+run or build the game):
+
+    .venv-extract/bin/python -I tools/local-extract/attack_timing.py --out tools/assets/attack-timing.json
+
+`skill_clips.py --restarts` writes `tools/assets/operator-restarts.json` the same way (the skill roles' `restart`, DESIGN §37.556).
+
 ### The `Roles` object
 
 ```js
 Clip      = { begin: string|null, loop: string, end: string|null, via?: 'combat'|'attackAny'|'skill'|'idle'|'attack' }
 SkillClip = Clip & { index: number /* 0-based skill index */, idle: string|null /* Skill_n_Idle */,
+                     kind?: 'plain'|'cast'|'hold'|'attack' /* an operator's, by the client's own data: below */,
+                     stay?: true, first?: string, last?: string, down?: string, closing?: string,
+                     opening?: { begin, loop, end, seconds },
+                     facing?: { begin?, loop?, down?, idle?, end?, opening? },
+                     lead?: true, carried?: { attack?, idle? }, born?: string, again?: (string|null)[], die?: string,
                      strike?: true /* an enemy's attack-class slot: the attack it is cast in plays this clip */ }
 Roles = {
   idle: string, deploy: string,
@@ -1110,6 +1138,36 @@ Roles = {
 | `idle` | `Idle` (no attack animation at all) |
 
 On a skill clip, `via: 'attack'` means the model has no skill animation, so the attack clip is reused.
+
+`kind` says how the client uses an operator's skill clip (DESIGN §37.543; without it the renderer goes by the names):
+
+| `kind` | `loop` is… |
+|---|---|
+| `plain` | the ordinary attack clip (`via: 'attack'`): the skill has no clip of its own |
+| `cast` | played once as the skill is cast, after `begin` and with `end` right behind it (陈 S1); the attacks before and after it are ordinary ones; `down` in its place toward a target below |
+| `hold` | held for the whole skill, between `begin` and `end` (`closing`, when it has one, plays before `end`: 歌蕾蒂娅 S3) |
+| `attack` | the clip of its attacks; `idle` is the pose between them (null: the ordinary one), `begin` / `end` open and close the skill, `first` / `last` a volley of its attacks, `down` strikes a target below; `opening` is a pose held first, for `seconds` (泥岩 S3 asleep, 谬因 S3 charging, 古米 S2 cooking) |
+
+`facing` holds the clips that take the place of these on an operator deployed facing down (莱伊 S2 is in the mode S2_Down then;
+煌 S3's pose has a downward set).
+
+`born` takes the place of the deploy clip while the skill is equipped (缄默德克萨斯 S2 / S3, 弑君者, 止颂 S2: they start with the
+deployment), `again` that of the 1st, 2nd … redeployment inside the skill (贝洛内 S3 lands and returns), `die` that of the death
+clip while the skill is on (耀骑士临光 S2).
+
+`stage` marks a `begin` clip that is a unit mode of its own before the skill's (司霆惊蛰 S3 lands, 蒂比 takes off): only the attacks wait for it (data
+`skillHolds`). `lead` marks a `begin` clip that is the skill's own start (the client's `_playSkillBeginAnim`): the skill runs from its end on, in the
+simulation too (`skillLeads`, DESIGN §37.550). Any other `begin` belongs to the pose or the cast it leads into.
+
+`carried` holds the clips of every ordinary attack and of the pose between them, where they are others than usual, as long as the
+skill is the equipped one, on or not (引星棘刺 S3, 望 S2, 傀影 S2, 安洁莉娜 S2 / S3: the client's `_defaultModeIndex` puts the operator
+in that mode from its deployment; 凯瑟琳 S1: a mode buff without an end).
+
+A Back model may name a clip in another case or with `_Up` (老鲤, 灰毫); without the clip the unit turns to its Front model.
+
+`stay` marks a `plain` or `cast` skill that leaves the operator in the default mode: its attack pool, downward and
+first-attack clips are the default mode's (`render/attackVariety.js`).
+
 A skill clip may also come from directional-only animations when a model has no undirected ones: for example `Skill_Right_Loop` (`char_279_excu`) or `Skill_Loop_Up` (the Back model of `char_431_ashlok`).
 
 The resolver's full precedence list is in the header of `tools/assets/anim-roles.mjs`.

@@ -264,8 +264,12 @@ test('#16 塞雷娅 S1 急救 (audit): checked at her attack — an ally of her 
   const hits0 = hits();
   assert.ok(h.runUntil(() => u.skill.activations === 1, 2));
   assert.equal(starts(h, u)[0].reason, 'DEFAULT');
+  const cast = h.b.time;
+  assert.ok(h.runUntil(() => !u.skill.pending, 1));
   const heal = h.hooksOf('heal').find((c) => c.source === u && c.target === m);
-  assert.ok(heal, 'healed at once, in place of that attack');
+  assert.ok(heal, 'healed in place of that attack');
+  // (the client plays the skill with her attack clip — ReplacementSkill, `_animKey` Attack: it strikes on frame 17, §37.543)
+  assert.equal(Math.round((h.b.time - cast) * 30), Math.floor(17 * Math.min(1, u.s.interval / (35 / 30))) + 1);
   approx(heal.amount, u.s.atk * s.bb.heal_scale);
   assert.equal(hits(), hits0, 'that attack hit nobody');
   assert.ok(!u.skill.pending);
@@ -335,7 +339,7 @@ test('#8 新约能天使 S2 开火成瘾症: the ally is the highest-仇恨值 o
 // =================================================================================================================
 // #3 忍冬: 叙拉古 隐匿 and her S3 迷彩
 
-test('#3 忍冬 with 6 叙拉古: the bond 隐匿 ends at 32 + 0.4 × layers s; her S3 迷彩 is not 隐匿, keeps all but the enemy she blocks off her, until the next cast', () => {
+test('#3 忍冬 with 6 叙拉古: the bond 隐匿 ends at 32 + 0.4 × layers s; her S3 迷彩 is not 隐匿, is off while she blocks (§37.541), lasts until the next cast', () => {
   const id = 'chess_char_3_18_a', L = 20;
   const h = run({
     defs: { enemies: { enemy_f: dummy('enemy_f', { hp: 1 }), enemy_b: dummy('enemy_b'), enemy_r: dummy('enemy_r', { atk: 50, range: 3, applyWay: 'RANGED', bat: 1 }) }, chess: noGarrison(id) },
@@ -349,6 +353,7 @@ test('#3 忍冬 with 6 叙拉古: the bond 隐匿 ends at 32 + 0.4 × layers s; 
   h.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(h.runUntil(() => u.skill.active, 5));
   h.runUntil(() => !u.skill.active, 20);
+  h.run(0.6);   // her check looks every 0.5 s
   assert.ok(u.s.flags.camou, '迷彩 after the skill (a kill during it)');
   h.runUntil(() => h.b.time >= 32 + 0.4 * L + 0.1, 60);
   assert.ok(!u.s.flags.stealth, 'the bond 隐匿 is over at its time');
@@ -356,19 +361,23 @@ test('#3 忍冬 with 6 叙拉古: the bond 隐匿 ends at 32 + 0.4 × layers s; 
   assert.ok(flagsOf(u) & UF.STEALTH, 'the 迷彩 shows (see-through)');
   const r = h.spawn('enemy_r', { pos: [11, 6] });
   assert.equal(canTargetAlly(r, u, true), false, 'and works (no ranged target)');
-  // an enemy she blocks: only that one may attack her — 迷彩, like 隐匿, is not lifted by blocking (PRTS 异常效果)
+  // an enemy she blocks: her 迷彩 goes at the next check, everybody may attack her; it comes back when she blocks nobody
   u.skill.charges = 0; u.skill.sp = 0; // (her SP is full again by now: no new cast on that enemy yet)
   const b = h.spawn('enemy_b', { pos: [10, 4] });
-  h.step(2);
+  h.run(0.6);
   assert.equal(b.blockedBy, u);
-  assert.ok(flagsOf(u) & UF.STEALTH, 'blocking: still shown camouflaged');
-  assert.equal(canTargetAlly(b, u, true), true, 'the enemy she blocks may target her');
-  assert.equal(canTargetAlly(r, u, true), false, 'the ranged enemy still may not');
+  assert.ok(!(flagsOf(u) & UF.STEALTH), 'blocking: shown as usual');
+  assert.deepEqual([canTargetAlly(b, u, true), canTargetAlly(r, u, true)], [true, true], 'the enemy she blocks and the ranged one may target her');
   h.run(3);
-  assert.equal(h.hooksOf('damaged').filter((c) => c.source === r && c.target === u).length, 0, 'and does not');
+  assert.ok(h.hooksOf('damaged').some((c) => c.source === r && c.target === u), 'and it does');
+  h.b.kill(b, null);
+  h.run(0.6);
+  assert.ok(u.s.flags.camou && !canTargetAlly(r, u, true), 'camouflaged again');
   // it lasts until her next cast
+  h.spawn('enemy_b', { pos: [10, 5] });
   fill(u);
   assert.ok(h.runUntil(() => u.skill.activations === 2, 5));
+  h.begun(u);
   assert.ok(!u.s.flags.camou, 'the next cast ends it');
   done(h);
 });
@@ -386,6 +395,7 @@ test('#3 伪装服 (timed 隐匿) on 忍冬 is neither made permanent nor stripp
   h.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(h.runUntil(() => u.skill.active, 5));
   h.runUntil(() => !u.skill.active, 20);
+  h.run(0.6);
   assert.ok(u.s.flags.camou);
   h.b.dealDamage(null, u, { amount: 10, type: 'true' }); // 伪装服: the first damage taken ⇒ 隐匿 for its duration
   const cloak = u.findBuff('stealth');
@@ -398,6 +408,7 @@ test('#3 伪装服 (timed 隐匿) on 忍冬 is neither made permanent nor stripp
   fill(u);
   h.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(h.runUntil(() => u.skill.activations === 2, 5));
+  h.begun(u);
   assert.ok(!u.s.flags.camou && u.s.flags.stealth, 'the cast strips the 迷彩, not a 隐匿');
   done(h);
 });

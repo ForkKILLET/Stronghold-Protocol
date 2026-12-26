@@ -112,7 +112,7 @@ test('阿 爆发剂 1e16 攻击次数 with zero damage finishes', async () => {
     fx() {},
   };
   const t0 = Date.now();
-  kit.skills.skchr_haak_2.onStart({ battle, unit });
+  kit.skills.skchr_haak_2.onOpen({ battle, unit, hit: 0, hits: 1 });
   assert.equal(hits, dataBound(officialTextMax('attack-times')));
   assert.equal(ally.alive, true);
   assert.ok(Date.now() - t0 < 1000, `haak ${Date.now() - t0}ms`);
@@ -205,9 +205,17 @@ test('雪猎 1e16 连击 with zero attack finishes', async () => {
   const unit = { id: 'u', alive: true, rangeKeys: [], profile: {}, s: { atk: 0 }, x: 0, y: 0, mem: {} };
   const t0 = Date.now();
   kit.skill.onStart({ battle, unit });
-  assert.ok(onHit);
-  onHit({ target });
-  assert.equal(hits, dataBound(officialTextMax('combo')));
+  // the arrows leave on the clip's strike frames (§37.548), as many in all as the text says
+  for (const strikes of [1, 2]) {
+    hits = 0;
+    for (let hit = 0; hit < strikes; hit++) {
+      onHit = null;
+      kit.skill.onCast({ battle, unit, hit, hits: strikes, targets: [target] });
+      assert.ok(onHit);
+      onHit({ target });
+    }
+    assert.equal(hits, dataBound(officialTextMax('combo')));
+  }
   assert.equal(target.alive, true);
   assert.ok(Date.now() - t0 < 1000, `snhunt ${Date.now() - t0}ms`);
 });

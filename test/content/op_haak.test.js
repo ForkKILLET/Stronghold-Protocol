@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeBattle, enemyRec, checkInvariants } from '../helpers/battleHarness.js';
+import { clientCast } from '../../server/sim/skills.js';
 import { KITTED_CHARS, OPERATOR_KITS, KITS } from '../../server/sim/content/kits/index.js';
 import { diyPool, validateDiyPicks } from '../../shared/diy.js';
 
@@ -230,8 +231,13 @@ test('S2 爆发剂·γ型 (MANUAL, data DEFAULT, 30 s): 15 physical hits of 500 
     u.skill.gainSp(999);
     h.spawn('enemy_dummy', { pos: [9, 6] });
     assert.ok(h.runUntil(() => u.skill.active, 3), 'cast');
+    const cast = u.skill.lastStart;
+    assert.ok(h.opened(u));
     const shots = h.hooksOf('damaged').filter((c) => c.source === u && c.dmg?.tags?.includes('haak:stim'));
     assert.equal(shots.length, 15, '15 hits');
+    // §37.557: frame 19 of the opening clip is reached a tick later; the 0.03 s volley follows that strike
+    const open = clientCast(u.def, u.s.intervalExact);
+    assert.deepEqual(shots.map((c) => Math.round((c.t - cast) * 30)), open.hits.map((s) => Math.round(s * 30)), 'from the opening clip, 0.03 s apart (§37.550)');
     assert.ok(shots.every((c) => c.target === liskam && c.type === 'phys' && c.dmg.isSkill), '雷蛇, physical skill damage');
     for (const c of shots) approx(c.amount, Math.max(500 - def0, 25), 'max(500 − DEF, 5 %)');
     // 受击回复: +1 SP per hit (雷蛇's own 战术防御 "受到攻击时…回复…1点技力" answers each hit too)
@@ -256,6 +262,7 @@ test('爆发剂 edge cases: a low-DEF ally can be knocked out by the volley (he 
     u.skill.gainSp(999);
     h.spawn('enemy_dummy', { pos: [9, 6] });
     assert.ok(h.runUntil(() => u.skill.active, 3));
+    assert.ok(h.opened(u));
     const shots = h.hooksOf('damaged').filter((c) => c.source === u && c.target === texas);
     assert.ok(!texas.alive && shots.length < 15, `德克萨斯 (DEF 260) knocked out after ${shots.length} hits`);
     assert.ok(u.findBuff('haak:s2:self'), 'his own part');
@@ -266,6 +273,7 @@ test('爆发剂 edge cases: a low-DEF ally can be knocked out by the volley (he 
     u.skill.gainSp(999);
     h.spawn('enemy_dummy', { pos: [10, 6] });
     assert.ok(h.runUntil(() => u.skill.active, 3), 'cast: the DEFAULT rule needs an enemy only');
+    assert.ok(h.opened(u));
     assert.equal(h.hooksOf('damaged').filter((c) => c.dmg?.tags?.includes('haak:stim')).length, 0, 'no volley');
     assert.equal(u.findBuff('haak:s3:self'), null, 'no buff');
     done(h);
@@ -282,6 +290,7 @@ test('S3 爆发剂·榴莲味 (MANUAL, data DEFAULT, 20 s): the same volley, the
     u.skill.gainSp(999);
     h.spawn('enemy_dummy', { pos: [10, 6] });
     assert.ok(h.runUntil(() => u.skill.active, 3), 'cast');
+    assert.ok(h.opened(u));
     assert.equal(h.hooksOf('damaged').filter((c) => c.source === u && c.target === yak && c.dmg?.tags?.includes('haak:stim')).length, 15, '角峰 (beside, ahead diagonal) takes the volley');
     approx(yak.s.atk, atk0 * (1 + sk.bb.atk), 'its ATK');
     assert.equal(yak.s.aspd, aspd0 + sk.bb.attack_speed, 'its ASPD');

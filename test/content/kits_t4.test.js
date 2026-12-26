@@ -79,8 +79,11 @@ test('信仰搅拌机 S3 start reloads other 拉特兰 operators (Lv4 +2 / elite
     h.step();
     const ins = h.unit('chess_char_1_01_a'), mix = h.unit(id);
     assert.ok(ins.skill.activate('test', { free: true }));
+    h.begun(ins);
+    ins.atkCd = 1e9;
     const before = ins.skill.ammoLeft;
     assert.ok(mix.skill.activate('test', { free: true }));
+    h.begun(mix);
     assert.equal(ins.skill.ammoLeft, before + D(id).skill.bb.ammo);
   }
 });
@@ -126,7 +129,7 @@ test('莫斯提马 S3: ripple hits every enemy in range, ATK +90 %, knock-back; 
   checkInvariants(h.b);
 });
 
-test('耶拉 S2: two drones ramp independently on two targets, ATK up; 低眉 +16 % with ground tiles; cold procs', () => {
+test('耶拉 S2: both drones on her target, not one each; both leave for the next one when it falls; ATK up; 低眉 +16 % with ground tiles; cold procs', () => {
   const id = 'chess_char_4_03_a', bb = D(id).skill.bb, t0 = D(id).talents[0].bb, tr = D(id).traitBb;
   const h = makeBattle({ defs: { enemies: { enemy_dummy: dummy() } }, units: [{ chessId: id, row: 10, col: 3 }], timeLimit: 120, hooks: ['damaged', 'statusApplied'], captureNoisy: true, seed: 11 });
   h.step();
@@ -139,13 +142,16 @@ test('耶拉 S2: two drones ramp independently on two targets, ATK up; 低眉 +1
   h.run(8);
   const hits = dmgBy(h, u).slice(n0);
   const drones = hits.filter((c) => c.dmg?.tags?.includes('kjera:drone'));
-  const onA = drones.filter((c) => c.target === a).map((c) => c.amount), onB = drones.filter((c) => c.target === b).map((c) => c.amount);
-  assert.ok(onA.length >= 3 && onB.length >= 3, 'both locked targets attacked');
+  const t = drones[0].target, other = t === a ? b : a;
+  assert.ok(drones.length >= 12 && drones.length % 2 === 0 && drones.every((c) => c.target === t), 'two hits a volley, one enemy');
   const atk = u.s.atk;
-  approx(onA[0], atk * tr.init_atk_scale, 1e-6, 'ramp start');
-  approx(onA[1], atk * (tr.init_atk_scale + tr.delta_atk_scale), 1e-6, 'ramp +15 %');
-  approx(onB[0], atk * tr.init_atk_scale, 1e-6, 'second drone starts its own ramp');
-  approx(onB[1], atk * (tr.init_atk_scale + tr.delta_atk_scale), 1e-6, 'second drone ramps on its own');
+  const extra = drones.filter((c, i) => i % 2 === 1).map((c) => c.amount);   // (the second drone of each volley)
+  extra.slice(0, 4).forEach((x, i) => approx(x, atk * (tr.init_atk_scale + i * tr.delta_atk_scale), 1e-6, 'the extra drone ramps on its own, from init'));
+  h.b.kill(t, null);
+  h.run(3);
+  const next = dmgBy(h, u).slice(n0).filter((c) => c.dmg?.tags?.includes('kjera:drone') && c.target === other).map((c) => c.amount);
+  assert.ok(next.length >= 4, 'both on the other enemy now');
+  [0, 0, 1, 1].forEach((k, i) => approx(next[i], atk * (tr.init_atk_scale + k * tr.delta_atk_scale), 1e-6, 'another enemy: both ramps restart'));
   const body = hits.filter((c) => c.dmg?.isAttack && !c.dmg.isSkill);
   assert.ok(body.length >= 1 && body.some((c) => Math.abs(c.amount - atk) < 1e-4), 'her own hit stays at 100% ATK');
   h.run(15);
@@ -290,6 +296,7 @@ test('瑰盐 S2: allies in range take 80 % of phys/arts damage now, 20 % as 5 s 
   h.run(0.3);
   approx(ally.s.healingTakenMul, t0.heal_scale, 1e-9);
   assert.ok(u.skill.activate('test', { free: true }));
+  h.begun(u);
   approx(u.s.interval, u.base.bat + bb.base_attack_time, 1e-9);
   const before = noisy(h, 'damaged').length;
   h.b.dealDamage(null, ally, { amount: 1000, type: 'arts' });
@@ -381,7 +388,8 @@ test('阿罗玛: first attack ×1.1 + 2.5 s levitation; S2: +ATK and landing dam
   assert.ok(noisy(h, 'statusApplied').some((c) => c.target === e && c.status === 'levitate' && c.duration === t0.levitate_duration));
   // a second enemy: skill on before it is bubbled → landing damage
   assert.ok(u.skill.activate('test', { free: true }));
-  const e2 = h.spawn('enemy_dummy', { pos: [10, 7] }); // on her line: struck by the next attack too (轰击术师)
+  h.begun(u);
+  const e2 = h.spawn('enemy_dummy', { pos: [10, 7] }); // skill is on before she bubbles it (landing is skillActive)
   approx(u.s.atk, u.base.atk * (1 + bb.atk), 1e-9);
   h.runUntil(() => dmgBy(h, u, (c) => c.dmg?.tags?.includes('landing')).length >= 1, 15);
   const land = dmgBy(h, u, (c) => c.dmg?.tags?.includes('landing'));
@@ -426,6 +434,7 @@ test('凯瑟琳: 2 placed support devices shield allies (20 % of her HP), 6 %/s 
   assert.ok(ally.findBuff('cathy:shield').shield > left + u.s.maxHp * tb.shield_ratio_each_trigger * 0.99, 'refills 6 %/s');
   // S2
   assert.ok(u.skill.activate('test', { free: true }));
+  h.begun(u);
   approx(u.s.maxHp, u.base.maxHp * (1 + bb.max_hp), 1e-9);
   const a0 = noisy(h, 'attack').filter((c) => c.attacker === u).length;
   h.b.dealDamage(null, ally, { amount: 1e5, type: 'phys' }); // breaks the shield (and more)
@@ -520,6 +529,7 @@ test('灵知 S2: 130 % ATK arts + 2.5 s cold to all in range; fully charged cast
   assert.ok(h.runUntil(() => u.skill.charges === u.skill.maxCharges, 30));
   const a = h.spawn('enemy_dummy', { pos: [10, 4] }), b = h.spawn('enemy_dummy', { pos: [11, 5] });
   assert.ok(h.runUntil(() => u.skill.activations >= 1, 5));
+  const hits = [h.castHits(u)];
   const burst = dmgBy(h, u, (c) => c.dmg?.tags?.includes('burst'));
   assert.equal(burst.length, 2, 'both enemies');
   approx(burst[0].amount, u.s.atk * bb.atk_scale, 1e-6);
@@ -528,13 +538,13 @@ test('灵知 S2: 130 % ATK arts + 2.5 s cold to all in range; fully charged cast
   approx(a.findBuff('gnosis:fragile').mods.dmgTakenMul, t0.damage_scale_freeze, 1e-9, 'frozen ×2 fragile');
   // next (single-charge) cast only chills once per enemy
   assert.ok(h.runUntil(() => u.skill.activations >= 2, 20));
-  const starts = noisy(h, 'skillStart').filter((c) => c.unit === u).map((c) => c.t);
+  hits.push(h.castHits(u));
   const colds = (T) => noisy(h, 'statusApplied').filter((c) => c.source === u && c.status === 'cold' && c.duration === bb.cold && c.t === T).length;
   const freezes = (T) => noisy(h, 'statusApplied').filter((c) => c.source === u && c.status === 'freeze' && c.t === T).length;
   // charged: two colds on each of the two enemies — each enemy's pair becomes one freeze (友方寒冷 「两两一对」, since 0.2.0)
-  assert.equal(colds(starts[0]), 2, 'charged: the first cold on each enemy lands as a cold');
-  assert.equal(freezes(starts[0]), 2, 'charged: the second cold on each enemy turns the pair into a freeze');
-  assert.equal(colds(starts[1]), 2, 'single charge: one cold each');
+  assert.equal(colds(hits[0]), 2, 'charged: the first cold on each enemy lands as a cold');
+  assert.equal(freezes(hits[0]), 2, 'charged: the second cold on each enemy turns the pair into a freeze');
+  assert.equal(colds(hits[1]), 2, 'single charge: one cold each');
   // normal attacks chill for 1 s
   assert.ok(noisy(h, 'statusApplied').some((c) => c.source === u && c.status === 'cold' && c.duration === t0.cold));
   checkInvariants(h.b);
@@ -577,6 +587,7 @@ test('莱恩哈特 S2: 170 % ATK arts to all enemies in the wider skill range + 
   h.run(0.2);
   assert.equal(u.findBuff('lionhd:t1').mods.atkPct, t0.atk * 1, 'one enemy in the normal range');
   assert.ok(h.runUntil(() => u.skill.activations >= 1, 30));
+  h.castHits(u);
   const burst = dmgBy(h, u, (c) => c.dmg?.tags?.includes('burst'));
   assert.ok(burst.some((c) => c.target === outR), 'reaches the wider range');
   approx(burst[0].amount, u.s.atk * bb.atk_scale * 0.5, 1e-6);
@@ -595,17 +606,21 @@ test('同名效果取最高: two 灵知 never compound 坚冰, two 莱恩哈特 
   const both = g.b.allyUnits.filter((u) => u.def.id === gn);
   assert.equal(both.length, 2, 'two 灵知 on the board');
   const e = g.spawn('enemy_dummy', { pos: [10, 4] });
-  let seen = 0;
+  let seen = 0, sawFreeze = false;
   for (let i = 0; i < 120; i++) { // 4 s: chilled / frozen by both
     g.step();
     const fr = e.buffs.filter((b) => String(b.key).startsWith('gnosis:fragile'));
     assert.ok(fr.length <= 1, `one 坚冰 instance (${fr.map((b) => b.key)})`);
     if (!fr.length) continue;
     seen++;
-    const want = e.s.flags.freeze ? t0.damage_scale_freeze : t0.damage_scale_cold;
-    approx(e.s.dmgTakenMul, fr[0].mods.dmgTakenMul, 1e-9, 'the only damage-taken modifier');
-    assert.ok(e.s.dmgTakenMul <= t0.damage_scale_freeze + 1e-9 && fr[0].mods.dmgTakenMul >= want - 1e-9, `never ${t0.damage_scale_cold}² / ${t0.damage_scale_freeze}² (${e.s.dmgTakenMul})`);
+    const mul = fr[0].mods.dmgTakenMul;
+    approx(e.s.dmgTakenMul, mul, 1e-9, 'the only damage-taken modifier');
+    // §37.558: the hit that freezes lands between the 0.1 s 坚冰 pulses, so the cold-scale buff (0.15 s) is still the one up for that one pulse
+    assert.ok(mul <= t0.damage_scale_freeze + 1e-9, `never ${t0.damage_scale_cold}² / ${t0.damage_scale_freeze}² (${mul})`);
+    if (e.s.flags.freeze && mul >= t0.damage_scale_freeze - 1e-9) sawFreeze = true;
+    else assert.ok(mul >= t0.damage_scale_cold - 1e-9, `cold scale until the aura refreshes (${mul})`);
   }
+  assert.ok(sawFreeze, 'frozen: the freeze scale, once the 0.1 s aura refreshes');
   assert.ok(seen > 30, `坚冰 was up (${seen})`);
   const lh = 'chess_char_4_14_a', bb = D(lh).skill.bb;
   const h = makeBattle({ defs: { enemies: { enemy_dummy: dummy({ res: 50 }) } }, units: [{ chessId: lh, row: 10, col: 3 }, { chessId: lh, row: 11, col: 3 }], timeLimit: 60, hooks: [] });
@@ -615,6 +630,7 @@ test('同名效果取最高: two 灵知 never compound 坚冰, two 莱恩哈特 
   const x = h.spawn('enemy_dummy', { pos: [10, 5] });
   h.step();
   for (const u of two) assert.ok(u.skill.activate('test', { free: true }), 'S2 cast');
+  for (const u of two) h.castHits(u);
   assert.equal(x.buffs.filter((b) => String(b.key).startsWith('lionhd:res')).length, 1, 'one RES cut');
   approx(x.s.res, 50 * (1 + bb.magic_resistance), 1e-9, 'RES −8 % once, not twice');
   h.run(bb.duration + 0.1);
@@ -631,6 +647,7 @@ test('录武官 S2: healed allies regain 80 HP whenever damaged for 10 s; 学成
   approx(u.skill.sp, sp0 + t0.sp, 1e-9);
   approx(u.s.aspd, u.base.aspd + t0.attack_speed, 1e-9);
   assert.ok(u.skill.activate('test', { free: true }));
+  h.begun(u);
   approx(u.s.atk, u.base.atk * (1 + bb.atk), 1e-9);
   h.b.dealDamage(null, ally, { amount: ally.s.maxHp * 0.6, type: 'true' });
   h.runUntil(() => ally.findBuff(`reckpr:guard:${u.id}`), 5);
@@ -884,6 +901,7 @@ test('卡涅利安 / 蜜蜡 elite trait: keep DEF +100 % / RES +10 during the sk
     h.step();
     const u = h.unit(id);
     u.skill.activate('test', { free: true });
+    h.begun(u);
     approx(u.s.def, u.base.def * (1 + tb[`${pre}[buff].def`]), 1e-9, id);
     approx(u.s.res, u.base.res + tb[`${pre}[buff].magic_resistance`], 1e-9, id);
   }
@@ -1026,14 +1044,15 @@ test('缄默德克萨斯: a kill by the deploy burst itself (redeploy) ⇒ full 
   checkInvariants(h.b);
 });
 
-test('耶拉 S2: against a lone enemy both drones lock it and ramp independently', () => {
+test('耶拉 S2: against a lone enemy both drones lock it, each with its own ramp', () => {
   const id = 'chess_char_4_03_a', tr = D(id).traitBb;
   const h = makeBattle({ defs: { enemies: { enemy_dummy: dummy() } }, units: [{ chessId: id, row: 10, col: 3 }], timeLimit: 120, hooks: ['damaged', 'attack'], captureNoisy: true, seed: 11 });
   h.step();
   const u = h.unit(id);
   h.spawn('enemy_dummy', { pos: [10, 4] });
   assert.ok(h.runUntil(() => u.skill.active, 60));
-  const n0 = dmgBy(h, u).length;
+  const n0 = dmgBy(h, u).length, before = u.trait.funnelScale;
+  assert.ok(before > tr.init_atk_scale, 'she attacked it before the skill');
   h.run(4);
   const hits = dmgBy(h, u).slice(n0);
   const drones = hits.filter((c) => c.dmg?.tags?.includes('kjera:drone'));
@@ -1042,8 +1061,8 @@ test('耶拉 S2: against a lone enemy both drones lock it and ramp independently
   const volleys = [...byT.values()];
   assert.ok(volleys.length >= 3);
   assert.ok(volleys.every((v) => v.length === 2), 'two drone hits per tick');
-  approx(volleys[0][0], tr.init_atk_scale, 1e-6);
-  approx(volleys[0][1], tr.init_atk_scale, 1e-6, 'second drone starts its own ramp');
+  approx(volleys[0][0], Math.min(tr.max_atk_scale, before + tr.delta_atk_scale), 1e-6, "her own drone's ramp goes on");
+  approx(volleys[0][1], tr.init_atk_scale, 1e-6, 'the extra drone starts its own');
   approx(volleys[1][1], tr.init_atk_scale + tr.delta_atk_scale, 1e-6);
   const full = u.s.atk * u.s.atkScaleMul;
   assert.ok(hits.some((c) => c.dmg?.isAttack && !c.dmg.isSkill && Math.abs(c.amount - full) < 1e-4), 'body at 100% ATK');
@@ -1169,6 +1188,7 @@ test('elite (精锐) kits read the Lv7 blackboard: skill magnitudes differ from 
     const [h, u, bb] = mk(id);
     assert.notDeepEqual(bb, D(id.replace(/_b$/, '_a')).skill.bb, `${id}: Lv7 blackboard differs`);
     assert.ok(u.skill.activate('test', { free: true }), id);
+    h.begun(u);
     check(u, bb);
     checkInvariants(h.b);
   }
@@ -1180,6 +1200,7 @@ test('elite (精锐) kits read the Lv7 blackboard: skill magnitudes differ from 
     const [h, u, bb] = mk('chess_char_4_13_b');
     const e = h.spawn('enemy_dummy', { pos: [10, 4] });
     assert.ok(h.runUntil(() => u.skill.activations >= 1, 20));
+    h.castHits(u);
     // §37.522: the attack that applied 寒冷 strikes 0.5 s later, so 坚冰 is still up at this burst.
     // The skill magnitude is the stated amount (before that dmgTakenMul): atk × Lv7 atk_scale.
     approx(dmgBy(h, u, (c) => c.dmg?.tags?.includes('burst'))[0].dmg.amount, u.s.atk * bb.atk_scale);
@@ -1190,6 +1211,7 @@ test('elite (精锐) kits read the Lv7 blackboard: skill magnitudes differ from 
     const [h, u, bb] = mk('chess_char_4_14_b', { defs: { enemies: { enemy_dummy: dummy({ res: 50 }) } } });
     const e = h.spawn('enemy_dummy', { pos: [10, 5] });
     assert.ok(h.runUntil(() => u.skill.activations >= 1, 30));
+    h.castHits(u);
     approx(e.s.res, 50 * (1 + bb.magic_resistance));
   }
   // 录武官: 120 HP per hit taken
@@ -1242,6 +1264,7 @@ test('焰尾 S3 dodge stacks independently with the 卡西米尔 aura (elite 80 
     const u = h.unit(id);
     const e = h.spawn('enemy_dummy', { pos: [12, 9] });
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     let landed = 0;
     const N = 3000;
     for (let i = 0; i < N; i++) if (h.b.dealDamage(e, u, { amount: 1, type: i % 2 ? 'phys' : 'arts', isAttack: true }) > 0 || u.hp < u.s.maxHp) { landed++; u.hp = u.s.maxHp; }

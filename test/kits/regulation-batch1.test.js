@@ -219,6 +219,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     const b = foe(h, [11, 7], { hpMul: 80 });
     h.step();
     cast(u);
+    h.castHits(u);
     const one = u.s.atk * s2.atk_scale;
     close(a.s.maxHp - a.hp, one, 0.05, 'liesel far a');
     close(b.s.maxHp - b.hp, one, 0.05, 'liesel far b');
@@ -238,6 +239,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     const control = foe(h2, [9, 9], { hpMul: 20 });
     h2.step();
     cast(u2);
+    h2.castHits(u2);
     const hit = u2.s.atk * s2.atk_scale * boost * 3;
     close(c1.s.maxHp - c1.hp, hit, 0.05, 'liesel cluster 1');
     close(c2.s.maxHp - c2.hp, hit, 0.05, 'liesel cluster 2');
@@ -309,6 +311,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
       checkCar();
       u.skill.setSpTotal(u.skill.spCost);
       h.step();
+      h.begun(u);
       assert.equal(car.s.blockCnt, 2);
       assert.equal(car.profile.noAttack, true);
       assert.ok(h.runUntil(() => !car.alive, 20));
@@ -325,6 +328,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
       assert.ok(h.battle.redeploy(u));
       checkCar();
       cast(u);
+      h.begun(u);
       assert.equal(car.profile.noAttack, true);
       h.battle.kill(car);
       h.run((elite ? 15 : 17) + 0.5);
@@ -350,6 +354,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     const u = h.unit(1);
     const car = h.unit(2);
     cast(u);
+    h.castHits(u);
     assert.equal(car.alive, false);
     assert.ok(wrecks(h, u).length > 0);
     const obstacle = h.battle.spawnDevice('occupied', 10, 6);
@@ -382,7 +387,8 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     const carHp = car.base.maxHp;
     const trash = mergedBb(car.def);
     cast(u);
-    close(h.battle.players[0].dp - dp0, s1.cost, 1e-6, 'mitm s1 dp');
+    close(h.battle.players[0].dp - dp0, s1.cost, 1e-6, 'mitm s1 dp');   // the DP at the cast, the car on the strike frame
+    h.castHits(u);
     close(hp0 - e.hp, u.s.atk * s1.aoe_damage_scale, 0.05, 'mitm s1 blast');
     assert.equal(cars(h, u).length, 0);
     const ws = wrecks(h, u);
@@ -407,6 +413,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     assert.ok(car2);
     const block0 = car2.s.blockCnt;
     cast(m);
+    h2.begun(m);
     const talentBlock = mergedBb(car2.def).block_cnt || 0;
     close(car2.s.def, car2.base.def * (1 + s2['mitm_s_2[to_token].def']), 0.05, 'car s2 def');
     assert.equal(car2.s.blockCnt, block0 + (s2['mitm_s_2[to_token].block_cnt'] - talentBlock));
@@ -492,6 +499,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     t1.hp = t1.s.maxHp * 0.1;
     line.forEach((a, i) => { a.hp = a.s.maxHp * (0.2 + i * 0.2); });
     cast(t1);
+    h2.begun(t1);
     assert.equal(t1.s.aspd, t1.base.aspd + s1.attack_speed);
     const n = [];
     h2.battle.on('heal', (ctx) => {
@@ -516,7 +524,7 @@ describe('regulation batch 1 kits', { concurrency: 1 }, () => {
     }, { priority: -100 });
     cast(t2);
     close(t2.hp, full * (1 - s2['turdus_s2[self_damage].hp_ratio']), 0.05, 'turdus s2 self damage');
-    assert.ok(pal.findBuff('camou'), 'camouflage');
+    struck(h3, () => pal.s.flags.camou, 1);   // the heal leaves on 0.6 s (turdus.test.js) and flies two tiles (§37.558), the 迷彩 at its first check 0.1 s later
     h3.run(1.2);
     assert.ok(hot.includes(pal.id), 'hot tick');
   });

@@ -60,7 +60,8 @@
 
 import { num, talentBb, skillRec, up } from '../shared/tier1.js';
 import { summonDeck, holdBuff, tokenStat, summonTriggerArea } from '../shared/summoner.js';
-import { acquireTargets } from '../../../ai.js';
+import { setForm } from '../shared/forms.js';
+import { acquireTargets, intervalOver, restartAttackCycle } from '../../../ai.js';
 import { aggregateMods } from '../../../buffs.js';
 import { dirVec } from '../../../dir.js';
 import { COLS } from '../../../constants.js';
@@ -125,11 +126,11 @@ function barrier(battle, u, owner, ratio) {
 /** 协同攻击: every 桑特拉 of the field that can answer `asker` shoots its link and asks the others in turn (see the header). */
 function relayLink(battle, asker, target, seen) {
   for (const r of battle.allyUnits) {
-    if (r.kind !== 'token' || r.defId !== TOWER3 || seen.has(r) || !up(r) || !r.canAct || r.s.flags.disarm || r.atkCd > 1e-9) continue;
+    if (r.kind !== 'token' || r.defId !== TOWER3 || seen.has(r) || !up(r) || !r.canAct || r.s.flags.disarm || !intervalOver(r, battle.tickCount)) continue;
     if (!r.rangeKeySet || !r.rangeKeySet.has(asker.tileR * COLS + asker.tileC)) continue;
     if (acquireTargets(battle, r, r.profile).length) continue;
     seen.add(r);
-    r.atkCd = r.s.interval;
+    restartAttackCycle(battle, r);
     const amount = r.s.atk * num(tokTalent(r.def, 'prism_atk_scale')?.bb?.prism_atk_scale, 1);
     battle.addProjectile({
       from: r, target: asker, speed: LINK_SPEED, visual: 'bolt', source: r, hitDead: true,
@@ -253,6 +254,7 @@ export default {
             holdBuff(battle, s, 'radian:s1:tower', skillOn(unit, S1), { defPct: num(b1.def) });
             holdBuff(battle, s, 'radian:s2:tower', skillOn(unit, S2), { atkPct: num(b2.atk) });
             holdBuff(battle, s, 'radian:s3:tower', skillOn(unit, S3), { atkPct: num(b3.atk) });
+            setForm(battle, s, s.defId === TOWER2 && skillOn(unit, S2) ? 'S2' : s.defId === TOWER3 && skillOn(unit, S3) ? 'S3' : null);
           };
           const opts = { inspireOne, sync, hpRatio };
           summonDeck(battle, unit, {

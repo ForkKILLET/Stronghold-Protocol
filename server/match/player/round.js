@@ -9,10 +9,11 @@
 import { boardOrder, pieceDir } from '../board.js';
 import { equippedItemProgress } from '../itemProgress.js';
 import { pieceGarrisonTags } from '../showTags.js';
-import { syncCommand, commandBattleInput, keepsFunds } from '../bandCommands.js';
-import { computeBonds, bondSnapshot, activatedLayers, bondsWithGains } from '../bondsMeta.js';
+import { syncCommand, commandBattleInput, commandBondOverrides, keepsFunds } from '../bandCommands.js';
+import { computeBonds, bondSnapshot, activatedLayers, bondsWithGains, pieceBonds } from '../bondsMeta.js';
 
 export class PlayerRound {
+  /** @returns {boolean} true when the shop was restocked, false when it was frozen (onRoundStart's `restocked`) */
   startRound(r) {
     this.round = { refreshes: 0, buys: 0, sells: 0, spent: 0, gainedChess: 0, arts: 0 };
     this.consoleRoundUses = 0;
@@ -33,9 +34,11 @@ export class PlayerRound {
     // summon stacks removed from temp at the last prep deadline come back (PRTS 卫戍协议/帮助 §手牌区); full hand ⇒ temp
     for (const p of [...this.board.values()]) if (p.kind === 'chess') this.grantTokensFor(p);
     this.rollShop({ keepFrozen: true });
+    const restocked = !this.shop.frozen;
     this.shop.frozen = false;
     for (const s of this.shop.slots) if (s) s.frozen = false;
     this.recompute();
+    return restocked;
   }
 
   /**
@@ -225,7 +228,7 @@ export class PlayerRound {
       })),
       deviceOverrides: { ...this.deviceOverrides },
     };
-    // 规程 bench summons. Default tables have neither effect key, so the field is absent and the input stays as before.
+    // 规程 bench summons. The other tables have none of these effects, so the field is absent and the input stays as before.
     const bench = regulationBench(this);
     if (bench) input.bench = bench;
     return input;
@@ -237,7 +240,21 @@ const SWITCH_EFFECTS = new Set([
   'act3autochess_gar_effect_switchhand_triggergar',
 ]);
 
+/** 规程 bond effects that call a bench operator in for a knocked-out one (sim/content/bonds/regulation.js handSwitch). */
+const SWITCH_BOND_EFFECTS = new Set(['bondeffect_kazimierz_2', 'bondeffect_egir_2']);
+
+/** One of them is on at its 6-member tier (a strategy may have swapped the bond's effect: 歌蕾蒂娅, commandBondOverrides). */
+function bondNeedsBench(ps) {
+  const swapped = commandBondOverrides(ps) || {};
+  return Object.entries(ps.bonds || {}).some(([id, b]) => {
+    if (!b?.active || !(b.tier >= 2)) return false;
+    const effect = ps.gd.bond(id)?.effectId;
+    return SWITCH_BOND_EFFECTS.has(swapped[effect] ?? effect);
+  });
+}
+
 function boardNeedsBench(ps) {
+  if (bondNeedsBench(ps)) return true;
   for (const { piece } of boardOrder(ps.board)) {
     if (!piece || piece.kind !== 'chess') continue;
     const rec = ps.gd.chess(piece.id);
@@ -251,7 +268,7 @@ function boardNeedsBench(ps) {
   return false;
 }
 
-/** Hand chess the switch garrisons may summon. Same loadout fields as a board unit. Rightmost is the highest index. */
+/** Hand chess the switch garrisons and bonds may summon. Same loadout fields as a board unit. Rightmost is the highest index. */
 function regulationBench(ps) {
   if (!boardNeedsBench(ps)) return null;
   const bench = [];
@@ -262,7 +279,7 @@ function regulationBench(ps) {
     const u = {
       uid: piece.uid, kind: 'chess', chessId: piece.id, idx: i, dir: pieceDir(piece),
       items: (piece.items || []).map((it) => it.id),
-      bonds: Array.isArray(rec && rec.bonds) ? rec.bonds.slice() : [],
+      bonds: pieceBonds(ps.gd, piece, ps.m?.rules), // 变形同构体 grants included, as contentInfo.handPieces has them
     };
     const progress = equippedItemProgress(ps, piece);
     if (progress) u.itemProgress = progress;

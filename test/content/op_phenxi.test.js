@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { makeBattle, enemyRec, checkInvariants } from '../helpers/battleHarness.js';
 import { KITTED_CHARS, OPERATOR_KITS, KITS } from '../../server/sim/content/kits/index.js';
 import { diyPool, validateDiyPicks } from '../../shared/diy.js';
+import { clientCast } from '../../server/sim/skills.js';
+import { TICK } from '../../server/sim/constants.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../../data/${f}.json`, import.meta.url), 'utf8'));
 const CHESS = load('chess');
@@ -152,6 +154,7 @@ test('T2 宣告终局: ASPD +30 outside a running skill, none while S1 / S3 run 
       u.skill.gainSp(999);
       h.spawn('enemy_dummy', { pos: [10, 7] });
       assert.ok(h.runUntil(() => u.skill.activations === 1, 6), `${label(f)} S${skill + 1}: cast`);
+      h.begun(u);
       h.step();
       assert.equal(u.s.aspd, own + (skill === 1 ? t1.attack_speed : (t1['phenxi_e_t_2[in_skill].attack_speed'] ?? 0)), `${label(f)} S${skill + 1}: while it runs`);
       if (skill === 0) {
@@ -211,8 +214,10 @@ test('S2 “你须愧悔” (MANUAL, attack SP 11 / 10, data DEFAULT): the attac
     u.skill.gainSp(999);
     const a0 = u.stats.attacks;
     assert.ok(h.runUntil(() => u.skill.activations === 1, 4), `T${tier}: cast`);
-    const t0 = h.b.time;
-    assert.equal(u.stats.attacks, a0, `T${tier}: that attack was the cast`);
+    // the clip is stretched over the attack interval; the shell leaves on the tick that reaches the scaled strike frame (§37.557)
+    const c0 = u.skill.lastStart, t0 = h.castHits(u);
+    assert.equal(Math.round((t0 - c0) * 30), Math.round(clientCast(u.def, u.s.intervalExact).hits[0] / TICK), `T${tier}: the strike frame`);
+    assert.deepEqual([u.stats.attacks, u.swing], [a0, null], `T${tier}: that attack was the cast`);
     h.run(1.6);
     const sk2 = (c) => c.dmg.tags?.includes('phenxi:s2') ? 'end' : c.dmg.tags?.includes('phenxi:mark') ? 'mark' : 'attack';
     const scales = (e) => on(h, e).filter((c) => c.source === u && sk2(c) !== 'attack' && c.t <= t0 + 1.6).map((c) => [sk2(c), Math.round(c.amount / u.s.atk * 1000) / 1000]).sort();
@@ -304,6 +309,7 @@ test('ART-X trait: ×1.1 on her damage to a blocked enemy (attack, splash, S2 bl
   const free = h.spawn('enemy_dummy', { pos: [11, 8] });
   u.skill.gainSp(999);
   assert.ok(h.runUntil(() => u.skill.activations === 1, 4));
+  h.castHits(u);
   h.run(1);
   const endOf = (e) => on(h, e).find((c) => c.dmg.tags?.includes('phenxi:s2'))?.amount;
   approx(endOf(blockedE), endOf(free) * 1.1, 'the shell ×1.1 on the blocked one');

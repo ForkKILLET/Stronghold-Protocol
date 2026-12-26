@@ -239,7 +239,7 @@ export function spineEntry(m, id, opts) {
       if (!validSpine(sp)) return null;
       const fallback = opts?.back && validSpine(ch.spine?.back) ? ch.spine.back : ch.spine?.front;
       // Missing CDN skin bytes should degrade to the original model, not an indefinite placeholder.
-      return src !== ch.spine && validSpine(fallback) ? { ...sp, fallback } : sp;
+      return src !== ch.spine && validSpine(fallback) ? { ...outfitEntry(sp, fallback), fallback } : src !== ch.spine ? outfitEntry(sp, fallback) : sp;
     }
   }
   const tk = get(get(m, 'tokens'), s);
@@ -260,6 +260,41 @@ export function spineEntry(m, id, opts) {
   }
   return null;
 }
+
+const outfits = new WeakMap(); // an outfit's model → { own, entry } (one entry object per operator model)
+
+/**
+ * An outfit's model with the skill clips of the operator's own (`kind`, the client's table: DESIGN §37.543) wherever its
+ * skeleton has them; its own roles, resolved by clip names alone, else. The client's tables of the 350 outfits of these
+ * operators name the same clips but for four (2026-12-24): 白面鸮's yun#4 plays its attack clips for the skill, 地灵's
+ * epoque#30 and 蛇屠箱's two name one differently — their own by name then, the begin and end clips one by one.
+ * @param {any} sp @param {any} own the operator's model of the same side
+ */
+export function outfitEntry(sp, own) {
+  const roles = own?.anims;
+  if (!isObj(roles?.skills) || !Object.values(roles.skills).some((r) => r?.kind)) return sp;
+  const c = outfits.get(sp);
+  if (c && c.own === own) return c.entry;
+  const has = (n) => typeof n === 'string' && Object.hasOwn(sp.animations || {}, n);
+  const kept = (role) => Object.fromEntries(Object.entries(role).filter(([k, v]) => !CLIP_KEYS.has(k) || v == null || has(v)));
+  const instead = (role, named) => Object.fromEntries(['begin', 'end'].filter((k) => role[k] && !has(role[k]) && has(named?.[k])).map((k) => [k, named[k]]));
+  const worn = (role, named) => {
+    if (!role?.kind) return named;
+    if (role.carried && !Object.values(role.carried).every(has)) { const { carried: _less, ...rest } = role; role = rest; }   // a stance whole or not at all
+    if (role.kind === 'plain') return sp.anims.attack ? { ...role, loop: sp.anims.attack.loop } : named;
+    if (!has(role.loop)) return named;
+    const { opening, facing, ...rest } = { ...kept(role), ...instead(role, named) };
+    if (has(opening?.loop)) rest.opening = kept(opening);
+    if (facing && Object.entries(facing).every(([k, v]) => (k === 'opening' ? has(v.loop) : has(v)))) rest.facing = facing;
+    return rest;
+  };
+  const skills = { ...sp.anims.skills };
+  for (const [i, role] of Object.entries(roles.skills)) skills[i] = worn(role, skills[i]);
+  const entry = { ...sp, anims: { ...sp.anims, skill: worn(roles.skill, sp.anims.skill), skills } };
+  outfits.set(sp, { own, entry });
+  return entry;
+}
+const CLIP_KEYS = new Set(['begin', 'loop', 'end', 'idle', 'first', 'last', 'down', 'closing', 'born', 'die']);
 
 const localSpines = new WeakMap(); // spineLocal record → { local, web, entry } (one entry object per manifest pair)
 

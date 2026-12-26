@@ -595,13 +595,13 @@ test('every clip FORMS names exists in its model’s manifest', () => {
   const clipsOf = (v, out = new Set()) => {
     if (typeof v === 'string') { if (v) out.add(v); return out; }
     if (Array.isArray(v)) { for (const x of v) clipsOf(x, out); return out; }
-    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'via' && k !== 'next') clipsOf(x, out);
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (!['via', 'next', 'kind'].includes(k)) clipsOf(x, out);
     return out;
   };
   const entries = (id) => {
     const out = [];
     const e = assets.enemies?.[id]?.spine; if (e) out.push(e.front || e);
-    const t = assets.tokens?.[id]?.spine; if (t) out.push(t);
+    const t = assets.tokens?.[id]; if (t) out.push(...[t.spine, t.spineLocal].filter(Boolean));
     const c = assets.chars?.[id]?.spine; if (c) out.push(...[c.front, c.back].filter(Boolean));
     return out;
   };

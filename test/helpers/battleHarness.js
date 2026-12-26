@@ -40,7 +40,7 @@
 //   autoFinish    end when all enemies are dead (default: true when any spawn is scheduled, else false so a
 //                 battle without enemies keeps running until its time limit)
 //   hooks         list of hook names to capture (default: all DESIGN events)
-// Returned harness: { battle, b, step(n), run(seconds), runUntil(pred|seconds, maxSeconds), runToEnd(maxSeconds),
+// Returned harness: { battle, b, step(n), run(seconds), runUntil(pred|seconds, maxSeconds), runToEnd(maxSeconds), castHits(u, { clip }), begun(u), opened(u), landed(),
 //   unit(idOrChessIdOrUid), allies(), enemies(), enemy(key), spawn(key, opts), events, eventsOf(kind),
 //   hooks, hooksOf(name), invariants(), result(), snapshot() }
 
@@ -138,6 +138,9 @@ export function chessRec(o = {}) {
     // the model's attack clips (data/chess.json `attackAnim` / `skillAnims`): absent = no wind-up (ai.js allyWindup)
     ...(o.attackAnim ? { attackAnim: o.attackAnim } : {}),
     ...(o.skillAnims ? { skillAnims: o.skillAnims } : {}),
+    ...(o.skillCasts ? { skillCasts: o.skillCasts } : {}),   // how its skills are cast (SkillSpec `cast: 'client'`)
+    ...(o.skillRestarts ? { skillRestarts: o.skillRestarts } : {}),   // when its attack begins anew (skills.js `restarts`)
+    ...(o.skillLeads ? { skillLeads: o.skillLeads } : {}),   // the clip a skill starts with (DESIGN §37.550)
   };
   return rec;
 }
@@ -302,6 +305,41 @@ export function makeBattle(opts = {}) {
       while (!battle.finished && battle.time < limit) battle.step();
       drain();
       return battle.result();
+    },
+    /**
+     * Step until the cast under way of `u` (SkillSpec `cast`: its hits come on the clip's strike frames) has made every hit —
+     * `clip`: until its clip is over too. Returns the battle time of the last hit's hooks (`t` in `hooks`).
+     */
+    castHits(u, { clip = false } = {}) {
+      const sk = (u?.skill ? u : h.unit(u)).skill, c = sk.cast;
+      while (c && sk.cast === c && (clip || c.next < c.hitsAt.length) && !battle.finished) battle.step();
+      drain();
+      return (battle.tickCount - 1) * battle.dt;
+    },
+    /**
+     * Step past the clip a timed skill of `u` starts with (data `skillLeads` or SkillSpec `windup`, DESIGN §37.550: the SP is spent and the
+     * clip shown at the cast; the skill runs, `skillStart` comes, from its end on). Returns whether the skill runs now; steps
+     * nothing when none is starting.
+     */
+    begun(u) {
+      const sk = (u?.skill ? u : h.unit(u)).skill;
+      while (sk.cast?.windup && !battle.finished) battle.step();
+      drain();
+      return sk.active;
+    },
+    /** … and until the clip it opens with has made its last strike (SkillSpec `onOpen`): what the skill does as it opens is done. */
+    opened(u) {
+      const sk = (u?.skill ? u : h.unit(u)).skill;
+      while ((sk.cast?.windup || sk.opening) && !battle.finished) battle.step();
+      drain();
+      return sk.active;
+    },
+    /** Step until every shot and heal on its way has landed (§37.558: they fly at the client's speeds); returns how many ticks that took. */
+    landed(max = 90) {
+      let n = 0;
+      while (battle.projectiles.list.length && n < max && !battle.finished) { battle.step(); n++; }
+      drain();
+      return n;
     },
     /** Ally lookup: board uid first, then chessId / baseId, then engine id. */
     unit(q) {

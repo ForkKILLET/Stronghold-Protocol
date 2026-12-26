@@ -1034,16 +1034,19 @@ PRTS 来源修订、完整性与更新说明见 [ASSETS.md](ASSETS.md) 的原版
 
 ## 11. 官方版本（0.3.2 起）
 
-服务器提供第一期上半（`act1autochess@V1_1`）、第一期下半（`act1autochess`）、第二期上半（`act2autochess@V2_1`）、
-第二期下半（`act2autochess`）、第三期上半（`act3autochess@V3_1`）和第三期下半（`act3autochess@V3_1_1`）。数据随发布包和 Docker 镜像一起提供。
-**不设置时六个版本都启用**（大厅默认第三期下半），大厅右上角有「版本」。`npm start`、`scripts/start.sh` 和
+服务器提供七个官方版本：「第二期下半」（`act2autochess`，`data/*.json`）、第二期上半（`act2autochess@V2_1`）、
+第一期下半（`act1autochess`）、第一期上半（`act1autochess@V1_1`）、规程 3.1.0（`act3autochess@V3_1`，0.4.0 起，以前叫规程·序列Ⅰ、第三期上半）、
+规程 3.1.1（`act3autochess@V3_1_1`，0.4.2 起，官方 12 月 2 日更新后，以前叫第三期下半），以及 0.4.3 起的规程 3.1.2
+（`act3autochess@V3_1_2`，官方 12 月 23 日难度调整后）。数据随发布包和
+Docker 镜像一起提供（`data/versions/`）。**不设置时七个版本都启用**（注册表顺序），大厅默认选中规程 3.1.2
+（`shared/versions.js LOBBY_DEFAULT_VERSION`，没启用它时是第二期下半），大厅右上角有「版本」。`npm start`、`scripts/start.sh` 和
 `scripts/start-windows.bat` 不用加参数。`SP_VERSIONS=act2autochess`（或只含第二期下半的列表）收窄到这一个版本，大厅不显示版本按钮。
 旧版房间状态和存档里省略的版本字段表示 `act2autochess`（DESIGN §35.23.11）。
 
 | 环境变量 | 作用 |
 |---|---|
-| `SP_VERSIONS` | 启用哪些版本。不设置等于 `all`（六个都开）。也可写 `all`，或逗号分隔的版本 id，例如 `SP_VERSIONS=act2autochess,act1autochess`。写错的 id 在启动日志里提示并忽略。`SP_VERSIONS=act2autochess` 只开第二期下半 |
-| `SP_VERSION_DEFAULT` | 大厅和未指定版本的新房间的默认值（第三期下半优先，其次是第二期下半）；不在已启用列表里时提示，并改用第一个启用的版本 |
+| `SP_VERSIONS` | 启用哪些版本。不设置等于 `all`（七个都开）。也可写 `all`，或逗号分隔的版本 id，例如 `SP_VERSIONS=act2autochess,act1autochess`。写错的 id 在启动日志里提示并忽略。`SP_VERSIONS=act2autochess` 只开第二期下半 |
+| `SP_VERSION_DEFAULT` | 大厅和未指定版本的新房间的默认值（默认规程 3.1.2，没启用它时第二期下半）；不在已启用列表里时提示，并改用第一个启用的版本 |
 | `SP_MAX_VERSION_HOSTS` | 版本对局子进程的上限（默认等于启用的非默认版本数；只要还有非默认版本，至少为 1） |
 
 - 启动日志会打印一行实际启用的版本，例如 `[versions] enabled: act2autochess (第二期下半, default), act1autochess (第一期下半)`。

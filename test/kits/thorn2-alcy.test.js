@@ -4,6 +4,8 @@ import { getVersionData } from '../../server/data.js';
 import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { makeBattle, enemyRec } from '../helpers/battleHarness.js';
+import { clientCast } from '../../server/sim/skills.js';
+import { TICK } from '../../server/sim/constants.js';
 
 const data = getVersionData('act3autochess@V3_1_1');
 const X = 'uniequip_002_thorn2', Y = 'uniequip_003_thorn2';
@@ -27,9 +29,16 @@ function foe(h, pos, motion = 'WALK') {
   return h.spawn('test_foe', { pos, def: enemyRec({ hp: 1e7, atk: 0, def: 0, res: 0, speed: 0, motion }) });
 }
 
-function cast(u) {
+/** The skill cast and its unit thrown on the client's strike tick (clientCast, §37.557). */
+function cast(h, u) {
   u.skill.gainSp(999, 'test');
+  const from = h.b.tickCount;
   assert.ok(u.skill.activate('manual'), u.skill.id);
+  const hit = Math.round(clientCast(u.def, u.s.intervalExact).hits[0] / TICK);
+  assert.equal((u.mem.zones ?? []).length, 0);
+  assert.ok(h.runUntil(() => (u.mem.zones ?? []).length > 0, 1));
+  // activate() sits between ticks, so the strike is seen one tick after clientCast's hit
+  assert.equal(h.b.tickCount - from, hit + 1, u.skill.id);
 }
 
 const vision = u => u.findBuff('thorn2:vision')?.mods.aspd ?? 0;
@@ -87,7 +96,7 @@ for (const skill of [0, 1]) {
     const target = foe(h, [10, 5]);
     ally.hp /= 2;
     const atk = u.s.atk;
-    cast(u);
+    cast(h, u);
     near(u.s.atk, atk);
     h.b.addBuff(u, { key: 'test:laterAtk', mods: { atkFlat: 500 } });
     h.run(1.1);
@@ -109,7 +118,7 @@ test('ALC-X S2 retains live ATK and its SP bonus during a throw', () => {
   const u = h.unit(1), ally = h.unit(2);
   foe(h, [10, 5]);
   assert.equal(u.findBuff('thorn2:module'), null);
-  cast(u);
+  cast(h, u);
   h.b.addBuff(u, { key: 'test:laterAtk', mods: { atkFlat: 500 } });
   h.run(1.1);
   near(ally.s.hpRegen, u.s.atk * u.skill.bb.hp_recovery_per_sec_ratio_chr);
@@ -122,7 +131,7 @@ test('ALC-Y S3 uses its deployment unit as a vertex until the cast expires, incl
   const u = h.unit(1), bb = u.skill.bb;
   const inside = foe(h, [10, 7], 'FLY'), outside = foe(h, [12, 8], 'FLY');
   const atk = u.s.atk;
-  cast(u);
+  cast(h, u);
   h.b.addBuff(u, { key: 'test:laterAtk', mods: { atkFlat: 500 } });
   h.run(0.3);
   const hits = () => h.hooksOf('damaged').filter(hit => hit.target === inside && hit.dmg.tags.includes('mySea'));
@@ -155,7 +164,7 @@ test('ALC-Y S3 with only the caster connects the deployment unit with a strip 0.
   const inside = foe(h, [10, 6], 'FLY'), outside = foe(h, [10, 6], 'FLY');
   inside.y += 0.32;
   outside.y += 0.33;
-  cast(u);
+  cast(h, u);
   h.run(0.3);
   assert.ok(inside.findBuff('thorn2:sea'));
   assert.equal(outside.findBuff('thorn2:sea'), null);
@@ -171,7 +180,7 @@ test('ALC-Y pulses keep her damage-dealt multipliers and RES ignore; only the AT
   const u = h.unit(1), bb = u.skill.bb;
   const target = h.spawn('test_foe', { pos: [10, 5], def: enemyRec({ hp: 1e7, atk: 0, def: 0, res: 20, speed: 0, motion: 'WALK' }) });
   const atk = u.s.atk;
-  cast(u);
+  cast(h, u);
   h.b.addBuff(u, { key: 'test:laterAtk', mods: { atkFlat: 500, artsDealtMul: 1.5, resIgnoreFlat: 20 } });
   h.run(1.1);
   const hits = h.hooksOf('damaged').filter(hit => hit.target === target && hit.dmg.tags.includes('alchemy'));
@@ -186,7 +195,7 @@ test('ALC-Y S3 on a single landing point (the caster alone, facing off the field
   const u = h.unit(1);
   assert.deepEqual(u.mem.visionAnchor, { x: 0, y: 10 }, 'the 视界 unit on her own tile');
   const near1 = foe(h, [10, 1], 'FLY'), far = foe(h, [10, 2], 'FLY');
-  cast(u);
+  cast(h, u);
   h.run(0.3);
   assert.ok(near1.findBuff('thorn2:sea'), 'one tile away: inside the RING1 disc');
   assert.equal(far.findBuff('thorn2:sea'), null, 'two tiles away: outside');

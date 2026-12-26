@@ -11,6 +11,8 @@ import { skillSpecSource } from '../../server/sim/content/index.js';
 import { kitCoverage } from '../../tools/kit-coverage.mjs';
 import { canTargetAlly } from '../../server/sim/targeting.js';
 import { aggregateMods } from '../../server/sim/buffs.js';
+import { clientCast } from '../../server/sim/skills.js';
+import { TICK } from '../../server/sim/constants.js';
 
 const ds = getDefaultSource();
 const C = ds.raw.chess;
@@ -97,12 +99,14 @@ test('信仰搅拌机 S1 铳骑主考官 (自动触发 ⇒ DEFAULT: hurt SP, fir
     assert.equal(u.skill.id, 'skchr_rmixer_1');
     assert.equal(u.skill.rule, 'DEFAULT', 'an AUTO skill takes no 技能策略 (the 重装 row is for MANUAL skills)');
     assert.ok(ins.skill.activate('test', { free: true }));
+    h.begun(ins);
     u.skill.gainSp(1000);
     const ammo0 = ins.skill.ammoLeft;
     h.hooksOf('attack').length = 0;
     h.spawn('enemy_hitter', { pos: [9, 5] });
     assert.ok(h.runUntil(() => h.hooksOf('skillStart').some((c) => c.unit === u), 10), `${id} S1 cast with the next attack`);
     assert.ok(h.runUntil(() => h.hooksOf('skillEnd').some((c) => c.unit === u), 10), 'the armed attack happened');
+    h.landed(); // the triple hit flies (§37.558)
     const skillHits = dmgBy(h, u, (c) => c.dmg.isAttack && c.dmg.isSkill);
     assert.equal(skillHits.length, 3, `${id}: triple hit`);
     assert.equal(new Set(skillHits.map((c) => c.dmg.attackId)).size, 1, 'one attack');
@@ -125,7 +129,7 @@ test('信仰搅拌机 S1 reloads the latest-deployed 拉特兰 ammo user around 
     }
     const latest = redeploy ? near : far, other = redeploy ? far : near;
     assert.ok(latest.deploySeq > other.deploySeq);
-    for (const a of [near, far]) { assert.ok(a.skill.activate('test', { free: true })); a.skill.ammoLeft = 5; }
+    for (const a of [near, far]) { assert.ok(a.skill.activate('test', { free: true })); h.begun(a); a.skill.ammoLeft = 5; }
     const e = h.spawn('enemy_dummy', { pos: [10, 6] });
     assert.ok(u.skill.activate('test', { free: true }));
     h.b.forceAttack(u, [e]);
@@ -145,6 +149,7 @@ test('信仰搅拌机 S2 八臂电锯侠: ammo skill, ATK/DEF up; a lethal hit i
       h.step();
       const u = h.unit(id);
       assert.ok(u.skill.activate('test', { free: true }));
+      h.begun(u);
       assert.equal(u.skill.kind, 'ammo');
       assert.equal(u.skill.ammoLeft, bb['attack@trigger_time']);
       approx(u.s.atk, u.base.atk * (1 + bb.atk), 1e-6, 'ATK');
@@ -204,7 +209,7 @@ test('莫斯提马 S1 攻击力强化·γ型: ATK +45 %/+60 %; talent 2 slow is 
   }
 });
 
-test('莫斯提马 S2 荒时之锁: every enemy in range stunned until the skill ends, atk_scale arts per second', () => {
+test('莫斯提马 S2 荒时之锁: a channel — no attack of her own; from frame 17 every second atk_scale arts and a 1 s stun to every enemy in range', () => {
   for (const id of pair('chess_char_4_02_a')) {
     const sk = D(id, 1).skill, bb = sk.bb;
     const h = battle([U(id, 10, 3, 1)]);
@@ -212,22 +217,65 @@ test('莫斯提马 S2 荒时之锁: every enemy in range stunned until the skill
     const u = h.unit(id);
     const es = [h.spawn('enemy_dummy', { pos: [10, 4] }), h.spawn('enemy_dummy', { pos: [9, 5] }), h.spawn('enemy_dummy', { pos: [11, 5] })];
     const far = h.spawn('enemy_dummy', { pos: [10, 9] });
+    const attacks = u.stats.attacks;
     assert.ok(u.skill.activate('test', { free: true }));
-    h.run(0.2);
+    const t0 = h.b.time;
+    h.runUntil(() => dmgBy(h, u, tagged('timeLock')).length > 0, 2);
+    approx(h.b.time - t0, 18 / 30, 1 / 60, `${id}: the first strike is the attack event of Skill_Begin (frame 17, reached on the 18th tick: §37.557)`);
+    h.step();
     for (const e of es) assert.ok(e.s.flags.stun, `${id}: enemy in range stunned`);
     assert.ok(!far.s.flags.stun, 'enemy out of range not stunned');
     h.runUntil(() => !u.skill.active, 20);
+    for (const e of es) assert.ok(e.s.flags.stun, 'stunned through');
     const lock = dmgBy(h, u, tagged('timeLock'));
     for (const e of es) {
       const mine = lock.filter((c) => c.target === e);
-      assert.equal(mine.length, Math.floor(sk.duration + 1e-6), `${id}: one tick per second (${sk.duration} s)`);
-      approx(mine[0].amount, u.s.atk * bb.atk_scale, 1e-6, 'arts tick');
+      assert.equal(mine.length, Math.floor(sk.duration - 17 / 30) + 1, `${id}: one strike per second (${sk.duration} s)`);
+      approx(mine[0].amount, u.s.atk * bb.atk_scale, 1e-6, 'arts strike');
     }
     assert.ok(!lock.some((c) => c.target === far));
-    h.run(0.2);
-    for (const e of es) assert.ok(!e.s.flags.stun, 'stun ends with the skill');
+    assert.equal(u.stats.attacks, attacks, 'no attack of hers while it runs');
+    h.run(1);
+    for (const e of es) assert.ok(!e.s.flags.stun, 'the last strike\'s stun is over');
     checkInvariants(h.b);
   }
+});
+
+test('莫斯提马 S2: no enemy moves or strikes between two of its beats; one she cannot select is not hit', () => {
+  const id = 'chess_char_4_02_b';
+  const h = makeBattle({ defs: { enemies: { walker: enemyRec({ key: 'walker', hp: 1e9, atk: 0, speed: 1 }), idle: enemyRec({ key: 'idle', hp: 1e9, atk: 0, speed: 0 }) } },
+    units: [U(id, 10, 3, 1)], autoFinish: false, timeLimit: 60, hooks: ['damaged'], captureNoisy: true });
+  h.step();
+  const u = h.unit(id);
+  const w = h.spawn('walker', { pos: [10, 5] });
+  const sleeper = h.spawn('idle', { pos: [9, 5] }), hidden = h.spawn('idle', { pos: [11, 5] });
+  h.b.applyStatus(sleeper, 'sleep', { duration: 30 });
+  h.b.addBuff(hidden, { key: 'test:stealth', flags: { stealth: true } });
+  assert.ok(u.skill.activate('test', { free: true }));
+  assert.ok(h.runUntil(() => w.s.flags.stun, 2));
+  const at = [w.x, w.y];
+  while (u.skill.active) { h.step(); assert.deepEqual([w.x, w.y], at, 'held in place'); }
+  const hit = (e) => dmgBy(h, u, tagged('timeLock')).some((c) => c.target === e);
+  assert.ok(hit(w));
+  assert.ok(!hit(sleeper) && !hit(hidden), 'neither the sleeper nor the 隐匿 one');
+  assert.ok(!sleeper.findBuff('stun') && !hidden.findBuff('stun'));
+});
+
+test('莫斯提马 S2: 缴械 stops its strikes, a hard control ends it (维持技能状态)', () => {
+  const id = 'chess_char_4_02_b';
+  const setup = () => { const h = battle([U(id, 10, 3, 1)]); h.step(); const u = h.unit(id); h.spawn('enemy_dummy', { pos: [10, 4] }); assert.ok(u.skill.activate('test', { free: true })); return { h, u }; };
+  const a = setup();
+  a.h.b.applyStatus(a.u, 'disarm', { duration: 3 });
+  a.h.run(2.8);
+  assert.equal(dmgBy(a.h, a.u, tagged('timeLock')).length, 0, 'disarmed: nothing');
+  assert.ok(a.u.skill.active);
+  a.h.run(1);
+  assert.ok(dmgBy(a.h, a.u, tagged('timeLock')).length > 0, 'then again, on the same beat');
+  const b = setup();
+  b.h.run(1);
+  b.h.b.applyStatus(b.u, 'stun', { duration: 1 });
+  b.h.run(0.1);
+  assert.ok(!b.u.skill.active, 'stunned: over');
 });
 
 test('莫斯提马 module SPC-X 资深万国信使定制斗篷: 攻击范围扩大 (default SPC-Y and none do not)', () => {
@@ -358,6 +406,7 @@ test('寒芒克洛丝 S1 无痕: ATK up, every attack is a double shot, 迷彩 (
     const u = h.unit(id);
     const e = h.spawn('enemy_dummy', { pos: [10, 6] });
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     assert.equal(u.skill.kind, 'duration');
     approx(u.s.atk, u.base.atk * (1 + bb.atk), 1e-6, `${id} ATK`);
     assert.ok(u.s.flags.camou && !u.s.flags.stealth, '迷彩 (not 隐匿)');
@@ -451,6 +500,7 @@ test('水月 S3 镜花水月: wider range, ATK up, talent 1 +2 targets with stun
       const es = [];
       for (let i = 0; i < n; i++) es.push(h.spawn('enemy_dummy', { pos: [10 + (i === 1 ? -1 : i === 2 ? 1 : 0), 5] }));
       assert.ok(u.skill.activate('test', { free: true }));
+      h.begun(u);
       assert.ok(u.rangeKeys.length > base, 'range widened');
       approx(u.s.atk, u.base.atk * (1 + bb.atk) * (u.findBuff('mizuki:t2') ? 1 + D(id, 2).talents[1].bb.atk : 1), 1e-6);
       const hp0 = u.hp;
@@ -548,6 +598,7 @@ test('歌蕾蒂娅 S2 缺水的掌握怒海: BAT +0.5 s, wider range, 2 targets 
     const u = h.unit(id);
     const es = [h.spawn('enemy_dummy', { pos: [10, 6] }), h.spawn('enemy_dummy', { pos: [11, 6] }), h.spawn('enemy_dummy', { pos: [9, 6] })];
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     approx(u.s.interval, (u.base.bat + bb.base_attack_time) * 100 / u.s.aspd, 1e-6, 'BAT +0.5 s');
     assert.ok(h.runUntil(() => h.hooksOf('attack').some((c) => c.attacker === u), 10));
     const atk = h.hooksOf('attack').find((c) => c.attacker === u);
@@ -606,6 +657,12 @@ test('灵知 S3 失温症: ASPD up, 2 targets (unfrozen first), freezes held unt
     const others = [h.spawn('enemy_dummy', { pos: [10, 6] }), h.spawn('enemy_dummy', { pos: [9, 5] })];
     h.b.applyStatus(frozenOne, 'freeze', { duration: 1 });
     assert.ok(u.skill.activate('test', { free: true }));
+    // a chill already in the air can freeze again once it lands (§37.558); the burst itself thaws
+    const thawed = new Set();
+    h.b.on('skillEnd', (c) => {
+      if (c.unit !== u) return;
+      for (const e of h.enemies()) if (!e.findBuff('freeze')) thawed.add(e.id);
+    });
     assert.equal(u.s.aspd, u.base.aspd + bb.attack_speed);
     assert.ok(h.runUntil(() => h.hooksOf('attack').some((c) => c.attacker === u), 5));
     const first = h.hooksOf('attack').find((c) => c.attacker === u);
@@ -619,7 +676,7 @@ test('灵知 S3 失温症: ASPD up, 2 targets (unfrozen first), freezes held unt
     const shatter = dmgBy(h, u, tagged('shatter'));
     assert.ok(shatter.some((c) => c.target === frozenOne), 'end burst on the frozen enemy');
     for (const c of shatter) assert.ok(c.amount >= atkEnd * bb.atk_scale - 1e-6, 'atk_scale arts (× fragile)');
-    for (const c of shatter) assert.ok(!c.target.findBuff('freeze'), 'thawed');
+    for (const c of shatter) assert.ok(thawed.has(c.target.id), 'thawed');
   }
 });
 
@@ -809,8 +866,8 @@ test('星熊 S1 战意 (TAKE_DAMAGE: DEF/ATK up, no thorns) and S3 力之锯 (AT
     approx(u.s.atk, u.base.atk * (1 + b3.atk), 1e-6, 'S3 ATK');
     const talentDef = u.findBuff('hsguma:def') ? D(id, 2).talents[1].bb.def : 0;
     approx(u.s.def, u.base.def * (1 + b3.def + talentDef), 1e-6, 'S3 DEF');
-    h.run(0.5);
-    assert.equal(dmgBy(h, u, tagged('hsguma:s3')).length, 0, `${id}: no cut in the first half-second`);
+    h.step(11);
+    assert.equal(dmgBy(h, u, tagged('hsguma:s3')).length, 0, `${id}: no cut in the first 0.4 s (§37.559)`);
     h.run(0.5);
     const cuts = dmgBy(h, u, tagged('hsguma:s3'));
     assert.equal(cuts.length, es.length, `${id}: one cut on each enemy in front`);
@@ -838,16 +895,16 @@ test('星熊 S3 力之锯: cuts once a second on the front tile, ignores flyers 
   assert.ok(u.skill.activate('test', { free: true }));
   const t0 = h.b.time;
   const saw = () => dmgBy(h, u, tagged('hsguma:s3'));
-  h.run(0.5);
-  assert.equal(saw().length, 0, 'no cut before 1 s');
+  h.step(11);
+  assert.equal(saw().length, 0, 'no cut before 0.4 s (§37.559)');
   h.run(0.5);
   assert.equal(saw().length, 1);
   assert.equal(saw()[0].target, front);
   assert.ok(Math.abs(saw()[0].dmg.amount - u.s.atk) < 1e-4, 'pre-mitigation amount is her ATK');
   assert.ok(saw()[0].amount < saw()[0].dmg.amount - 1, 'DEF reduces the HP lost');
-  assert.ok(Math.abs(saw()[0].t - (t0 + 1)) < 0.05, `first cut at ${saw()[0].t - t0}`);
-  h.run(0.5);
-  assert.equal(saw().length, 1, 'not again at 1.5 s');
+  assert.ok(Math.abs(saw()[0].t - (t0 + 0.4)) < 0.05, `first cut at ${saw()[0].t - t0}`);
+  h.run(0.4);
+  assert.equal(saw().length, 1, 'not again at 1.3 s');
   h.run(0.5);
   assert.equal(saw().length, 2);
   assert.ok(Math.abs(saw()[1].t - saw()[0].t - 1) < 0.05, 'ASPD does not change the 1 s interval');
@@ -865,7 +922,7 @@ test('星熊 S3 力之锯: cuts once a second on the front tile, ignores flyers 
   assert.equal(saw().length, n, 'cuts stop when the skill ends');
   assert.ok(h.runUntil(() => h.hooksOf('attack').some((c) => c.attacker === u && c.t > t0 + u.skill.duration), 3), 'attacks resume');
 
-  // facing LEFT: the front tile is the other way. A stun does not end the channel [ASSUMED: the text is not 维持技能状态].
+  // facing LEFT: the front tile is the other way. A stun ends the channel (PRTS 备注 「属于维持技能状态」).
   const h2 = battle([U(id, 10, 4, 2)]);
   h2.step();
   const u2 = h2.unit(id);
@@ -873,11 +930,13 @@ test('星熊 S3 力之锯: cuts once a second on the front tile, ignores flyers 
   const leftTile = h2.spawn('enemy_dummy', { pos: [10, 3] });
   const rightTile = h2.spawn('enemy_dummy', { pos: [10, 5] });
   assert.ok(u2.skill.activate('test', { free: true }));
-  h2.b.applyStatus(u2, 'stun', { duration: 5 });
   h2.run(1);
   const cuts2 = dmgBy(h2, u2, tagged('hsguma:s3'));
-  assert.deepEqual(cuts2.map((c) => c.target), [leftTile], 'front tile follows facing, and stun does not cancel the tick');
+  assert.deepEqual(cuts2.map((c) => c.target), [leftTile], 'front tile follows facing');
   assert.equal(cuts2.some((c) => c.target === rightTile), false);
+  h2.b.applyStatus(u2, 'stun', { duration: 5 });
+  h2.step(2);
+  assert.equal(u2.skill.active, false, 'the stun ends it');
   checkInvariants(h.b);
   checkInvariants(h2.b);
 });
@@ -996,18 +1055,23 @@ test('焰尾 S2 “红松林”: +11/12 DP; ≤ 6 enemies around: 2 × atk_scale
     const dp0 = h.b.getPlayer('p1').dp;
     assert.ok(u.skill.activate('test', { free: true }));
     assert.equal(h.b.getPlayer('p1').dp, dp0 + bb.cost);
+    const buffs = [u, ally].map((a) => a.findBuff('flamtl:redPine')?.timeLeft);
+    const t0 = h.b.time;
+    h.castHits(u);
     const hits = dmgBy(h, u, tagged('redPine'));
     const victims = new Set(hits.map((c) => c.target));
     assert.equal(victims.size, bb.max_target, `${id}: ≤ ${bb.max_target} enemies`);
     assert.equal(hits.length, 2 * bb.max_target, 'two hits each');
+    const frames = clientCast(u.def, u.s.intervalExact).hits.map((s) => Math.round(s / TICK));
+    assert.deepEqual([...new Set(hits.map((c) => Math.round((c.t - t0) * 30)))], frames, 'on the clip’s strike frame and 0.2 s later (§37.557)');
     for (const c of hits) approx(c.amount, u.s.atk * bb.atk_scale, 1e-6);
     for (const e of victims) assert.ok(e.s.flags.stun);
     for (const a of [u, ally]) {
       const b = a.findBuff('flamtl:redPine');
       assert.ok(b, `${a.name} dodge buff`);
       approx(b.mods.dodgePhys, bb['flamtl_s_2.prob'], 1e-9);
-      approx(b.timeLeft, bb['flamtl_s_2.duration'], 1e-6);
     }
+    for (const left of buffs) approx(left, bb['flamtl_s_2.duration'], 1e-6);   // at the cast
   }
 });
 
@@ -1187,6 +1251,7 @@ test('百炼嘉维尔 S2 链锯强袭: wider range, ATK/DEF up, unblocked enemie
     h.run(0.2);
     assert.equal(dmgBy(h, u).length, 0, 'out of the normal range');
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     approx(u.s.atk, u.base.atk * (1 + bb.atk + D(id, 1).talents[0].bb.atk), 1e-6, 'ATK (+ 战地巨斧)');
     assert.ok(h.runUntil(() => dmgBy(h, u).length > 0, 5), `${id}: reaches 2 tiles ahead`);
     assert.ok(e.x < 6 - 0.4, `pulled (${e.x})`);
@@ -1249,7 +1314,11 @@ test('卡涅利安 S3 食噬之印: wider range, ATK ramps to +atk over the skil
     assert.ok(m && m.stacks === 5 && m.source === u, `${id}: marks capped at 5 (${m?.stacks})`);
     const hits = dmgBy(h, u, (c) => c.dmg.isAttack && c.target === e);
     const last = hits[hits.length - 1];
-    approx(last.amount / (u.s.atk), 1 + bb['attack@damage_scale'] * 5, 0.05, '+100 % with 5 marks');
+    // the shot strikes with the atk of its own tick; the ramp has climbed on by the sample (§37.558)
+    const tSkill = h.hooksOf('skillStart').find((c) => c.unit === u).t;
+    const steps = Math.min(20, Math.floor(last.t - tSkill + 1e-9));
+    const atkThen = u.base.atk * (1 + bb.atk * steps / 20);
+    approx(last.amount / atkThen, 1 + bb['attack@damage_scale'] * 5, 0.05, '+100 % with 5 marks');
     h.runUntil(() => !u.skill.active, sk.duration);
     assert.ok(!e.findBuff('billro:mark'), 'marks end with the skill');
     assert.ok(!u.findBuff('billro:s3atk'));
@@ -1363,6 +1432,7 @@ test('华法琳 S2 不稳定血浆: she and one random ally in range: ATK up, 3 
     hs.hp = hs.s.maxHp * 0.4;
     u.skill.gainSp(1000);
     assert.ok(h.runUntil(() => u.skill.activations > 0, 5), 'fires on an injured ally in range');
+    h.castHits(u);
     for (const a of [u, hs]) {
       const b = a.findBuff('bldsk:plasma');
       assert.ok(b, `${a.name}: plasma`);

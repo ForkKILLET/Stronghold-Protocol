@@ -223,7 +223,8 @@ test('烛煌 S3: a burn burst refills 2 ammo but never above the skill\'s ammo (
     h.step();
     u.skill.gainSp(1000);
     assert.ok(h.runUntil(() => u.skill.active, 5));
-    const first = u.skill.ammoLeft;                 // the casting attack already fired one bullet
+    assert.ok(h.runUntil(() => u.skill.ammoLeft <= max - 1, 3)); // §37.557: the first bullet is spent at the strike
+    const first = u.skill.ammoLeft;                 // the casting attack has fired one bullet
     assert.equal(first, max - 1);
     h.b.dealDamage(null, h.enemy('enemy_main'), { type: 'element', element: 'burn', amount: 1000 });
     assert.equal(u.skill.ammoLeft, max, `${id}: +1 only — ${max} is the cap (it was ${first + 2})`);
@@ -327,7 +328,8 @@ test('audit: every selectable attack-range change attacks with the official grid
       if (permExt) extended++;
       if (s.skillType !== 'PASSIVE' && !/被动效果：攻击范围扩大/.test(s.desc)) {
         assert.ok(u.skill.activate('test', { free: true }), `${tag}: cast`);
-        h.step();
+        if (u.skill.cast?.windup) h.begun(u);
+        else h.step();
         assert.ok(u.skill.active, `${tag}: running`);
       }
       assert.ok(sameSet(new Set(u.rangeKeys), want), `${tag}: the attack tiles (${u.rangeKeys.length} vs ${want.size})`);
@@ -353,7 +355,8 @@ test('信仰搅拌机 SPT-Y "攻击距离+1（部分技能不受此影响）": S
     assert.ok(sameSet(new Set(u.rangeKeys), keysOf(C[id].rangeGrid, u, plus)), `${tag}: before the cast 2-2${plus ? ' + 1' : ''}`);
     assert.ok(sameSet(new Set(u.baseRangeKeys), keysOf(C[id].rangeGrid, u, plus)), `${tag}: the initial range`);
     assert.ok(u.skill.activate('test', { free: true }), `${tag}: cast`);
-    h.step();
+    if (u.skill.cast?.windup) h.begun(u);
+    else h.step();
     const want = skillIndex === 2 ? keysOf(C[id].skills[2].rangeGrid, u, 0) : keysOf(C[id].rangeGrid, u, plus);
     assert.equal(u.rangeKeys.length, want.size, `${tag}: ${want.size} tiles while it runs`);
     assert.ok(sameSet(new Set(u.rangeKeys), want), `${tag}: the tiles`);

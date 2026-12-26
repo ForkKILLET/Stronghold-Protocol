@@ -127,6 +127,8 @@ test('S2 水炮模式 (AUTO, SP_FULL): ATK +140 % / +170 %, interval ×3.2, rang
     assert.deepEqual([u.skill.kind, u.skill.rule], ['toggle', 'SP_FULL']);
     u.skill.gainSp(999);
     h.step();
+    assert.equal(u.skill.activations, 1, `T${tier}: on at full SP, no enemy needed`);
+    h.begun(u);
     assert.ok(u.skill.active, `T${tier}: on at full SP, no enemy needed`);
     approx(u.s.atk, u.base.atk * (1 + sk.bb.atk), `T${tier}: ATK`);
     // full potential: her ASPD is 108 (潜能「攻击速度+8」), so the interval ×100 / 108
@@ -162,6 +164,7 @@ test('S3 液氮大炮 (MANUAL, SKILL_RANGE 4-1): 290 % / 320 % ATK arts on the t
     const fly = h.spawn('enemy_fly', { pos: [11, 7] });
     const out = h.spawn('enemy_dummy', { pos: [12, 7] });
     assert.ok(h.runUntil(() => u.skill.activations === 1, 1), `T${tier}: cast`);
+    h.castHits(u);
     const shot = from(h, u, 'weedy:nitro');
     assert.deepEqual(shot.map((c) => c.target).sort((a, b) => a.id - b.id), [t, fly].sort((a, b) => a.id - b.id), `T${tier}: within ${NITRO_SPLASH}`);
     for (const c of shot) { assert.equal(c.type, 'arts'); approx(c.amount, u.s.atk * sk.bb.atk_scale, `T${tier}: arts`); }
@@ -292,6 +295,7 @@ test('S3 with the cannon beside her: it fires its own 液氮炮 too (its nearest
     const b = h.spawn('enemy_dummy', { pos: [tile[0], 7] });
     u.skill.gainSp(999);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 1));
+    h.castHits(u);
     const shot = from(h, u, 'weedy:nitro');
     assert.ok(shot.some((x) => x.target === a), 'hers');
     assert.equal(shot.some((x) => x.target === b), fires, `the cannon at ${tile}`);

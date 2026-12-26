@@ -16,6 +16,7 @@ import { createRng } from '../../server/sim/rng.js';
 
 const V = getVersionData('act3autochess@V3_1');
 const V11 = getVersionData('act3autochess@V3_1_1');
+const V12 = getVersionData('act3autochess@V3_1_2');
 const MECH = 'enemy_9029_acfnc';
 const MECH_2 = 'enemy_9029_acfnc_2';
 const ARMOR = 'enemy_9027_acfnca';
@@ -756,6 +757,35 @@ test('第三期下半 co-op 终极 follows the 2.8.01 live match: no 急行军, 
   for (const mode of ['mode_multi_hard', 'mode_multi_normal', 'mode_multi_funny']) {
     assert.deepEqual(V11.config.modes[mode].enemyScale, V.config.modes[mode].enemyScale, mode);
   }
+});
+
+test('规程 3.1.2 co-op 终极 follows the 2026-12-23 adjustment: the measured HP, ATK, attack speed and move speed of all 15 rounds (§37.551)', () => {
+  // 黑蓑影卫攻略组, BV1fDSnzaEtB 0:10 (2026-12-24), the 平衡性2 columns as printed
+  const hp = [1.2, 1.44, 1.51, 1.81, 2.27, 2.72, 3.27, 3.76, 4.51, 5.86, 7.03, 8.79, 9.67, 11.12, 13.34];
+  const atk = [1.1, 1.21, 1.21, 1.33, 1.33, 1.46, 1.54, 1.61, 1.61, 1.69, 1.86, 1.86, 1.96, 2.15, 2.15];
+  const scales = V12.config.modes.mode_multi_abyss.enemyScale;
+  assert.equal(Object.keys(scales).length, 15);
+  for (let i = 0; i < 15; i++) {
+    const r = scales[i + 1], round = i + 1;
+    assert.ok(Math.abs(r.hp - hp[i]) < 0.0051, `R${round} HP: ${r.hp} vs ${hp[i]}`);
+    assert.ok(Math.abs(r.atk - atk[i]) < 0.0051, `R${round} ATK: ${r.atk} vs ${atk[i]}`);
+    assert.equal(r.aspdAdd, round < 3 ? 5 : round < 11 ? 10 : 15, `R${round} ASPD`);
+    assert.ok(near(r.speed, round < 3 ? 1 : 1.15), `R${round} 移速 ${r.speed}`);
+    // every effect of the update spares the 器物 units the HP part, so they keep their own number of hits [ASSUMED: all 15 rounds]
+    assert.ok(near(r.supplyHp, r.hp), `R${round} 补给线 share ${r.supplyHp}`);
+    assert.equal(r.excludeEffect, 'aceffect_enemy_47', `R${round} excludeEffect`);
+  }
+  // the update's table carries the twelve effects; one a round, 45 and 46 are left over (绝境's, which has no measurement)
+  for (let n = 40; n <= 51; n++) assert.ok(V12.effects[`aceffect_enemy_${n}`], `aceffect_enemy_${n}`);
+  assert.equal(V11.effects.aceffect_enemy_40, undefined, '3.1.1 has none of them');
+  // it lies between 3.1.0's curve and 3.1.1's, as the video sums it up
+  const first = V.config.modes.mode_multi_abyss.enemyScale[15], before = V11.config.modes.mode_multi_abyss.enemyScale[15];
+  for (const k of ['hp', 'aspdAdd', 'speed']) assert.ok(scales[15][k] > before[k] && scales[15][k] < first[k], `R15 ${k}: ${before[k]} < ${scales[15][k]} < ${first[k]}`);
+  // it reaches the match: a normal spawn takes all four, a 器物 unit's hits none of the HP, a leader no HP either
+  const gd = new GameData(V12, 'mode_multi_abyss'), s = gd.enemyScale(12);
+  assert.ok(near(s.hpMul, 8.788591) && near(s.atkMul, 1.864367) && near(s.speedMul, 1.15) && s.aspdAdd === 15 && near(s.supplyHpMul, s.hpMul), JSON.stringify(s));
+  // every other mode keeps 3.1.1's scale: the notice names 绝境 without numbers [ASSUMED], solo and 险境 / 标准 not at all
+  for (const [mode, m] of Object.entries(V12.config.modes)) if (mode !== 'mode_multi_abyss') assert.deepEqual(m.enemyScale, V11.config.modes[mode].enemyScale, mode);
 });
 
 test('第三期下半 solo 规程等级20 follows the server list of 20 live solo matches; 规程等级15–19 keep the stack table (#1015)', () => {
@@ -1546,3 +1576,192 @@ for (const [label, version] of [['act1', getVersionData('act1autochess')], ['act
     }
   });
 }
+
+test('赏金猎人“骑士” gains additive speed up to 25 times, stun and bind reset in the same frame', () => {
+  for (const defs of [V, V11]) {
+    const h = fight({ defs: { enemies: defs.enemies, chess: CHESS } });
+    const e = put(h, 'enemy_1413_mmstck', [9, 9]);
+    const base = e.s.moveSpeed;
+    h.run(0.4);
+    assert.ok(near(e.s.moveSpeed, base));
+    h.run(0.2);
+    assert.ok(near(e.s.moveSpeed, base * 1.5));
+    h.run(13);
+    assert.ok(near(e.s.moveSpeed, base * 13.5));
+    for (const status of ['stun', 'bind']) {
+      h.b.applyStatus(e, status, { duration: 0.6 });
+      assert.equal(e.findBuff('reg:mmstckRush'), null);
+      h.run(0.4);
+      assert.equal(e.findBuff('reg:mmstckRush'), null);
+      h.run(0.8);
+      assert.ok(near(e.s.moveSpeed, base * 1.5));
+    }
+    assert.equal(h.b.errors.length, 0);
+  }
+});
+
+test('赏金猎人“骑士” keeps its rush through silence, freeze, sleep and levitation', () => {
+  for (const status of ['silence', 'freeze', 'sleep', 'levitate']) {
+    const h = fight();
+    const e = put(h, 'enemy_1413_mmstck', [9, 9]);
+    h.run(0.6);
+    const speed = e.s.moveSpeed;
+    if (status === 'silence') assert.equal(h.b.applyStatus(e, status, { duration: 1 }), false);
+    h.b.applyStatus(e, status, { duration: 1, force: status === 'silence' });
+    assert.ok(e.s.flags[status], status);
+    assert.ok(near(e.s.moveSpeed, speed), status);
+    h.run(0.5);
+    assert.ok(near(e.s.moveSpeed, e.base.moveSpeed * 2), status);
+    h.b.applyStatus(e, 'bind', { duration: 1 });
+    assert.equal(e.findBuff('reg:mmstckRush'), null, 'bind still resets an overlapping status');
+    assert.equal(h.b.errors.length, 0);
+  }
+});
+
+test('赏金猎人“骑士” deals one extra arts hit per rush using current speed and no extra SP', () => {
+  const h = fight({ units: [{ chessId: 't_wall', row: 9, col: 5 }] });
+  h.step(1);
+  const e = h.spawn('enemy_1413_mmstck', { pos: [9, 10], route: walkLeft(9, 10) });
+  const hits = [];
+  let speedAtHit = null;
+  h.b.on('damaged', (c) => {
+    if (c.source === e && c.dmg.isAttack && speedAtHit === null) speedAtHit = e.s.moveSpeed;
+  }, { priority: 100 });
+  h.b.on('damaged', (c) => { if (c.source === e && c.dmg.tags.includes('mmstckRush')) hits.push(c); });
+  assert.ok(h.runUntil(() => !!e.blockedBy, 10));
+  const speedAtBlock = e.s.moveSpeed;
+  assert.ok(speedAtBlock > e.base.moveSpeed);
+  h.b.applyStatus(e, 'silence', { duration: 5, force: true });
+  h.b.addBuff(e, { key: 'test:slow', mods: { moveMul: 0.5 } });
+  assert.ok(h.runUntil(() => hits.length > 0, 5));
+  assert.ok(speedAtHit != null && speedAtHit >= speedAtBlock * 0.5 - 1e-9);
+  assert.deepEqual([hits[0].type, hits[0].dmg.noSp, hits[0].dmg.applyWay], ['arts', true, 'MELEE']);
+  assert.equal(hits[0].dmg.attackType, 'NORMAL');
+  assert.equal(hits[0].dmg.canDodge, false);
+  assert.ok(near(hits[0].amount, speedAtHit * 550), 'read current speed at impact');
+  h.b.removeBuff(e, 'test:slow');
+  assert.ok(near(e.s.moveSpeed, e.base.moveSpeed));
+  h.run(5);
+  assert.equal(hits.length, 1);
+  assert.ok(near(e.s.moveSpeed, e.base.moveSpeed), 'no new rush while still blocked');
+  h.b._unblock(e);
+  assert.ok(h.runUntil(() => hits.length === 2, 6), 'non-lethal release re-arms even on immediate reblock');
+  assert.equal(h.b.errors.length, 0);
+});
+
+test('赏金猎人“骑士” keeps accelerating while blocked until hit, and a bind cancels it without restarting while blocked', () => {
+  const h = fight({ units: [{ chessId: 't_wall', row: 9, col: 5 }] });
+  h.step();
+  const e = h.spawn('enemy_1413_mmstck', { pos: [9, 10], route: walkLeft(9, 10) });
+  e.atkCd = 10;
+  const hits = [];
+  h.b.on('damaged', (c) => { if (c.source === e) hits.push(c); });
+  assert.ok(h.runUntil(() => !!e.blockedBy, 8));
+  const speedAtBlock = e.s.moveSpeed;
+  h.run(1);
+  assert.ok(speedAtBlock > e.base.moveSpeed);
+  assert.ok(near(e.s.moveSpeed, speedAtBlock + e.base.moveSpeed), 'adds two 50% layers over 1 s while blocked');
+  assert.equal(hits.length, 0);
+  h.b.applyStatus(e, 'bind', { duration: 0.5 });
+  assert.equal(e.findBuff('reg:mmstckRush'), null);
+  h.run(1.2);
+  assert.ok(near(e.s.moveSpeed, e.base.moveSpeed), 'still blocked after bind ends: rush does not restart');
+  assert.ok(h.runUntil(() => hits.length > 0, 10));
+  assert.equal(hits.length, 1);
+  assert.ok(hits[0].dmg.isAttack);
+  assert.equal(h.b.errors.length, 0);
+});
+
+test('赏金猎人“骑士” re-arms on lost block capacity, push and pull without a kill', () => {
+  for (const cause of ['capacity', 'push', 'pull']) {
+    const h = fight({ units: [{ chessId: 't_wall', row: 9, col: 5 }] });
+    h.step(1);
+    const e = h.spawn('enemy_1413_mmstck', { pos: [9, 10], route: walkLeft(9, 10) });
+    let hits = 0;
+    h.b.on('damaged', (c) => { if (c.source === e && c.dmg.tags.includes('mmstckRush')) hits++; });
+    assert.ok(h.runUntil(() => hits === 1, 12));
+    const wall = e.blockedBy;
+    if (cause === 'capacity') {
+      h.b.addBuff(wall, { key: 'test:release', mods: { blockCnt: -3 } });
+      h.step();
+    } else if (cause === 'push') {
+      h.b.push(e, 3, { dir: { x: 1, y: 0 }, fixed: true });
+    } else {
+      h.b.pull(e, 3, { to: { x: e.x + 3, y: e.y } });
+    }
+    assert.equal(e.blockedBy, null, cause);
+    h.run(0.6);
+    assert.ok(e.s.moveSpeed > e.base.moveSpeed, cause);
+    if (cause === 'capacity') h.b.removeBuff(wall, 'test:release');
+    assert.ok(h.runUntil(() => hits === 2, 10), cause);
+    assert.ok(wall.alive && e.alive);
+    assert.equal(h.b.errors.length, 0);
+  }
+});
+
+test('搏命养家者 cuts physical and arts hits after defence, itself included, once however many sources cover the target', () => {
+  for (const defs of [V, V11]) {
+    const h = fight({ defs: { enemies: defs.enemies, chess: CHESS } });
+    const e = put(h, 'enemy_10196_ubba', [9, 9]);
+    const hit = type => h.b.dealDamage({ source: null, target: e, amount: type === 'phys' ? 1400 : 400, type });
+    let atInjury;
+    h.b.addBuff(e, { key: 'test:observe', injury(c) { atInjury = c.amount; } });
+    assert.ok(near(hit('phys'), (1400 - e.s.def) * 0.75));
+    assert.ok(near(atInjury, (1400 - e.s.def) * 0.75));
+    assert.ok(near(hit('arts'), 400 * (1 - e.s.res / 100) * 0.75));
+    assert.ok(near(hit('true'), 400));
+    assert.ok(near(hit('elemental'), 400));
+    assert.ok(near(h.b.dealHPLose({ target: e, amount: 1400, type: 'phys' }), 1400 - e.s.def));
+    assert.ok(near(e.s.moveSpeed, e.base.moveSpeed));
+    // same-key official buffs override each other (overrideType DEFAULT, disableOverride false, as 庇护): a second
+    // source in range does not cut again (DESIGN §37.528)
+    put(h, 'enemy_10196_ubba', [9, 8]);
+    assert.ok(near(hit('arts'), 400 * (1 - e.s.res / 100) * 0.75));
+    assert.equal(h.b.errors.length, 0);
+  }
+});
+
+test('搏命养家者 aura tracks position, hiding, status immunity and source death before the next tick', () => {
+  const h = fight();
+  const e = put(h, 'enemy_10196_ubba', [9, 9]);
+  const t = put(h, 'enemy_1005_yokai', [9, 8], 'FLY');
+  const hit = () => h.b.dealDamage({ source: null, target: t, amount: 40, type: 'arts' });
+  const full = 40 * (1 - t.s.res / 100);
+  for (const sign of [-1, 1]) {
+    t.x = e.x + sign * 1.7;
+    assert.ok(near(hit(), full * 0.75), 'inclusive radius on both sides');
+    t.x = e.x + sign * 1.700001;
+    assert.ok(near(hit(), full), 'outside the radius');
+  }
+  t.x = e.x;
+  h.b._setHidden(e, true);
+  assert.ok(near(hit(), full));
+  h.b._setHidden(e, false);
+  h.b.applyStatus(e, 'stun', { duration: 1 });
+  h.b.applyStatus(e, 'silence', { duration: 1 });
+  assert.ok(!e.s.flags.stun && !e.s.flags.silence);
+  assert.ok(near(hit(), full * 0.75));
+  h.b.kill(e, null);
+  assert.ok(near(hit(), full));
+  assert.equal(h.b.errors.length, 0);
+});
+
+test('搏命养家者 stops protecting while carried, resumes on unload and ends on leak in the same frame', () => {
+  const h = fight({ units: [{ chessId: 't_wall', row: 9, col: 8 }] });
+  const e = put(h, 'enemy_10196_ubba', [9, 9]);
+  const t = put(h, 'enemy_1005_yokai', [9, 8], 'FLY');
+  const hit = () => h.b.dealDamage({ source: h.unit('t_wall'), target: t, amount: 40, type: 'arts' });
+  const full = 40 * (1 - t.s.res / 100);
+  assert.ok(near(hit(), full * 0.75));
+  const bus = put(h, 'enemy_1302_ymtro_2', [9, 9]);
+  h.step(1);
+  assert.ok(e.mem.carrier === bus && e.hidden);
+  assert.ok(near(hit(), full));
+  h.b.kill(bus, null);
+  assert.ok(!e.mem.carrier && !e.hidden);
+  assert.ok(near(hit(), full * 0.75));
+  assert.ok(near(h.b.dealDamage({ source: e, target: h.unit('t_wall'), amount: 40, type: 'arts' }), 40));
+  h.b.leak(e);
+  assert.ok(near(hit(), full));
+  assert.equal(h.b.errors.length, 0);
+});

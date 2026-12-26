@@ -201,7 +201,7 @@ const SOURCES = [
   ['崖心 S1 锁链勾爪', 'chess_char_2_03_a', 0, true, true],
   ['崖心 S2 束缚链', 'chess_char_2_03_a', 1, true, true],
   ['见行者 S1 护身射击', 'chess_char_3_07_a', 0, true, false],
-  ['见行者 S2 惊爆射击', 'chess_char_3_07_a', 1, true, true],
+  ['见行者 S2 惊爆射击', 'chess_char_3_07_a', 1, true, false],   // the client's selectors: `_targetMotion` 1, ground (§37.548)
   ['薄绿 S2 聚能涡旋', 'chess_char_3_08_a', 1, true, true],
   ['莫斯提马 S3 序时之匙', 'chess_char_4_02_a', 2, true, true],
   ['歌蕾蒂娅 S1', 'chess_char_4_12_a', 0, true, true],
@@ -275,6 +275,7 @@ test('B5 audit: 缪尔赛思 S3 — a melee 流形 copy\'s pulse reaches air uni
     const t = tok();
     const e = h.spawn(key, { routeIndex: route, pos: [10, 7], mods: STILL });
     assert.ok(u.skill.activate('test', { free: true }), 'S3 on');
+    h.begun(u);
     h.step(2);
     // 小力 − weight 0 = 0: all the way to the 急停 radius around the copy's centre (from √2 tiles)
     if (pulled) approx(Math.hypot(e.x - t.x, e.y - t.y), PULL_STOP_RADIUS, 1e-6, `${key}: pulled to the copy`);

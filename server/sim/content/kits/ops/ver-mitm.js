@@ -43,7 +43,7 @@ function wreckKit() {
   return {
     skill: null,
     trait: { noAttack: true },
-    install(_battle, w) { w.mem.mitmWreck = true; },
+    install(_battle, w) { w.mem.mitmWreck = true; w.form = 'Trash'; },   // (render/summonModes.js)
   };
 }
 
@@ -150,8 +150,9 @@ function mitm(_bb, chess) {
     if (id === S1) {
       return {
         kind: 'instant',
-        onStart({ battle, unit }) {
-          battle.addDp(unit.ownerId, num(sbb.cost), unit);
+        cast: 'client',   // the DP at the cast, the car goes up on the clip's strike frame (§37.548)
+        onStart({ battle, unit }) { battle.addDp(unit.ownerId, num(sbb.cost), unit); },
+        onCast({ battle, unit }) {
           const car = livingCar(battle, unit);
           if (!car) return;
           const keys = [];

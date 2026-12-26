@@ -222,6 +222,12 @@ A normal attack's wind-up (`UnitView.windUp`, started by `app/windup.js` ahead o
 that attack's target with the same rule as `onAttack` (|dx| > 0.1) the moment the clip starts (#869, DESIGN §37.54).
 Operators turn by their own rule below. The clip's start time is unchanged.
 
+An attack the simulation winds up tells when it starts (§37.557): `['swing', id, target, kind, s, 1 for several targets]`. `app/windup.js`
+`swing` starts the clip there from its first frame (`SpineActor.windUp(…, now)`), at the client's speed (`_clipScale`, by the `anims.timing` row
+of the mode the model is in: sped up by a shorter interval, slowed down only as far as that row lets it), and its strike frame comes `s` seconds
+later; the look-ahead leaves that attack's 'atk' alone. It stays for casts, for attacks without a swing and for recordings from before. A shot is
+drawn for the time its 'atk' event carries (the 5th element) and arrives with its damage (§37.558).
+
 Operator attack facing (PR #730 by @Seals-awa, DESIGN §37.329; `render/facing.js`, `UnitView._faceTurn`): an operator's or
 summon's **model** turns toward the target of an attack when that attack starts — the look-ahead's wind-up once
 `SpineActor.windUp` accepted it, or, for an attack no wind-up started (a late batch, a lead too short), its strike in
@@ -426,7 +432,7 @@ history and the open points: DESIGN §32.14.25.
   rotation (their FollowMountPoint, as the wiring places every one: `mounts.js`, DESIGN §32.14.36); with the owner's
   'atk' the attached units (荒芜拉普兰德) leave home and each lands with its 'dmg' after the body hit (the wolf's lunge),
   then comes back; a funnel shot flies from its mount (洛洛, 至简, 耶拉, 澄闪, 至简 S2's own);
-  the kit's 'drone' fx are the remote units' hits (洛洛 S2, 耶拉 S2, 澄闪's skills: the unit beside the enemy, its groups in
+  the kit's 'drone' fx are the remote units' hits (卡达 S2, 洛洛 S2, 耶拉 S2, 澄闪's skills: the unit beside the enemy, its groups in
   turn, the overload look; it returns after 2 s without a hit or at the skill's end); 荒芜拉普兰德 S3's 'drones' /
   'droneLock' / 'drone' drive her dispersed wolves (spread, chase, latch, hits, the trace and latched marks). Those kit
   fx (the light pillar, the reticle, the overload chevrons) are not drawn procedurally while the units' effects are
@@ -587,7 +593,7 @@ beside it (`stagePreviewCrop`: rows 7–12, columns 0 to the pen's end), not the
 The strategy draft enables skip only on the viewer's turn, with quota left and another unpicked player to pass to.
 The order list retains finished players for display; they do not keep the last player's skip button enabled.
 
-Interactions (research 09 §1.2 / §5, which supersede the first draft): shop card, upgrade and 机变 card are two-tap (select → confirm, §18.2) — a tap anywhere on the card, its confirm strip included, is the card's tap (shop cards have no ⓘ corner; the armed bar sits above the detail card; a shop card that cannot be bought right now opens its detail on tap, §20.7); a press / drop goes by the tile under the pointer (§18.1); drag bench↔board — over a legal tile the dragged unit stands on it, as in the official deploy drag, held under the pointer elsewhere (§27.62); a legal board drop (also onto the piece's own tile) opens the 4-direction deploy wheel (swipe UP/RIGHT/DOWN/LEFT with the rotated range striped orange; release in the centre, ✕ 点击取消 or Esc cancels); tap a unit's tile ⇒ underframe with **出售 +N** (and **撤退** on the board; items/Arts in the hand / temp: **销毁** — equipped items are locked, §6.2) plus its rotated range — the range follows the open detail card (`screens/game/range.js inspectRange`, GitHub PR #281): an own board piece in prep, and in battle or on a scouted board any ally operator / summon on the field with its current range (the live stats' `range` and `dir`, the snapshot's tile), never an enemy or a bench unit (UnitInfo `area` hand / temp); drag, the wheel and the pen hide it; no drag-to-sell; drag an item onto a unit's tile ⇒ equip that unit (both slots used ⇒ the replace dialog `ui/equipReplace.js` shows the incoming and the two equipped items; the player picks the one to replace — it is destroyed — `g.equip replaceUid`; cancel changes nothing); Arts are dropped on a tile and get the direction step; right-click or long-press ⇒ detail (or a tap on a shop card while the bar is locked); keyboard shortcuts — the defaults, which each player rebinds in 设置 → 快捷键 (`ui/gameLogic/shortcuts.js`, saved with the settings; §25.15) — `W` buy the hovered shop card directly (operators and items, no click; empty/sold slots and reward choices do nothing; existing funds/bench checks apply; §32.14.22), `R` refresh, `F` freeze, `D` level-up, `Q` retreat / `X` sell the selected own operator, or the operator under the pointer when nothing is selected (selection takes priority even over a different hovered piece; no selection or valid hovered operator means no action; board operators can retreat; board, bench and temporary-bench operators can be sold; selected items and summons do nothing without falling back to hover; a right-click / long-press on another own piece clears the selection (the field press) and opens that piece's detail, so Q / X then follow the hover; §35.49 supersedes §32.14.22), `Space` ready (in a solo battle: pause / resume, §14 Solo pause); `Esc` closes (fixed); none acts while a text field has the focus or a dialog is open, nor while spectating, eliminated, watching another board, or on AI autopilot (暂离 or the server's autoplay). While a promotion reward or a special refresh replaces the shop row, W buys only a visible shop card and never a hidden slot or a reward card (§32.14.22). All actions optimistic-free: UI waits for server state (latency is small).
+Interactions (research 09 §1.2 / §5, which supersede the first draft): shop card, upgrade and 机变 card are two-tap (select → confirm, §18.2) — a tap anywhere on the card, its confirm strip included, is the card's tap (shop cards have no ⓘ corner; the armed bar sits above the detail card; a shop card that cannot be bought right now opens its detail on tap, §20.7); a press / drop goes by the tile under the pointer (§18.1) — in prep a press, long press, hover or drag start on an EMPTY tile (no piece, map character, leader, pen figure or standing stage prop: crate, turret, blower, cannon) falls back to the operator / summon whose drawn body is there (feet to head line, ±0.38 tile; `render/pick.js pickPrep`, GitHub #138, §37.533); a drop is always the tile's; drag bench↔board — over a legal tile the dragged unit stands on it, as in the official deploy drag, held under the pointer elsewhere (§27.62); a legal board drop (also onto the piece's own tile) opens the 4-direction deploy wheel (swipe UP/RIGHT/DOWN/LEFT with the rotated range striped orange; release in the centre, ✕ 点击取消 or Esc cancels); tap a unit's tile ⇒ underframe with **出售 +N** (and **撤退** on the board; items/Arts in the hand / temp: **销毁** — equipped items are locked, §6.2) plus its rotated range — the range follows the open detail card (`screens/game/range.js inspectRange`, GitHub PR #281): an own board piece in prep, and in battle or on a scouted board any ally operator / summon on the field with its current range (the live stats' `range` and `dir`, the snapshot's tile), never an enemy or a bench unit (UnitInfo `area` hand / temp); drag, the wheel and the pen hide it; no drag-to-sell; drag an item onto a unit's tile ⇒ equip that unit (both slots used ⇒ the replace dialog `ui/equipReplace.js` shows the incoming and the two equipped items; the player picks the one to replace — it is destroyed — `g.equip replaceUid`; cancel changes nothing); Arts are dropped on a tile and get the direction step; right-click or long-press ⇒ detail (or a tap on a shop card while the bar is locked); keyboard shortcuts — the defaults, which each player rebinds in 设置 → 快捷键 (`ui/gameLogic/shortcuts.js`, saved with the settings; §25.15) — `W` buy the hovered shop card directly (operators and items, no click; empty/sold slots and reward choices do nothing; existing funds/bench checks apply; §32.14.22), `R` refresh, `F` freeze, `D` level-up, `Q` retreat / `X` sell the selected own operator, or the operator under the pointer when nothing is selected (selection takes priority even over a different hovered piece; no selection or valid hovered operator means no action; board operators can retreat; board, bench and temporary-bench operators can be sold; selected items and summons do nothing without falling back to hover; a right-click / long-press on another own piece clears the selection (the field press) and opens that piece's detail, so Q / X then follow the hover; §35.49 supersedes §32.14.22), `Space` ready (in a solo battle: pause / resume, §14 Solo pause); `Esc` closes (fixed); none acts while a text field has the focus or a dialog is open, nor while spectating, eliminated, watching another board, or on AI autopilot (暂离 or the server's autoplay). While a promotion reward or a special refresh replaces the shop row, W buys only a visible shop card and never a hidden slot or a reward card (§32.14.22). All actions optimistic-free: UI waits for server state (latency is small).
 
 The owner's `prepMapChars` (外勤医疗's 预备干员-医疗, or another displayed map-character variant) are read-only
 preparation views: tapping one opens its existing operator-style detail card and highlights its attack range from
@@ -598,7 +604,7 @@ read-only prep unit, in board coordinates, and that tile is not a legal deploy t
 
 Audio: autochess BGM per phase, UI SFX (buy/sell/refresh/level/merge/ready/timer), a prep piece's landing sound (its battle deploy sound, once per landing, in landing voices of its own that take over the oldest, §31.8), per-unit attack/hit SFX (throttled; an impact plays for a hostile attack's phys / arts / true damage only, never an operator's skill-mode file for a normal attack; each bank's own instance limit, pitch and delay — §34.25; a skill cue that reaches the client before its unit — the sim emits a deploy-tick cast ahead of the unit's `['spawn']` — is held and sounds once when the unit is tracked, `AudioManager.pendingSkill`, GitHub PR #292 by @LimitlessHPPK; entering a field late hands the sound the buffered `spawn` tuples only, `screens/game/early.js audioEarly`, so no old death, deploy or cast replays), boss music in R14/15. While the music is silent — muted, or the BGM volume at 0 — no BGM is downloaded: the track the screen wants is remembered, a different one still playing stops, and the wanted track is fetched once the music is audible again (`AudioManager.bgmSilent`; about 14 MB a match for a player who turned the music off).
 
-A season's own table is `audio.seasons[<season>]` (docs/ASSETS.md "BGM"). A sub-version whose official `bgmEvent` banks differ from that season is `audio.seasons[<version id>]` (第三期下半 `act3autochess@V3_1_1`). `musicSeason` returns that id only when the loaded manifest has the table, otherwise the season, so an older manifest keeps the season keys. Resolution looks up the id, then the season, then the top-level 第二期 chain (`seasonSlot`). A boss the version-id table does not name does not borrow the season's other boss. 联防 with `unite: null` (第一期: escaped levels name no `bgmEvent`) keeps that round's 开战 track [ASSUMED]. Title, lobby, room, replay and settlement still choose the version by the same route branches (`musicVersion`). The lobby bank stays the activity's `sys.ON_ACTIVITY_LOADED.<season>` even for an id key.
+A season's own table is `audio.seasons[<season>]` (docs/ASSETS.md "BGM"). A sub-version whose official `bgmEvent` banks differ from that season is `audio.seasons[<version id>]` (规程 3.1.1 `act3autochess@V3_1_1` and 3.1.2 `act3autochess@V3_1_2`). `musicSeason` returns that id only when the loaded manifest has the table, otherwise the season, so an older manifest keeps the season keys. Resolution looks up the id, then the season, then the top-level 第二期 chain (`seasonSlot`). A boss the version-id table does not name does not borrow the season's other boss. 联防 with `unite: null` (第一期: escaped levels name no `bgmEvent`) keeps that round's 开战 track [ASSUMED]. Title, lobby, room, replay and settlement still choose the version by the same route branches (`musicVersion`). The lobby bank stays the activity's `sys.ON_ACTIVITY_LOADED.<season>` even for an id key.
 
 ---
 
@@ -699,7 +705,7 @@ light is `sub_01`'s; the pen camera is fitted to the pen rect instead of the off
 
 盐坨子炮 (MAP10) opens its prep card from the model or the tile underneath. Hit testing uses the rendered
 mesh on the 3D board and the rendered box on the 2D board. Only the primary button opens it, and a unit on the
-same press wins. The cannon reports its stage tile directly, including the row-6 mounts outside the Boss prep
+same press wins (one standing on the tile; a body merely drawn over it does not, §37.533). The cannon reports its stage tile directly, including the row-6 mounts outside the Boss prep
 deployment grid.
 
 阻隔工事 (`trap_1105_accrate`, renderer `crate`; 0.3.1, GitHub #663, DESIGN §34.7): static prep crates and
@@ -1050,22 +1056,20 @@ Operator attack clips play once per actual attack (§30.7), retaining their inte
 is consumed without replay; a later queued attack may start during the previous recovery. Without another attack
 the actor returns to base/skill idle. Late operator events still start at the strike frame; no sim timing changes.
 
-§34.31: Blemishine's S2 strikes use her official S2 mode's `Attack` (`Attack_Down` when facing down and available),
-while `Skill_2` remains the cast; S3 retains `Skill_3`. Read only the effects index the field already loaded.
-The same verified S2 mapping applies without it: the manifest's cast has OnAttack, so absence of that event alone
-cannot identify this cast. The legacy index omits per-mode animation remaps and skin key-to-clip tables; until
-those are exported, unverified skills retain their existing roles with or without the index [ASSUMED], rather than
-treating every raw `Attack` key as the normal skeleton clip. Held loops (§34.4/§34.4.1) and distinct skill idles
-(§23.13) keep their rules.
-§35.20 additionally verifies the normal attack role for 德克萨斯 S1/S2 (`Attack_Loop`), 伺夜 S1/S2 (`Attack`,
-Front DOWN `Attack_Down`), 归溟幽灵鲨 S1 (`Attack`, Front DOWN `Attack_Down`), 焰影苇草 S2 (`Attack`) and
-耀骑士临光 S2 (`Attack_Loop`). Both Front and Back use the same verified rule, including the cast clips that
-contain OnAttack. Index arrival/absence does not change this selection; Specter's initial Empty mode is a cast
-transition, not her subsequent attack mode. The model's normal role preserves its Begin/End and downward variant.
-[ASSUMED] Cosmetic models use their declared normal role; absent clips retain the old fallback. An explicitly
-different plugin skill in the same slot does not inherit the mapping. No form, held loop, own idle, skill-start/end
-animation or simulation timing changes. 郁金香's alleged S2 remains unimplemented (§35.21): the official tables
-give her only S1; the `Skill_2` animation belongs to that skill's empty-target branch.
+§37.543: an operator's skill plays the clips the official client names for it — the manifest's skill roles with a `kind`
+(docs/ASSETS.md, "The `Roles` object"). A `cast` plays its clip once and carries the blows made until its last strike frame
+(0.1 s of slack: the sim strikes on the frame after it); a quicker blow moves the clip on to its first strike frame; every
+later attack is an ordinary swing. A `plain` skill shows no clip, and a swing under way goes on as it ends. An `attack` skill
+strikes with its own clip and rests in its own idle, else the ordinary one; `first` / `last` open and close a volley. An
+`opening` pose lasts its own seconds (泥岩 S3 asleep), a `closing` clip plays before the end one (歌蕾蒂娅 S3), and an operator
+deployed facing down has the skill's downward set where the client has one (`facing`: 莱伊, 新约能天使, 煌 S3 …).
+A skill whose stance belongs to it as long as it is equipped (`carried`: 引星棘刺 S3, 望 S2, 傀影 S2, 安洁莉娜 S2)
+gives the unit its attack and idle clips at all times; summons have modes of their own (render/summonModes.js → FORMS, §37.549); 重岳 changes to another set of clips for good with S3's 【变身】 (units.js FORMS `changed`).
+A swing is not wound up before the skill that turns on ahead of it. A Front ⇄ Back swap goes on where the running skill's
+begin or cast clip was instead of starting it over. A Back model without the clip gives way to the Front one while the
+skill shows it (`_skillFacesFront`), as before. Roles without a `kind` (a plugin's operator, a summon, an
+enemy, an outfit whose skeleton lacks the clip) keep the rules by name: held loops (§34.4 / §34.4.1) and distinct skill
+idles (§23.13). This replaces the nine skills read by hand in §34.31 and §35.20 (`render/skillAttack.js`).
 
 Connection recovery sits above the AI-away overlay and below global modals (§30.8), so a replaced session can
 be reclaimed by pointer while away. This does not change the stacking behavior of modals nested inside a screen.
@@ -1345,17 +1349,17 @@ owner's recordings of 2026-11-30. `screens/lobby.js` decides (`official = season
   初始生命值 only where it changed; leaders with their handbook abilities (隐秘核心 a heading line); the new 战术特训敌人 — from
   the version's own data (the official log words strategies more vaguely [ASSUMED: the data's wording]); 快速前往 lists the
   sections and groups to jump to [ASSUMED: never opened in the recording], ↑ goes back to the top. The lists are checked
-  against 第二期下半's and 规程's data by the unit test (new / gone / changed, the 初始生命值 flags). 第三期下半 (the
-  2026-12-02 update) shows 调整 1.0.1 (2026.12.2) above the same 协议开放 [ASSUMED: the title, PRTS's — the in-game one is not
-  published]: PRTS's transcription in its sections and order (盟约调整 / 策略调整 / 预设干员调整 / 干员特质调整 / 装备调整 /
+  against 第二期下半's and 规程's data by the unit test (new / gone / changed, the 初始生命值 flags). 规程 3.1.1 (the
+  2026-12-02 update) shows 调整 1.0.1 (2026.12.2) above the same 协议开放, 3.1.2 调整 1.0.2 (2026.12.23: 模式参数调整, the official
+  notice's four lines, §37.551) above both [ASSUMED: the titles, PRTS's — the in-game ones are not published]. 1.0.1 is PRTS's transcription in its sections and order (盟约调整 / 策略调整 / 预设干员调整 / 干员特质调整 / 装备调整 /
   敌人出场调整 / 模式参数调整), each list under its mark (新增 / 增加 / 轮替 / 移除 / 调整 / 变更). The changed bonds and
   strategies are cards led by what changed (PRTS's lines, ↗ up / ↘ down / ⇒ replaced coloured); operators are rows of tier,
   name and 盟约 from the data with their 特质 (garrisons.json, the elite's numbers after a slash where only the numbers
   differ, else the elite's text on a line of its own) or a line of what changed; the rotated operators greyed (their art by
   charId: their chess ids belong to others in that data), the 盟约调整 table (等阶 | 干员 | joined | left), 定期存折's row,
   the enemy taken out of the draw, the parameter lines. Where PRTS and the data disagree the data wins (归溟幽灵鲨 Ⅳ,
-  隐德来希 Ⅴ, 耶拉's “不眠雪山”, 折光's 层数, 承曦格雷伊's items); the unit test checks the entry against 第三期上半's and
-  第三期下半's data (the bonds, strategies, roster, membership, 特质 rows, passbook and enemy that changed).
+  隐德来希 Ⅴ, 耶拉's “不眠雪山”, 折光's 层数, 承曦格雷伊's items); the unit test checks the entry against 3.1.0's and
+  3.1.1's data (the bonds, strategies, roster, membership, 特质 rows, passbook and enemy that changed).
 - **Every 盟约 version** (§37.406, the owner's request of 2026-11-30): a 协议数据库 tile under the 成就统计 card in the hub's
   own style (`HubTile`, `data-testid="db-tile"`; on short screens `ProtocolDbPlate` `compact` `look="covenant"`, the white
   plate with a book in the glyph square) and the bottom-left 更换主题. The window there wears 盟约's title (the lobby's

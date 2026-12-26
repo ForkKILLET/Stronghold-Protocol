@@ -21,7 +21,7 @@
 //   judged when the skill (or an ability of it) finishes; the SP ignores 阻回 (ModifySp forceFlag). FGT-X stage 3:
 //   4 SP, and "未击倒敌人时变为回复1点技力" (the hidden part's sp: chyue_e_002_t[unkill]). S2's second segment is judged on
 //   its own (PRTS: "第二段攻击打出时恢复一次SP…只与这第二段攻击是否击杀了敌人有关").
-// - S1 冲盈 (MANUAL, attack SP, 可充能 3 次; data DEFAULT): the next attack strikes its target for atk_scale × ATK; cast
+// - S1 冲盈 (MANUAL, attack SP, 可充能 3 次; data DEFAULT): a strike of its own beside his attacks on its target for atk_scale × ATK; cast
 //   from a full stack (蓄力, chyue_s_1_enhance_judge: ≥ 3 charges) it spends every charge (ClearCharacterSp) and strikes
 //   `times` times.
 // - S2 拂尘 (MANUAL, 可充能 2 次; data SKILL_RANGE on its x-4): at once up to max_target enemies around him (PRTS 备注
@@ -30,18 +30,19 @@
 //   (SecAttack): every 浮空 enemy around him loses every 浮空 buff (chyue_s_2_finish_levitate), takes atk_scale_down × ATK
 //   physical and gets his mark (100 %, after that damage). A 2 s cast clip (skills.js SkillSpec `cast`, §37.520: 方舟测评#18
 //   (BV1uR4y1Y7Nq) 3:14 「该技能的阻回时间长达两秒」; his skeleton's Skill_2_Begin 0.833 s with OnAttack at 0.367 s +
-//   Skill_2_End 1.167 s with OnAttack at 0.033 s = 60 frames): the first segment on frame 11 (its victims picked then), the
+//   Skill_2_End 1.167 s with OnAttack at 0.033 s = 60 frames): the first segment on frame 11 (its victims picked at the cast), the
 //   second on frame 26, no attack and no SP until frame 60 (万象为宾's ModifySp ignores 阻回: each segment's SP comes as it
 //   lands). Until round 115 the first segment came at the cast and the second 0.5 s later, with no lock.
-// - S3 我无 (MANUAL, attack SP; data DEFAULT): the next attack strikes its target and the ground enemies within 0.8 of it
+// - S3 我无 (MANUAL, attack SP; data DEFAULT): a strike of its own beside his attacks on its target and the ground enemies within 0.8 of it
 //   (PRTS 备注 "溅射半径0.8"; the skill cannot hit air) for atk_scale × ATK. Its cast_cnt-th cast of a deployment turns him
 //   (【变身】, chyue_s_3_end_check — "第五次开启本技能时【变身】（每次部署单独计算）"; that cast keeps its single strike, the
 //   text's "累计使用五次技能后"): his range becomes x-6, every normal attack hits twice and gives 1 more SP ignoring 阻回
 //   (chyue_s_3_enhance), the skill fires by itself the moment its SP is full and a normal-attack target exists
 //   (chyue_s_3_trigger TriggerSkill, checked every frame: not the 3 s automatic-operation cooldown) and its strike lands
-//   twice. The fixed animation (不受攻击速度影响) is modelled as one attack interval [ASSUMED].
+//   twice. Its clip has a fixed speed (不受攻击速度影响: the client's `_timeMode` 1), 35 frames with the strike on frame 10.
 
 import { num, talentBb, moduleBb, traitBb, up, onHitBy, statBuff, toggleBuff, skillRec } from '../shared/tier1.js';
+import { setForm } from '../shared/forms.js';
 import { absoluteRangeKeys, sortEnemyTargets } from '../../../targeting.js';
 import { hasHp, isHpLoss } from '../../../attack.js';
 
@@ -56,6 +57,8 @@ const X6 = Object.freeze([[2, 0], [1, 0], [0, -2], [0, -1], [0, 0], [0, 1], [0, 
 const S3_SPLASH = 0.8;
 /** S2 浮空 "持续2s" (PRTS 备注; chyue_s_2_levitate lifeTime 2). */
 const S2_LEVITATE = 2;
+/** S2 hits air units too. */
+const S2_AIR = Object.freeze({ canHitFly: true });
 /** S2's cast clip (header): the segments on frames 11 and 26 of a 60-frame clip (the skeleton's OnAttack events). */
 export const S2_CAST = Object.freeze({ time: 60 / 30, hits: Object.freeze([11 / 30, 26 / 30]) });
 
@@ -103,12 +106,14 @@ export default {
       unit.mem.chyueAwake = true;
       unit.rangeGrid = X6;
       battle.refreshRange(unit);
-      battle.fx('buff', { x: unit.x, y: unit.y, id: unit.id, kind: 'atk' });
+      unit.form = 'changed';   // the model's clips from now on (render/units.js FORMS; snapshot.js for a view built later)
+      battle.fx('buff', { x: unit.x, y: unit.y, id: unit.id, kind: 'atk', form: 'changed' });
     };
     return {
       skills: {
         [S1]: {
           kind: 'charges',
+          cast: 'client',   // a strike of its own beside his attacks (§37.548)
           attack: { atkScale: num(b1.atk_scale, 1), hitsFn: (b, u) => u.mem.chyueS1Hits || 1 },
           onStart({ unit, skill }) {
             // 蓄力: the cast took one charge of a full stack ⇒ the rest goes too and the strike lands `times` times
@@ -121,15 +126,18 @@ export default {
         [S2]: {
           kind: num(s2?.maxChargeTime, 1) > 1 ? 'charges' : 'instant',
           cast: S2_CAST,
-          onCast({ battle, unit, hit }) {
-            if (hit === 1) { secondSegment(battle, unit, unit.deploySeq); return; }
-            unit.mem.chyueKilled = false;
-            const foes = battle.enemiesInKeys(s2Keys(unit), unit, { canHitFly: true });
+          aim({ battle, unit }) {   // the first segment's targets, picked as the clip starts
+            const foes = battle.enemiesInKeys(s2Keys(unit), unit, S2_AIR);
             sortEnemyTargets(battle, unit, foes, null);   // the ones he blocks first, then aggro
             foes.sort((a, b) => (marked(unit, b) ? 1 : 0) - (marked(unit, a) ? 1 : 0));   // his marked ones before them (stable)
+            return foes.slice(0, Math.max(1, Math.floor(num(b2.max_target, 4))));
+          },
+          onCast({ battle, unit, hit, targets }) {
+            if (hit === 1) { secondSegment(battle, unit, unit.deploySeq); return; }
+            unit.mem.chyueKilled = false;
             const atk = unit.s.atk;
             battle.fx('aoe', { x: unit.x, y: unit.y, radius: 1.5, id: unit.id, skill: 'chyue:whisk' });
-            for (const e of foes.slice(0, Math.max(1, Math.floor(num(b2.max_target, 4))))) {
+            for (const e of targets) {
               if (!e.alive) continue;
               const lift = marked(unit, e);
               battle.dealDamage(unit, e, { amount: atk * num(b2.atk_scale, 1), type: 'phys', isSkill: true, tags: ['skill'] });
@@ -140,6 +148,7 @@ export default {
         },
         [S3]: {
           kind: 'instant',
+          cast: 'client',   // a strike of its own beside his attacks, its 35-frame clip at its own speed (§37.548)
           attack: {
             atkScale: num(b3.atk_scale, 1), splashRadius: S3_SPLASH, hitsFn: () => 1,
             onHit({ battle, unit, target, x, y }) {
@@ -189,6 +198,7 @@ export default {
           if (u !== unit) return;
           unit.mem.chyueCasts = 0;
           unit.mem.chyueAwake = false;
+          setForm(battle, unit, null);
           unit.mem.chyueS1Hits = 1;
           unit.mem.chyueKilled = false;
           const own = unit.def?.rangeGrid;
@@ -204,8 +214,7 @@ export default {
           if (!unit.mem.chyueAwake || !sk || !up(unit) || !unit.canAct || !sk.ready || sk.pending || unit.s.flags.silence) return;
           const prof = battle.effectiveProfile(unit);
           if (!battle.enemiesInKeys(unit.rangeKeys, unit, prof).length && !battle.blockedTargets(unit, prof).length) return;
-          if (!sk.activate('awake')) return;
-          if (battle.forceAttack(unit)) unit.atkCd = Math.max(unit.atkCd, unit.s.interval);
+          sk.activate('awake');
         }, { owner: unit });
       },
     };

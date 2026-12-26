@@ -165,6 +165,22 @@ test('S1 是 49 帧的施放：第 17 帧出伤，期间不普攻、不回技力
   quiet(h);
 });
 
+test('S1 打谁在开始施放时就定下：之后走出范围的照样命中，走进来的不算（客户端 `_selectTargetTiming` 0，DESIGN §37.547）', () => {
+  const { h, u } = field({ skill: 0 });
+  u.atkCd = 99;
+  const a = foe(h, 10, 4), b = foe(h, 10, 0);
+  h.step();
+  u.skill.gainSp(9999, 'test');
+  assert.ok(u.skill.activate('test'));
+  h.step(3);
+  a.x = 0; b.x = 4;
+  h.run(1);
+  const hit = (e) => h.hooksOf('damaged').some((x) => x.target === e && x.dmg.tags?.includes('morphs:s1'));
+  assert.ok(hit(a));
+  assert.ok(!hit(b));
+  quiet(h);
+});
+
 test('S1 的施放被晕眩打断时不出伤，技能照常结束', () => {
   const { h, u } = field({ skill: 0 });
   const tank = foe(h, 10, 4, { res: 0, hp: 500000 });
@@ -222,6 +238,7 @@ test('S2 沉睡变为噩梦（只是无法行动：可受伤、可阻挡），�
   assert.ok(g);
   u.skill.gainSp(9999, 'test');
   assert.equal(u.skill.activate('test'), true);
+  h.begun(u);
   approx(u.s.atk, u.base.atk * (1 + bb.atk), 1, 'S2 atk');
   approx(u.s.aspd, u.base.aspd + bb.attack_speed, 1, 'S2 aspd');
   const orig = h.b.rng.chance;
@@ -287,6 +304,7 @@ test('S3 开场召唤不超过提高后的上限，溅射，伤害转移，模�
   assert.ok(!u.profile.hitSleep, 'S3 attacks sleeping enemies only during the skill');
   u.skill.gainSp(9999, 'test');
   assert.equal(u.skill.activate('test'), true);
+  h.begun(u);
   assert.equal(u.profile.hitSleep, true);
   // the opening summons: 4 frames after the cast, then one every 3 frames (方舟测评#80 11:57)
   assert.equal(ghosts(u).length, 0);

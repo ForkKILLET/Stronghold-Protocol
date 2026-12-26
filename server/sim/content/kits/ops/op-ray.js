@@ -39,7 +39,7 @@
 //   bullet of S1 too; never a reload), lost on a new target, gone when she leaves the field.
 // - S1 脱身矢 (MANUAL, 2 charges, data DEFAULT): "立即用额外特殊子弹攻击目标，造成相当于攻击力N%的物理伤害并将其中等力度地推开，
 //   若将其击倒则使下次装填额外加装1发子弹". PRTS 备注: "'额外特殊子弹'实际为无需消耗子弹的一次攻击，可受特性加成" — an attack
-//   at once (Battle.forceAttack; the cast's normal attack follows as usual) at atk_scale × ATK × the trait scale that takes no
+//   of the skill's own clip (§37.548; her attacks' cooldown runs on beside it) at atk_scale × ATK × the trait scale that takes no
 //   bullet; a 中力 (bb force) push along her facing, radial at 力度 −1 when the target is off it (PRTS "推动方向默认为自身朝
 //   向，因角度过大变为径向推力时，力度仅-1": the engine's directional rule with a −1 instead of −2); a kill adds bb cnt bullets
 //   to the next reload ("额外装填效果可叠加并于下1次装填时一同生效"). With an empty magazine (no attack to wait for) the cast
@@ -58,7 +58,7 @@
 //   阻回 (PRTS 备注 "获得技力效果无视阻回").
 
 import { num, talentBb, traitBb, skillRec, up } from '../shared/tier1.js';
-import { acquireTargets, effectiveProfile, cutSwing } from '../../../ai.js';
+import { acquireTargets, actionClock, cutSwing, effectiveProfile } from '../../../ai.js';
 import { sortEnemyTargets } from '../../../targeting.js';
 import { bodyInRange } from '../../../body.js';
 import { PUSH_DIRECTIONAL_MIN_DIST } from '../../../constants.js';
@@ -109,11 +109,13 @@ export default {
       const s3on = !!(unit.skill && unit.skill.active && unit.skill.id === S3);
       return Math.max(0.05, num(unit.base?.bat, 1.6) + (s3on ? num(b3.reload_interval) : 0));
     };
-    const startReload = (unit) => {
+    /** The reload is an attack of hers with a time of its own (its clip's, stretched over it): the next action follows it at once. */
+    const reload = (battle, unit) => actionClock(unit, battle.tickCount, reloadInterval(unit));
+    const startReload = (battle, unit) => {
       const m = unit.mem;
       m.rayReloading = true;
       if ((unit.trait.ammo ?? 0) <= 0 && extraAdd > 0) m.rayLoadExtra = (m.rayLoadExtra ?? 0) + extraAdd;   // HUN-X
-      unit.atkCd = reloadInterval(unit);
+      reload(battle, unit);
     };
     const finishReload = (unit) => {
       const m = unit.mem;
@@ -132,6 +134,8 @@ export default {
         // 猎手 (PRTS 分支特性信息): her own reload, an action of the attack loop (canAttack runs once the cooldown is over)
         install(battle, unit) {
           resetTrait(unit);
+          // S2 and S3 restart her attack (重置普攻, §37.556): a reload under way starts over
+          unit.attackAnew = () => (unit.mem.rayReloading ? reloadInterval(unit) : 0);
           battle.on('deploy', (ctx) => { if (ctx.unit === unit) resetTrait(unit); }, { owner: unit });
         },
         canAttack(battle, unit) {
@@ -139,10 +143,10 @@ export default {
           if (m.rayReloading) finishReload(unit);
           const max = ammoMax(unit), ammo = unit.trait.ammo ?? 0;
           if (m.rayFill) {   // S3: no attack until the magazine is full
-            if (ammo < max) { startReload(unit); return false; }
+            if (ammo < max) { startReload(battle, unit); return false; }
             m.rayFill = false;
           }
-          if (ammo <= 0 || (ammo < max && !acquireTargets(battle, unit, effectiveProfile(unit)).length)) { startReload(unit); return false; }
+          if (ammo <= 0 || (ammo < max && !acquireTargets(battle, unit, effectiveProfile(unit)).length)) { startReload(battle, unit); return false; }
           return true;
         },
         afterAttack(battle, unit) { unit.trait.ammo = Math.max(0, (unit.trait.ammo ?? 0) - 1); },
@@ -150,6 +154,7 @@ export default {
       skills: {
         [S1]: {
           kind: num(skillRec(chess, S1)?.maxChargeTime, 1) > 1 ? 'charges' : 'instant',
+          cast: 'client',
           // the special bullet: an attack that spends no bullet (its own afterAttack) and takes the trait scale
           attack: {
             atkScale: num(b1.atk_scale, 1),
@@ -164,12 +169,6 @@ export default {
               if (d >= PUSH_DIRECTIONAL_MIN_DIST && vx * fc + vy * fr >= d * Math.SQRT1_2) battle.push(target, force, { from: unit, dir: { x: fc, y: fr }, fixed: true });
               else battle.push(target, force - 1, { from: unit });
             },
-          },
-          onStart({ battle, skill, unit }) {
-            if (battle.forceAttack(unit)) return;
-            // nobody to shoot after all: no cast
-            skill.pending = false;
-            skill.addCharge(1);
           },
         },
         [S2]: {
@@ -187,14 +186,13 @@ export default {
               if (target && target.alive) battle.applyStatus(target, 'bind', { duration: num(b3['attack@unmove_duration'], 2), source: unit });
             },
           },
-          onStart({ unit }) {
+          onStart({ battle, unit }) {
             const m = unit.mem;
             m.rayFill = true;
             m.rayKilled = false;
-            // 立即停止攻击: a swing under way is cut (§37.522) and the reload starts now (one under way is cut to the new
-            // interval)
+            // 立即停止攻击: a swing under way is cut (§37.522) and the reload starts now (one under way anew, at S3's length)
             cutSwing(unit);
-            unit.atkCd = m.rayReloading ? Math.min(unit.atkCd, reloadInterval(unit)) : 0;
+            if (m.rayReloading) reload(battle, unit); else unit.atkCd = 0;
           },
           onEnd({ unit, reason }) {
             const m = unit.mem;

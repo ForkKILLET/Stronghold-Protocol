@@ -131,12 +131,12 @@ test('3_04 琳琅诗怀雅: coins → champagne bombs on range x-6 with no enemy
   });
   const u = h.unit(id);
   const x6 = x6Keys(9, 5);
-  h.step();
-  // the 开启技能 coin (大买家) is thrown at once — her attack's turn, nobody on the field (client charpack: the S2 attack is
-  // [SpawnToken if a free x-6 tile and a coin, else Attack]; PRTS 备注 "否则随机放置香槟至可部署的地块")
+  h.step(12);
+  // the 开启技能 coin (大买家) is thrown first — her attack's turn (the bomb on frame 11 of it), nobody on the field (client
+  // charpack: the S2 attack is [SpawnToken if a free x-6 tile and a coin, else Attack]; PRTS 备注 "否则随机放置香槟至可部署的地块")
   assert.equal(trapsOf(h).length, t0.sp, 'the deployment coin became a bomb with no enemy around');
   assert.equal(u.mem.coins, 0);
-  h.run(3.1);
+  h.run(3.2);
   assert.equal(u.findBuff('talent:swire2_buyer')?.stacks, 1, 'first trait payment: an ATK stack');
   approx(u.s.atk, u.base.atk * (1 + t0.atk));
   assert.equal(trapsOf(h).length, t0.sp + t0.trait_sp, '… and its coin another bomb');
@@ -248,6 +248,7 @@ test('3_07 见行者: 惊爆射击 pushes enemies forward + stun (wall / collisi
   const a = h.enemy('enemy_a'), c = h.enemy('enemy_c');
   fill(u);
   assert.ok(h.runUntil(() => u.skill.activations === 1, 5));
+  h.castHits(u);
   assert.ok(a.x > 5.9, `pushed forward (${a.x})`);
   const stun = (x) => h.hooksOf('statusApplied').find((s) => s.target === x && s.status === 'stun');
   approx(stun(a).duration, bb['forcer_s_2[hit_directly].stun']);
@@ -264,6 +265,7 @@ test('3_07 见行者: 惊爆射击 pushes enemies forward + stun (wall / collisi
   w.step();
   fill(v);
   assert.ok(w.runUntil(() => v.skill.activations === 1, 5));
+  w.castHits(v);
   assert.ok(w.enemy('enemy_a').x < 10.6, 'the edge stopped it');
   approx(w.hooksOf('statusApplied').find((s) => s.status === 'stun').duration, bb['forcer_s_2[hit_directly].stun'], 1e-6, 'edge on low ground: no 高台');
   done(w);
@@ -276,6 +278,7 @@ test('3_07 见行者: 惊爆射击 pushes enemies forward + stun (wall / collisi
   hw.step();
   fill(hv);
   assert.ok(hw.runUntil(() => hv.skill.activations === 1, 5));
+  hw.castHits(hv);
   assert.ok(hw.enemy('enemy_a').x < 5.6, 'the high tile stopped it');
   approx(hw.hooksOf('statusApplied').find((s) => s.status === 'stun').duration, bb.stun, 1e-6, 'slammed into a 高台');
   done(hw);
@@ -613,6 +616,7 @@ test('3_17 流星: 碎甲击·扩散 hits ≤5 enemies for ATK% + DEF shred; 空
     approx(fly.amount, u.s.atk * t0.atk_scale * (tb.atk_scale ?? 1), 1e-6, 'flying target');
     fill(u);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 5));
+    h.castHits(u);
     const burst = tagged(h, 'burst', u);
     assert.equal(burst.length, 5, 'at most 5 enemies');
     const g = burst.find((c) => c.target.defId === 'enemy_g');
@@ -660,10 +664,12 @@ test('3_18 忍冬: 隐狐之艺 DP, decaying ASPD, all blocked + stun, camouflag
   c.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(c.runUntil(() => z.skill.active, 5));
   c.runUntil(() => !z.skill.active, 20);
+  c.run(0.6);   // the check buff looks every 0.5 s, first 0.5 s after it began (§37.541, test/kits/camou-blocking.test.js)
   assert.ok(z.s.flags.camou && !z.s.flags.stealth, 'camouflage (迷彩, not 隐匿) after a kill during the skill');
   fill(z);
   c.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(c.runUntil(() => z.skill.activations === 2, 5));
+  c.begun(z);
   assert.ok(!z.s.flags.camou, 'until the next cast');
   done(c);
 
@@ -770,6 +776,7 @@ test('3_17 流星 / 3_19 伺夜 with their 特质 弱点伤害: kit damage is re
   h.step();
   fill(u);
   assert.ok(h.runUntil(() => u.skill.activations === 1, 5));
+  h.castHits(u);
   const b0 = tagged(h, 'burst', u)[0];
   assert.equal(b0.type, 'arts');
   approx(b0.amount, u.s.atk * sbb.atk_scale, 1e-6, 'weakness burst');
@@ -795,7 +802,7 @@ test('3_17 流星 / 3_19 伺夜 with their 特质 弱点伤害: kit damage is re
   done(g);
 });
 
-test('3_20 耶拉: 低眉 ATK (ground tiles in range); 心随意动 +1 drone, ATK +, cold procs; per-target drone ramp', () => {
+test('3_20 耶拉: 低眉 ATK (ground tiles in range); 心随意动 +1 drone, ATK +, cold procs; the drone ramp', () => {
   const id = 'chess_char_3_20_a', bb = BB(id), t0 = TB(id, 0);
   const h = makeBattle({
     defs: { enemies: { enemy_a: dummy('enemy_a'), enemy_b: dummy('enemy_b') } }, timeLimit: 120, hooks: ['damaged', 'attack', 'statusApplied'], captureNoisy: true, seed: 2,
@@ -987,6 +994,7 @@ test('3_07 见行者: 惊爆射击 fires on an enemy inside the skill range only
   assert.equal(h.b.enemiesInKeys(u.baseRangeKeys, u, u.profile).length, 0, 'outside her attack range');
   fill(u);
   assert.ok(h.runUntil(() => u.skill.activations === 1, 2), 'skill range (3 tiles ahead) triggers it');
+  h.castHits(u);
   assert.ok(e.x > 6.9, `pushed (${e.x})`);
   approx(h.hooksOf('statusApplied').find((s) => s.target === e && s.status === 'stun').duration, bb['forcer_s_2[hit_directly].stun']);
   done(h);
@@ -1099,7 +1107,7 @@ test('3_19 伺夜: the pack never takes a later board unit’s tile; a 狼群 pi
   done(h);
 });
 
-test('3_20 耶拉: 心随意动 with a single enemy — both drones lock it and ramp in parallel', () => {
+test('3_20 耶拉: 心随意动 with a single enemy — both drones lock it; her own keeps its ramp, the extra one starts at init', () => {
   const id = 'chess_char_3_20_b', tb = TR(id);
   const h = makeBattle({
     defs: { enemies: { enemy_a: dummy('enemy_a') } }, timeLimit: 80, hooks: ['damaged', 'attack'], captureNoisy: true,
@@ -1121,9 +1129,12 @@ test('3_20 耶拉: 心随意动 with a single enemy — both drones lock it and 
   const byT = new Map();
   for (const c of drones) (byT.get(c.t) ?? byT.set(c.t, []).get(c.t)).push(c);
   const pairs = [...byT.values()].filter((v) => v.length === 2);
-  assert.ok(pairs.length >= 2, 'the two drones share a volley');
-  for (const v of pairs) approx(v[0].amount, v[1].amount, 1e-9, 'same volley, same scale');
+  assert.ok(pairs.length >= 4, 'the two drones share a volley');
   const full = u.s.atk * u.s.atkScaleMul;
+  pairs.forEach((v, i) => {
+    approx(v[0].amount, full * tb.max_atk_scale, 1e-6, 'her own drone: its ramp goes on (at the cap)');
+    approx(v[1].amount, full * Math.min(tb.max_atk_scale, tb.init_atk_scale + i * tb.delta_atk_scale), 1e-6, 'the extra one: its own ramp, from init');
+  });
   const body = h.hooksOf('damaged').slice(n0).filter((c) => c.source === u && c.dmg?.isAttack && !c.dmg.isSkill
     && Math.abs(c.amount - full) < 1e-4);
   assert.ok(body.length >= 2, 'body stays at 100% ATK while the drones ramp');
@@ -1240,6 +1251,7 @@ test('忍冬 迷彩: after a kill during 隐狐之艺 ranged enemies stop target
   h.spawn('enemy_f', { pos: [10, 5] });
   assert.ok(h.runUntil(() => u.skill.active, 5));
   h.runUntil(() => !u.skill.active, 20);
+  h.run(0.6);
   assert.ok(u.s.flags.camou);
   h.spawn('enemy_r', { pos: [11, 6] });
   h.run(4);

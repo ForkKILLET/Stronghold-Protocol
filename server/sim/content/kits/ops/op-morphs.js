@@ -57,7 +57,7 @@ const WAKE_RADIUS = 1;
 /** 噩梦: PRTS 备注 「噩梦持续时间固定6秒」; 方舟测评#80 9:22 「受到相当于最大生命值百分40的伤害时会惊醒」. */
 const NIGHT_TIME = 6;
 const NIGHT_WAKE = 0.4;
-/** S3 opening summons: 方舟测评#80 11:57 「在12帧进入黄条…在第16帧召唤召唤物，后续每三帧召唤一个」. */
+/** S3 opening summons: 方舟测评#80 11:57 「在12帧进入黄条…在第16帧召唤召唤物，后续每三帧召唤一个」 (the 12: her Skill_3_Begin, §37.550). */
 const S3_FIRST = 4 / 30;
 const S3_EVERY = 3 / 30;
 const STACK_KEY = 'morphs:stack';
@@ -277,27 +277,27 @@ export default {
           // Charged: data maxChargeTime 2. One charge per cast (skills.js activate).
           kind: 'charges',
           cast: S1_CAST,
-          onStart({ unit }) {
+          onStart({ battle, unit }) {
             // PRTS 备注 「开启技能时莫菲丝消耗全部【击倒的卡尔顿】」: the stacks are spent at the cast, the damage comes on frame 17
             const st = stateOf(unit);
             st.s1Cast = st.s1;
             st.s1 = 0;
+            const keys = new Set(unit.rangeKeys ?? []);
+            st.s1Ghosts = allGhosts(battle).filter((g) => keys.has(tileKey(g.tileR, g.tileC)));   // whom it hits is picked now too
           },
-          onCast({ battle, unit }) {
+          aim: ({ battle, unit }) => battle.enemiesInKeys([...(unit.rangeKeys ?? [])], unit, { ...unit.profile, hitSleep: true }),
+          aimAs: { canHitFly: true, hitSleep: true },
+          onCast({ battle, unit, targets }) {
             const stacks = stateOf(unit).s1Cast;
             // PRTS 备注: 「技能所述倍率 × (1 + 0.15×消耗层数)」 (方舟测评#80 8:05: the stacks add, two are 1 + 0.15 + 0.15)
             const scale = num(b1.base_atk_scale) * (1 + num(b1.extra_atk_scale) * stacks);
             if (!(scale > 0)) return;
             const amount = unit.s.atk * scale;
-            const keys = new Set(unit.rangeKeys ?? []);
-            const prof = { ...unit.profile, hitSleep: true };
-            for (const e of battle.enemiesInKeys([...keys], unit, prof)) {
+            for (const e of targets) {
               battle.dealDamage(unit, e, { amount, type: 'arts', isSkill: true, ignoreSleep: true, tags: ['skill', 'morphs:s1'] });
             }
-            for (const g of allGhosts(battle)) {
-              if (keys.has(tileKey(g.tileR, g.tileC))) {
-                battle.dealDamage(unit, g, { amount, type: 'arts', isSkill: true, tags: ['skill', 'morphs:s1'] });
-              }
+            for (const g of stateOf(unit).s1Ghosts ?? []) {
+              if (up(g)) battle.dealDamage(unit, g, { amount, type: 'arts', isSkill: true, tags: ['skill', 'morphs:s1'] });
             }
           },
         },

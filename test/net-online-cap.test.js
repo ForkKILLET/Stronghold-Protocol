@@ -167,7 +167,7 @@ test('a retained co-op player can return after the ordinary window even when ano
     const w = await a.hello('Retained');
     let b, back;
     try {
-      assert.equal((await a.request({ t: 'room.create', mode: 'coop', difficulty: 'NORMAL' })).t, 'ok');
+      assert.equal((await a.request({ t: 'room.create', mode: 'coop', difficulty: 'NORMAL', version: 'act2autochess' })).t, 'ok');
       assert.equal((await a.request({ t: 'room.addBot' })).t, 'ok');
       assert.equal((await a.request({ t: 'room.start' })).t, 'ok');
       await a.waitFor('m.public');

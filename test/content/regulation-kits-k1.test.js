@@ -54,6 +54,7 @@ test('规程 褐果 S1: 200% element recovery multiplies the 50% trait ratio, th
   ally.elem.neural = 900;
   assert.ok(chnut.skill.gainSp(chnut.skill.spCost, 'test') > 0);
   assert.equal(chnut.skill.activate('test'), true);
+  h.step(15);   // the clip's OnAttack frame (§37.537)
 
   const talentScale = chnut.def.raw.talents.find((x) => x.index !== -1).bb.ep_heal_scale;
   const expected = chnut.s.atk * 0.5 * chnut.skill.bb.trait_scale * talentScale;
@@ -79,6 +80,7 @@ test('规程 褐果 module S1: 200% recovery multiplies the module trait 60% and
   assert.equal(chnut.def.raw.trait.bb.ep_heal_ratio, 0.6);
   assert.ok(chnut.skill.gainSp(chnut.skill.spCost, 'test') > 0);
   assert.equal(chnut.skill.activate('test'), true);
+  h.step(15);
   const talentScale = chnut.def.raw.talents.find((x) => x.index !== -1).bb.ep_heal_scale;
   const expected = chnut.s.atk * 0.6 * chnut.skill.bb.trait_scale * talentScale;
   assert.ok(Math.abs((900 - ally.elem.burn) - expected) < 1e-6);
@@ -141,6 +143,7 @@ test('规程 渡桥 S1 blast is skill damage', (t) => {
     if (source === mitm && hit === target) hits.push(dmg);
   });
   assert.equal(mitm.skill.activate('test'), true);
+  h.castHits(mitm);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].isSkill, true);
   assert.deepEqual(h.b.errors, []);
@@ -160,6 +163,7 @@ test('规程 复奏 S2 direct and tick damage are skill damage', (t) => {
     if (source === liesel && hit === target) hits.push(dmg);
   });
   assert.equal(liesel.skill.activate('test'), true);
+  h.castHits(liesel);
   assert.ok(hits.length > 0, 'S2 cast damages its selected target');
   assert.ok(hits.every((dmg) => dmg.isSkill), 'S2 cast and DoT are skill damage');
   h.run(1.05);

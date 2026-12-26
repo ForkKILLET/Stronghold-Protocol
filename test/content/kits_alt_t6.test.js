@@ -8,7 +8,8 @@ import { makeBattle, enemyRec, chessRec, checkInvariants } from '../helpers/batt
 import { getDefaultSource } from '../../server/sim/simdata.js';
 import { KITS, skillSpecSource } from '../../server/sim/content/index.js';
 import { kitCoverage } from '../../tools/kit-coverage.mjs';
-import { COLS } from '../../server/sim/constants.js';
+import { COLS, TICK } from '../../server/sim/constants.js';
+import { clientCast } from '../../server/sim/skills.js';
 
 const ds = getDefaultSource();
 const raw = (id) => ds.rawChess(id);
@@ -179,11 +180,12 @@ test('6_02 圣聆初雪 S1 铃音吹雪: 2 charges (cast with enemies in range);
     h.step(2);
     const s = started(h, u);
     assert.ok(s.length >= 1, 'cast at once (enemies in range)');
-    const t0 = s[0].t;
-    const burst = dealt(h, u, (c) => c.t === t0 && c.dmg.isSkill && c.type === 'arts');
+    const t0 = s[0].t, th = h.castHits(u);
+    assert.equal(Math.round((th - t0) * 30), Math.round(clientCast(u.def, u.s.intervalExact).hits[0] / TICK), 'on the clip’s strike frame (§37.557)');
+    const burst = dealt(h, u, (c) => c.t === th && c.dmg.isSkill && c.type === 'arts');
     assert.equal(burst.length, 2);
     for (const x of burst) approx(x.amount, u.s.atk * bb.atk_scale * u.s.dmgDealtMul, 'atk_scale × ATK');
-    const colds = statuses(h, 'cold', (c) => c.source === u && c.t === t0);
+    const colds = statuses(h, 'cold', (c) => c.source === u && c.t === th);
     assert.equal(colds.length, 2);
     for (const c of colds) approx(c.duration, bb.cold, 'cold');
     const [e1] = h.enemies();
@@ -191,7 +193,7 @@ test('6_02 圣聆初雪 S1 铃音吹雪: 2 charges (cast with enemies in range);
     approx(e1.y, 10, 'no sideways push');
     // (the pushed enemies clear the snow of the tiles they leave: "首个敌人离开该地块时积雪消失")
     for (let d = 3; d <= bb.trig_cnt; d++) assert.ok((u.mem.snow.get(10 * COLS + 4 + d) ?? 0) >= 1, `snow ${d} tiles ahead`);
-    h.run(2.5);
+    h.runUntil(() => h.b.time > t0 + 2.5, 5);
     assert.equal(started(h, u).length, 1, 'the next automatic cast waits the 3 s operation cooldown ("自动操作具有3s冷却")');
     h.run(1);
     assert.equal(started(h, u).length, 2, 'the second charge fires too');
@@ -485,6 +487,7 @@ test('6_06 佩佩 S2 阻遏混乱锤: skill range, ATK/ASPD +, random targets; e
     const as0 = u.s.aspd;
     const aspdAt = () => { u.markDirty(); return u.s.aspd; };
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     approx(aspdAt(), as0 + bb.attack_speed, '1st use');
     approx(skillBuff(u).mods.atkPct, bb.atk);
     assert.ok(u.rangeKeySet.has(10 * COLS + 6), 'skill range reaches 2 tiles');
@@ -492,12 +495,15 @@ test('6_06 佩佩 S2 阻遏混乱锤: skill range, ATK/ASPD +, random targets; e
     assert.ok(dealt(h, u, (c) => c.dmg.isAttack).some((c) => c.target.x > 5.5), 'hits the enemy only the skill range reaches');
     u.skill.end('test');
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     approx(aspdAt(), as0 + bb.attack_speed + bb.attack_speed_extra, '2nd use');
     u.skill.end('test');
     assert.ok(u.skill.activate('test', { free: true }));
+    h.begun(u);
     approx(aspdAt(), as0 + bb.attack_speed + bb.attack_speed_extra * bb.max_stack_cnt, '3rd use (max stacks)');
     u.skill.end('test');
     u.skill.activate('test', { free: true });
+    h.begun(u);
     approx(aspdAt(), as0 + bb.attack_speed + bb.attack_speed_extra * bb.max_stack_cnt, 'capped');
     done(h);
   }
@@ -875,9 +881,9 @@ test('6_14 流明 S1 沐雨: the next heal gives its target and the allies aroun
     h.step();
     a1.hp = a1.s.maxHp * 0.3; a2.hp = a2.s.maxHp * 0.9; far.hp = far.s.maxHp * 0.9;
     assert.ok(h.runUntil(() => started(h, u).length > 0, 5));
-    h.run(0.5);
     const key = `lumen:rain:${u.id}`;
-    assert.ok(a1.findBuff(key) && a2.findBuff(key), 'target and its neighbour');
+    // the heal flies (§37.558); the rain starts when it lands
+    assert.ok(h.runUntil(() => a1.findBuff(key) && a2.findBuff(key), 5), 'target and its neighbour');
     assert.ok(!far.findBuff(key), 'not a distant ally');
     approx(a1.findBuff(key).duration, bb['aura.projectile_life_time']);
     h.run(1.1);
@@ -902,7 +908,7 @@ test('6_14 流明 S2 沛霖: 2 charges; heals 2 allies for heal_scale × ATK; wi
     a1.hp = a1.s.maxHp * 0.3; a2.hp = a2.s.maxHp * 0.5; a3.hp = a3.s.maxHp * 0.7;
     h.b.applyStatus(a1, 'stun', { duration: 30, force: true });
     assert.ok(h.runUntil(() => started(h, u).length > 0, 5));
-    const t0 = started(h, u)[0].t;
+    const t0 = h.castHits(u);
     const hh = heals(h, u, (c) => c.t === t0 && c.opts?.skillHeal);
     assert.equal(hh.length, bb.max_target, 'two allies');
     assert.deepEqual(hh.map((c) => c.target).sort((a, b) => a.id - b.id), [a1, a2].sort((a, b) => a.id - b.id), 'the most injured');
@@ -947,7 +953,10 @@ test('6_15 仇白 S2 承影: begin arts burst, skill range + ATK +, ground enemi
     assert.ok(h.runUntil(() => u.skill.active, 10));
     const t0 = started(h, u)[0].t;
     approx(skillBuff(u).mods.atkPct, bb.atk);
-    const begin = dealt(h, u, (c) => c.t === t0 && c.dmg.isSkill && c.type === 'arts');
+    assert.ok(h.opened(u));
+    const begin = dealt(h, u, (c) => c.dmg.isSkill && c.type === 'arts');
+    const slash = clientCast(u.def, u.s.intervalExact).hits[0];
+    assert.ok(begin.every((c) => Math.abs(c.t - t0 - slash) < 1e-6), 'the slash on the tick that reaches the clip’s strike frame (§37.557)');
     assert.equal(begin.length, 2, 'both ground enemies of the 5-tile line');
     for (const x of begin) approx(x.amount, u.s.atk * bb.sword_begin_atk_scale, 'begin');
     h.run(1);
@@ -1165,7 +1174,7 @@ test('6_19 锏 S2 无声的嘲笑: 2 slashes (3 on blocked enemies) of dot_scale
     const u = h.unit(id);
     usesSkill(u, sid);
     assert.ok(h.runUntil(() => started(h, u).length > 0, 5));
-    const t0 = started(h, u)[0].t;
+    const t0 = h.castHits(u);
     const sl = dealt(h, u, (c) => c.t === t0 && (c.dmg.tags || []).includes('slash'));
     const blocked = h.enemies().filter((e) => e.blockedBy === u);
     assert.ok(blocked.length >= 1);
@@ -1665,7 +1674,7 @@ test('6_02 圣聆初雪 S1: the charges are not dumped on an enemy far outside h
     assert.equal(started(h, u).length, 0, `${id}: no cast while the enemy is far away`);
     assert.equal(u.skill.charges, u.skill.maxCharges, 'charges kept');
     assert.ok(h.runUntil(() => started(h, u).length > 0, 40), 'casts once it walks into range');
-    const t0 = started(h, u)[0].t;
+    const t0 = h.castHits(u);
     assert.ok(dealt(h, u, (c) => c.t === t0 && c.dmg.isSkill && c.type === 'arts').length >= 1, 'the burst hits it');
     done(h);
   }

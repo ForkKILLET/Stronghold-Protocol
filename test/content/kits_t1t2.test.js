@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBattle, enemyRec, chessRec, checkInvariants } from '../helpers/battleHarness.js';
 import { getDefaultSource } from '../../server/sim/simdata.js';
-import { ELEMENT_GAUGE_MAX, PROJECTILE_SPEEDS, BOOMERANG_RETURN_SPEED } from '../../server/sim/constants.js';
+import { ELEMENT_GAUGE_MAX, ENEMY_COLLIDER_RADIUS, PROJECTILE_SPEEDS, BOOMERANG_RETURN_SPEED } from '../../server/sim/constants.js';
 import { sortEnemyTargets, canTargetEnemy } from '../../server/sim/targeting.js';
 import { allyWindup } from '../../server/sim/ai.js';
 import { DRONE_TAG as ROCKROCK_DRONE } from '../../server/sim/content/kits/ops/chess_char_2_10-rockr.js';
@@ -72,6 +72,7 @@ test('1_01 隐现 elite: +self_ammo after `duration` s on field; a random other 
   });
   const u = h.unit(id);
   h.runUntil(() => u.skill.activations >= 2, 120);
+  h.begun(u);
   const mine = starts.filter((s) => s.id === id);
   assert.ok(mine[0].t < t.duration && mine[0].ammo === bbOf(id)['attack@trigger_time'], 'before 20 s: base magazine');
   assert.ok(mine[1].t >= t.duration);
@@ -165,6 +166,7 @@ test('1_04 深巡 / 1_20 雷蛇 S2 技能策略: both 哨戒铁卫 S2s cast with
     const rule = udflow ? 'ACTIVE_RANGE' : 'DEFAULT';
     assert.equal(u.skill.rule, rule, `${id}: an offensive skill, not the 重装 TAKE_DAMAGE row`);
     assert.ok(h.runUntil(() => u.skill.activations >= 1, 5), `${id}: casts while an enemy is in range and untouched`);
+    h.begun(u);
     assert.equal(h.hooksOf('skillStart').find((c) => c.unit === u).reason, rule, `${id}: cast by ${rule}`);
     done(h);
   }
@@ -289,11 +291,14 @@ test('1_08 德克萨斯: 战术快递 +DP at start; 剑雨 +cost DP, 2×atk_scal
   });
   const u = h.unit(id);
   h.step();
-  approx(h.b.players[0].dp, 10 + t.cost + bb.cost + h.b.dt, 'DP after 剑雨');
+  assert.equal(u.skill.activations, 1);
+  const t0 = h.hooksOf('skillStart')[0].t;
+  h.castHits(u);
+  approx(h.b.players[0].dp, 10 + t.cost + bb.cost + h.b.time, 'DP after 剑雨');
   const [near1, near2, far] = h.enemies();
   for (const e of [near1, near2]) {
     const d = dealt(h, u, (c) => c.target === e && c.dmg.isSkill);
-    assert.equal(d.length, 2);
+    assert.deepEqual(d.map((c) => Math.round((c.t - t0) * 30)), [15, 38], 'the client’s 0.5 s, and 0.7667 s later (§37.548)');
     for (const c of d) { assert.equal(c.type, 'arts'); approx(c.amount, u.s.atk * bb.atk_scale); }
     assert.ok(e.s.flags.stun);
   }
@@ -437,21 +442,22 @@ test('1_13 波登可: 孢子扩散 cloud — projectile_delay_time pulses of atk
   approx(u.s.atk, u.base.atk * (1 + t.atk), 'self is SUPPORT');
   approx(goat.s.atk, goat.base.atk * (1 + t.atk), 'other SUPPORT');
   const [a, b, far] = h.enemies();
-  // PRTS 备注 "孢子群范围半径为0.9": the vial lands on one enemy; the next tile (centre distance 1) is outside 0.9 and inside the old 1.2
+  // the bottle's hit circle (client projectile_chr_podego_s2: radius 0.9, offset −0.03 / +0.02; PRTS 备注 "孢子群范围半径为0.9") takes
+  // every enemy whose own 0.1 circle touches it (§37.535): the one it lands on and the one a tile up (0.98 away), not one 3 tiles off
   const zone = h.eventsOf('fx').find((e) => e[1] === 'zone' && e[4]?.skill === 'spores');
   assert.equal(zone[4].radius, 0.9);
   let inside = 0;
   for (const e of [a, b, far]) {
     const d = Math.hypot(e.x - zone[2], e.y - zone[3]);
     const z = dealt(h, u, (c) => c.target === e && (c.dmg.tags || []).includes('zone'));
-    if (d <= 0.9) {
+    if (Math.hypot(e.x - (zone[2] - 0.03), e.y - (zone[3] + 0.02)) <= 0.9 + ENEMY_COLLIDER_RADIUS) {
       inside++;
       assert.equal(z.length, bb.projectile_delay_time, 'one pulse per second');
       for (const c of z) approx(c.amount, u.s.atk * bb.atk_scale);
       assert.ok(statuses(h, 'silence', (c) => c.target === e).length > 0 && statuses(h, 'sluggish', (c) => c.target === e).length > 0);
-    } else assert.equal(z.length, 0, `outside 0.9 (d=${d})`);
+    } else assert.equal(z.length, 0, `outside the cloud (d=${d})`);
   }
-  assert.equal(inside, 1, 'only the enemy the vial landed on');
+  assert.equal(inside, 2, 'the enemy the bottle landed on and the one a tile up');
   done(h);
 
   // elite module: +sp_recovery_per_sec SP/s while an enemy is in range
@@ -513,6 +519,7 @@ for (const [idA, idB] of [['chess_char_1_16_a', 'chess_char_1_16_b'], ['chess_ch
     const u = h.unit(idA), yak = h.unit('chess_char_1_02_a');
     h.step();
     yak.hp = yak.s.maxHp * 0.3;
+    h.castHits(u);
     h.run(bb.projectile_delay_time + 1);
     const [g, f] = h.enemies();
     const z = h.hooksOf('damaged').filter((c) => c.credit === u && c.target === g && (c.dmg.tags || []).includes('zone'));
@@ -543,6 +550,7 @@ for (const [idA, idB] of [['chess_char_1_16_a', 'chess_char_1_16_b'], ['chess_ch
     const h2 = run({ defs: { enemies: { e: dummy('e') } }, units: [{ chessId: idB, row: 10, col: 4 }], enemies: [{ key: 'e', pos: [10, 5] }] });
     const u2 = h2.unit(idB);
     h2.runUntil(() => u2.skill.activations === 1, 30);
+    h2.castHits(u2, { clip: true });   // (no SP during the clip, §37.548)
     const sp0 = u2.skill.sp, t0 = h2.b.time;
     h2.run(4);
     approx((u2.skill.sp - sp0) / (h2.b.time - t0), u2.s.spRecovery + mb.sp_recovery_per_sec, 'SP rate with a unit on the field', 1e-3);
@@ -566,7 +574,9 @@ test('1_17 深靛: 光影迷宫 interval ×0.7, bound enemies take 12 % ATK ever
   const t0 = h.b.time;
   h.run(6);
   const dot = dealt(h, u, (c) => c.t > t0 && (c.dmg.tags || []).includes('dot'));
-  assert.ok(dot.length >= 10 && dot.every((c) => c.target === a || c.target.s.flags.bind));
+  // §37.557: the strike waits out its wind-up, so b's 0.01 s bind is already over and a talent bind (4 s) can land and expire inside this window. A dot counts when its target was bound at the hit, not still bound at the end.
+  const boundAt = (c) => h.hooksOf('statusApplied').some((s) => s.status === 'bind' && s.target === c.target && c.t >= s.t - 1e-9 && c.t < s.t + s.duration);
+  assert.ok(dot.length >= 10 && dot.every((c) => c.target === a || boundAt(c)));
   for (const c of dot.filter((c) => c.target === a)) approx(c.amount, u.s.atk * bb['indigo_s_2[damage].atk_scale']);
   const atks = h.hooksOf('attack').filter((c) => c.attacker === u && c.t > t0);
   assert.ok(atks.length > 0 && atks.every((c) => !c.targets.includes(a)), 'bound enemy never targeted');
@@ -733,6 +743,7 @@ test('2_03 崖心 (hidden): 束缚链 drags max_target enemies to the front tile
   const u = h.unit(id);
   h.step();
   approx(u.s.atk, u.base.atk * (1 + t.atk), 'not blocking: ATK +6 %');
+  h.castHits(u);
   const pulled = h.enemies().filter((e) => e.x < 6);
   assert.equal(pulled.length, bb.max_target);
   for (const e of pulled) {
@@ -752,6 +763,7 @@ test('2_03 崖心 (hidden): 束缚链 drags max_target enemies to the front tile
   const idb = 'chess_char_2_03_b', tb = tbOf(idb);
   const h3 = run({ defs: { enemies: { e: dummy('e') } }, units: [{ chessId: idb, row: 10, col: 4, carryState: READY }], enemies: [{ key: 'e', pos: [10, 7] }] });
   h3.step();
+  h3.castHits(h3.unit(idb));
   const drag = dealt(h3, h3.unit(idb), tagged('drag'));
   assert.equal(drag.length, 1);
   approx(drag[0].amount, tb.value * (3 - 0.6708) / tb.dist, 'value per dist tiles', 0.06);
@@ -789,8 +801,9 @@ test('2_05 哈洛德: 重症优先 heals the heaviest element load first with ×
   h.step();
   low.hp = low.s.maxHp * 0.3;
   elem.elem.neural = 900;
-  // §37.522: the heal strikes after its wind-up
+  // §37.522: the heal strikes after its wind-up; §37.558: it flies, and the element recovery is on the landing
   assert.ok(h.runUntil(() => h.hooksOf('attack').some((c) => c.attacker === u), 10));
+  h.landed();
   const first = h.hooksOf('attack').find((c) => c.attacker === u);
   assert.equal(first.targets[0], elem, 'element-damaged ally first');
   approx(elem.elem.neural, 900 - u.s.atk * tbOf(id).ep_heal_ratio * bb.trait_scale, 'recovery ×1.6');
@@ -903,6 +916,7 @@ test('2_09 休谟斯: 高效处理 block +1 and 精力充沛 by HP thresholds; �
   const h = run({ defs: { enemies: { e: dummy('e') } }, units: [{ chessId: id, row: 9, col: 5, carryState: READY }], enemies: [{ key: 'e', pos: [9, 6] }] });
   const u = h.unit(id);
   h.step();
+  h.begun(u);
   assert.ok(u.skill.active);
   assert.equal(u.s.blockCnt, u.base.blockCnt + bb.block_cnt);
   approx(u.s.atk, u.base.atk * (1 + bb['humus_s_2[peak_2].peak_performance.atk']), '>80 %');
@@ -928,10 +942,12 @@ test('2_10 洛洛: 自负此轭 ASPD; 过载 half-way ATK +atk and funnel cap ×
   const u = h.unit(id);
   const cap0 = u.profile.funnel.max;
   h.step();
+  h.begun(u);
   assert.ok(u.skill.active);
   approx(u.s.aspd - u.base.aspd, bb.attack_speed);
   const D = u.skill.duration;
-  h.run(D / 2 + 0.2);
+  const start = u.skill.lastStart;
+  h.run(Math.max(0, start + D / 2 + 0.2 - h.b.time));
   approx(u.profile.funnel.max, cap0 * bb.scale, 'overload cap');
   approx(u.s.atk, u.base.atk * (1 + bb.atk + t.atk * Math.floor(h.b.time / t.interval)), 'overload ATK + rock stacks');
   h.runUntil(() => !u.skill.active, D);

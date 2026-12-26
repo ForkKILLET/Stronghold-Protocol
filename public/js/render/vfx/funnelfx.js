@@ -6,7 +6,7 @@
 //   f.of(v)                               the unit's plan and state (resolved once per battle id), or null
 //   f.owns(unitKey, binding)              a TalentFx binding that is a floating unit's look (FunnelFx draws it)
 //   f.castStart(src, tgt, kind, info)     the funnel shot's casts that start with the owner's wind-up
-//   f.attack(src, tgt, kind, time, again, wound) → { skipBody } | null   the owner's 'atk': its units' part
+//   f.attack(src, tgt, kind, time, again, wound, dur) → { skipBody } | null   the owner's 'atk': its units' part
 //   f.damage(v, time, type)               an HP 'dmg' on v: an attached unit's hit lands (its lunge)
 //   f.skill(v, on) / f.simFx(kind, x, y, extra) / f.sync(views) / f.release(v) / f.keys(views) / f.clear()
 //
@@ -27,8 +27,8 @@
 //     body shot flies at the attack's first target only. A mode a 'drone' fx shows to be remote: her own shot only.
 //   * A funnel shot (the general ability, a skill's own: 洛洛 / 至简 / 耶拉 / 澄闪's normal attack, 至简 S2) flies its projectile
 //     from its mount to the target in the sim's flight time (its hit on arrival), its casts on the unit with the wind-up.
-//   * A remote unit (a skill's units on their own clock: 洛洛 S2, 耶拉 S2, 澄闪's skills — the kit's 'drone' fx, one per hit
-//     at the lock): the unit of the fx (the k-th of the owner's fx in a frame is unit k) leaves home at its first hit
+//   * A remote unit (a skill's units on their own clock: 卡达 S2, 洛洛 S2, 耶拉 S2, 澄闪's skills — the kit's 'drone' fx, one
+//     per hit at the lock): the unit of the fx (its `i`; without one the k-th fx in a frame) leaves home at its first hit
 //     and plays its hit groups in turn on the enemy there (the overload groups after the kit's 'overload'; each prefab
 //     carries the unit beside the target, so the previous one stops); it comes back (appear) RETURN_S after its last
 //     hit, or at the skill's end.
@@ -293,7 +293,7 @@ export class FunnelFx {
    * b.ev 'atk' of `src` (FxWiring.attack, after the mode's own casts): its units' part (module header). Returns
    * { skipBody } (the body shot of another target of the same attack is not flown), or null for a unit with none.
    */
-  attack(src, tgt, kind, time, again = false, wound = false) {
+  attack(src, tgt, kind, time, again = false, wound = false, dur = this.w._flightTime(src, tgt, kind)) {
     const U = this.active() ? this.of(src) : null;
     if (!U || !tgt || !kind || kind === 'none') return null;
     const mode = this._mode(U, src);
@@ -304,7 +304,7 @@ export class FunnelFx {
       if (!g || again) return { skipBody: false };
       this._casts(U, g, wound ? 'strike' : 'all');
       const proj = g.projectileKey ? this.w.idx.projectiles[g.projectileKey] : null;
-      if (proj) this.w._fly(proj, src, tgt, kind, time, g.mount != null ? { mount: g.mount } : {});
+      if (proj) this.w._fly(proj, src, tgt, kind, time, g.mount != null ? { mount: g.mount, dur } : { dur });
       return { skipBody: false };
     }
     // a mode whose units hit on the kit's 'drone' fx (洛洛 S2, 耶拉 S2): her attack is her own shot only
@@ -314,7 +314,7 @@ export class FunnelFx {
     const j = U.targets.length;
     U.targets.push(tgt);
     const tid = idOf(tgt);
-    const window = this.w._flightTime(src, tgt, kind) + HIT_WINDOW;
+    const window = dur + HIT_WINDOW;
     if (j === 0) {
       // one target: the body hit, then the units' (their count: the hits after it); a normal attack's units
       // (MultiFunnelsNormalAttack) leave with it, a skill mode's with their own hit (its units may be remote: a 'drone'
@@ -379,8 +379,8 @@ export class FunnelFx {
     return best;
   }
 
-  /** A remote unit's hit at (x, y): the next of its groups on the enemy there (module header). */
-  _remoteHit(U, x, y) {
+  /** A remote unit's hit at (x, y) — unit `i`, or the next of this frame —: the next of its groups on the enemy there. */
+  _remoteHit(U, x, y, i) {
     const v = U.v;
     const mode = this._mode(U, v);
     const m = U.plan.modes[mode];
@@ -390,7 +390,8 @@ export class FunnelFx {
     const fr = this.w.skills.frame;
     if (U.fxFrame !== fr) { U.fxFrame = fr; U.fxK = 0; }
     const n = this._count(U, m);
-    const f = m.funnels[(U.fxK++) % Math.max(1, n)];
+    const k = U.fxK++;
+    const f = m.funnels[(Number.isInteger(i) && i >= 0 ? i : k) % Math.max(1, n)];
     if (!f) return false;
     const now = this.w.ofx.time;
     const fresh = !U.out.has(`${mode}|${f.i}`);
@@ -617,7 +618,7 @@ export class FunnelFx {
   skill(v, on) {
     const U = this.of(v);
     if (!U) return false;
-    const was = U.skillOn;
+    const was = U.skillOn ?? U.out.size > 0;   // (a view built while the skill ran saw no 'on')
     U.skillOn = !!on;
     if (!this.active()) return false;
     if (on && !was) {
@@ -669,7 +670,7 @@ export class FunnelFx {
     }
     if (kind === 'drone') {
       if (U.s3) return this._pulse(U, Number(x), Number(y));
-      if (this._remoteMode(U)) return this._remoteHit(U, Number(x), Number(y));
+      if (this._remoteMode(U)) return this._remoteHit(U, Number(x), Number(y), extra.i);
       return false;
     }
     if (kind === 'overload') {

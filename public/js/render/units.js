@@ -81,7 +81,8 @@
 // neighbouring slots); its skeleton's clips are measured once, a few frames after the model loads (spine.js clipBounds) —
 // until then the unit is drawn directly —, and a clip too large for the box is drawn directly while it plays.
 //
-// Picking is by tile (render/pick.js, user playtest #4 item 1): views carry no hit shapes; `bounds()` is the drawn body's
+// Picking is by tile (render/pick.js, user playtest #4 item 1), in prep with the drawn body — `screen`, feet to head line — as
+// the fallback on an empty tile (GitHub #138): views carry no hit shapes; `bounds()` is the drawn body's
 // screen rect for tooltips and overlays (view.pieceScreenRect). A dragged (lifted) item icon is drawn centred on its
 // ground point, i.e. on the pointer (render/app.js).
 
@@ -89,9 +90,9 @@ import { MoteRing } from './motes.js';
 import { UF, ANIM } from '../../../shared/constants.js';
 import { visibleSkin } from '../../../shared/skins.js';
 import { SpineActor } from './spine.js';
-import { skillAttackMode } from './skillAttack.js';
 import { attackVarietyOf, attackDownModesOf, firstAttackBeginModesOf, varietyClips } from './attackVariety.js';
 import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from './manifold.js';
+import { SUMMON_MODES } from './summonModes.js';
 import { diamondTexture, shadowTexture, fxAtlas, tierChip, statusTexture, itemTexture, itemIconTexture, ITEM_ICON, hudRings, ringArc, downLabel, HUD_DISC, ELEMENT_RING } from './textures.js';
 import { progressLabel } from '../itemProgress.js';
 import { COLORS, TIER_COLORS, ENEMY_FRAME, UNIT, PROJ, BENCH_UNIT, BENCH_ITEM, statusIconKey, statusIconSuppressed } from './style.js';
@@ -402,7 +403,13 @@ const PRISONER_COLOURED = prisoner('_orange', '_red');
 const dollRoles = (idle, die, attack = null) => Object.freeze({
   idle, deploy: idle, die, attack: attack ? Object.freeze({ begin: null, loop: attack, end: null }) : null, attackDown: null, skill: null,
 });
+/** A summon's modes (summonModes.js) as forms: only the clips a mode changes are overridden. */
+const summonForms = (modes) => Object.freeze(Object.fromEntries(Object.entries(modes).map(([form, { change = null, leave = null, attack, stun, ...poses }]) => [form, Object.freeze({
+  change, ...(leave ? { leave } : {}),
+  roles: Object.freeze({ ...poses, ...(attack ? { attack: loop(attack), attackDown: null } : {}), ...(stun ? { stun: loop(stun) } : {}) }),
+})])));
 export const FORMS = Object.freeze({
+  ...Object.fromEntries(Object.entries(SUMMON_MODES).map(([id, modes]) => [id, summonForms(modes)])),
   [MANIFOLD]: Object.freeze({
     Default: Object.freeze({ roles: { ...clipSet('Idle_1', null, 'Stun', 'Attack'), deploy: 'Start', stun: loop('Stun') } }),
     Melee: Object.freeze({ change: 'Change_A', combat: 'A_Combat', roles: { ...clipSet('A_Idle', null, 'Die', 'A_Attack'), deploy: 'A_Start', stun: loop('A_Stun'), attackDown: null } }),
@@ -416,6 +423,11 @@ export const FORMS = Object.freeze({
   }),
   char_4016_kazema: Object.freeze({
     doll: Object.freeze({ change: 'Start_B', leave: 'Start', roles: dollRoles('Idle_B', 'Die_B', 'Attack_B') }),
+  }),
+  // 重岳 after S3's 【变身】 (his charpack mode Changed; sim op-chyue.js): his attacks, the pose between them, S3's own clip
+  char_2024_chyue: Object.freeze({
+    changed: Object.freeze({ change: null, roles: Object.freeze({ idle: 'Skill_3_Idle', attack: loop('Skill_3_Loop_A'), attackDown: null,
+      skill: Object.freeze({ begin: null, loop: 'Skill_3_Charged', end: null, idle: null, kind: 'cast', stay: true, index: 2 }) }) }),
   }),
   enemy_1388_wingnt: WINGNT,
   enemy_1388_wingnt_2: WINGNT,
@@ -490,6 +502,9 @@ export function playedClips(anims, forms = null, { attackDown = false } = {}) {
   const clip = (c, endsOnce) => {
     if (!c || typeof c !== 'object') return;
     add(c.loop, false); add(c.idle, false); add(c.begin, endsOnce); add(c.end, endsOnce);
+    // a skill's own (tools/assets/operator-clips.mjs)
+    add(c.first, false); add(c.last, false); add(c.down, false); add(c.closing, true); clip(c.opening, true); clip(c.facing, true); add(c.carried?.attack, false); add(c.carried?.idle, false);
+    add(c.born, true); add(c.die, false); for (const n of c.again || []) add(n, true);
   };
   const roles = (r) => {
     if (!r || typeof r !== 'object') return;
@@ -1004,6 +1019,7 @@ export class UnitView {
       let actor = null;
       try {
         actor = new SpineActor(data, entry);
+        actor.setDeployedDown?.(this.dir === 'DOWN');
         actor.setSkillIndex(this.skillIndex ?? undefined);
         // §37.495: the operator's official swing choices (random / in-turn pools, the blow while it blocks, verified
         // downward / first-attack begin modes); seeded by the unit id, so its picks do not depend on frame timing
@@ -1013,18 +1029,9 @@ export class UnitView {
             downModes: attackDownModesOf(charId),
             beginModes: firstAttackBeginModesOf(charId),
           });
-          actor.blockedNow = () => !!(this.flags & UF.BLOCKED);
           actor.downNow = () => this._attackDown;
         }
-        // Query at attack time: late index loads, skill slots and facing changes need no new model or request.
-        actor.skillAttackMode = () => {
-          // §34.31 / §35.20 verify operator mappings only; enemy abilities and token controllers keep their roles.
-          if (this.info.kind !== 'op') return { preserve: true };
-          const mode = skillAttackMode(this.ctx.skillAttackIndex?.(), {
-            info: this.info, rec: this.ctx.lookupDef?.(this.info), skillIndex: this.skillIndex,
-          });
-          return mode ? { ...mode, down: this.dir === 'DOWN' } : null;
-        };
+        actor.blockedNow = () => !!(this.flags & UF.BLOCKED);
         actor.setRunMode(this.moveFast);
         // enemies play their attack clip once per attack, then walk on (GitHub #58: the sim stands them for that clip)
         actor.clipPerAttack = this.isEnemy;
@@ -1066,12 +1073,12 @@ export class UnitView {
         const at = Math.min(d, this.dieT * (this.ctx.animRate?.() || 1));
         if (at > 0) this.actor.update(at);
       } else {
-        // the skill stance: the flag still on, or its clip's window not yet over — an instant skill's UF.SKILL lasts a
+        // the skill stance: the flag still on, or its clip's window not yet over — a moment skill's UF.SKILL lasts a
         // single snapshot while the Front model is only being loaded now (剑雨's clip is 2.17 s), and a model built after
         // the flag dropped used to stand in its idle on the Front model: the turn happened, the skill animation did not
         if (this.flags & UF.SKILL || (this._faceHold > 0 && this._skillFacesFront())) {
           // a swap's new model restores the skill the old one already had on: its in-turn pools go on (§37.495)
-          this.actor.setSkill(true, { restored: swap });
+          this.actor.setSkill(true, { restored: swap, speed: this._castSpeed });
           // a late Front model starts the clip from its beginning: keep it on screen for the clip's own length (and its
           // End) instead of the window the flag left
           const d = this._skillFaceDur(false) + this._skillFaceDur(true);
@@ -1466,8 +1473,11 @@ export class UnitView {
     if (!s || typeof s !== 'object' || s.via === 'attack') return 0;
     const durs = (front && front.animations) || {};
     const dur = (n) => (typeof n === 'string' && Number.isFinite(durs[n]) ? durs[n] : 0);
-    if (!afterFlag) return !s.begin && !s.end && s.loop !== a.idle ? dur(s.loop) : 0;
-    return dur(s.end);
+    if (!afterFlag) {
+      if (s.kind) return s.kind === 'cast' ? (dur(s.begin) + dur(s.loop)) / (this._castSpeed || 1) + dur(s.end) : 0;   // (the client's own clips, §37.543)
+      return !s.begin && !s.end && s.loop !== a.idle ? dur(s.loop) : 0;
+    }
+    return s.kind === 'cast' ? 0 : dur(s.closing) + dur(s.end);
   }
 
   /**
@@ -1543,6 +1553,7 @@ export class UnitView {
     // a real re-orientation settles the model facing on the new direction (no attack turn survives it)
     this.face?.reset(d);
     this._attackDown = d === 'DOWN';
+    this.actor?.setDeployedDown?.(d === 'DOWN');
     if (this.imp) this.imp.dirty = true;
     this._syncModel();
   }
@@ -1824,9 +1835,9 @@ export class UnitView {
    * so the strike frame lines up with the attack. True once started (then stop calling for that attack). `kind` = the
    * 'atk' projKind (a one-off cast winds up at the clip's own speed). `target` = that attack's view: the model faces
    * it as the clip starts — an enemy by onAttack's rule, an operator by _faceTurn; `area` = the attack's batch hit more
-   * than one distinct target (no operator turn).
+   * than one distinct target (no operator turn); `now` = the sim starts this swing now: the clip from its first frame.
    */
-  windUp(lead, kind, castSlot = null, interval = this.atkInterval, target = null, area = false) {
+  windUp(lead, kind, castSlot = null, interval = this.atkInterval, target = null, area = false, now = false) {
     if (!this.alive || !this.actor || !this.spineReady) return false;
     this._attackForm(kind);
     this.actor.castStrike?.(this._strikeClip(castSlot));
@@ -1834,7 +1845,7 @@ export class UnitView {
     const iv = clampAtkInterval(interval);
     const prevDown = this._attackDown;
     if (this.face) this._attackDown = this._isAttackDown(target, area);
-    const ok = this.actor.windUp(iv, lead, once);
+    const ok = this.actor.windUp(iv, lead, once, now);
     if (!ok) {
       this._attackDown = prevDown;
       this.actor.castStrike?.(null);
@@ -1849,13 +1860,33 @@ export class UnitView {
     return ok;
   }
 
+  /**
+   * An attack `lead` game s ahead is the blow of the cast whose clip plays (spine.js castCarries, §37.543): the model turns to
+   * its target now, as an attack's does at its wind-up. → how far that clip is and what is left of it, null for any other attack.
+   */
+  castCarries(lead, target = null, area = false) {
+    const carried = this.alive && this.spineReady ? this.actor?.castCarries?.(lead) : null;
+    if (!carried) return null;
+    this._faceAttack(target);
+    if (this.face) {
+      this._attackDown = this._isAttackDown(target, area);
+      this._faceTurn(target, area);
+    }
+    return carried;
+  }
+
   onHit() { this.flash = 1; }
 
-  setSkill(on) {
+  /**
+   * `speed`: of the clip of a cast, when it is not played at its own (['skill', id, 1, speed]: sim skills.js, §37.548). The
+   * snapshot's flag, which follows the event in the same frame, tells none: the event's stays.
+   */
+  setSkill(on, speed = null) {
+    if (on) this._castSpeed = speed ?? (this.statuses.has('skill') ? this._castSpeed : null) ?? 1;
     // a new cast (or its end): its first attack is still to come (FirstCastTarget rows, _faceTurn)
     if (on !== this.statuses.has('skill')) { this._castSeen = false; this._castTarget = null; }
     if (on) this.statuses.add('skill'); else this.statuses.delete('skill');
-    if (this.actor) this.actor.setSkill(on);
+    if (this.actor) this.actor.setSkill(on, { speed: this._castSpeed });
     // a cast whose animation only the Front model has: turn that model round now, the Back one after the clip (or its
     // End) played out — _skillFacesFront / _faceHold
     if (this._skillFacesFront()) {

@@ -227,6 +227,7 @@ test('quercu idle bolt is arts and S1 heals', () => {
     assert.ok(open(u));
   });
   h.step();
+  h.begun(h.unit(1));
   approx(h.unit(1).s.atk, 366 * 1.2, 1e-4, 'S1 atk');
   struck(h, () => h.unit(2).hp > 500);
   approx(h.unit(2).hp - 500, 366 * 1.2 * 0.75, 1e-4, 'S1 heal');
@@ -289,6 +290,8 @@ test('chnut S1 heals HP by ATK and element by trait scale times the ground talen
   });
   h.step();
   assert.ok(open(h.unit(1)));
+  assert.equal(h.unit(2).hp, 1000, 'nothing at the cast: the heal comes on the clip\'s OnAttack frame (§37.537)');
+  h.step(15);
   assert.equal(h.unit(2).hp, 1319);
   approx(h.unit(2).elem.burn, 1000 - 319 * 0.5 * 2 * 1.13, 1e-4, 'S1 element');
 });
@@ -396,6 +399,7 @@ test('meteo S2 bursts the near enemy and cuts its DEF', () => {
   assert.equal(u.skill.bb.def, -170);
   pin(h.battle, 0);
   assert.ok(open(u));
+  h.castHits(u);
   approx(lost(20000, nearE), 680 * 2.1 * 1.6 - 200, 1e-4, 'S2');
   assert.equal(far.hp, 20000);
   approx(nearE.s.def, 30, 1e-4, 'near def');
@@ -468,16 +472,25 @@ test('ju S2 extra hit waits 0.5s and is dropped if the skill stops', () => {
     });
     return { h, e };
   }
+  // The extra hit is armed on the first tick the skill runs (onTick), 0.5s later — not from the cast. No clip: that tick is the opening step, at t = 0.
   const fired = setup();
   fired.h.step();
-  assert.ok(fired.h.runUntil((b) => b.time >= 0.5 - 1e-9));
+  const fu = fired.h.unit(1);
+  const lead = !!fu.skill.cast?.windup;
+  fired.h.begun(fu);
+  const t0 = lead ? fired.h.b.time : 0;
+  assert.ok(fired.h.runUntil((b) => b.time >= t0 + 0.5 - 1e-9));
   assert.equal(fired.e.hp, 4000);
   fired.h.step();
   approx(lost(4000, fired.e), 817 * 1.62, 1e-4, 'extra');
 
   const stopped = setup();
   stopped.h.step();
-  assert.ok(stopped.h.runUntil((b) => b.time >= 0.5 - 1e-9));
+  const su = stopped.h.unit(1);
+  const lead2 = !!su.skill.cast?.windup;
+  stopped.h.begun(su);
+  const t1 = lead2 ? stopped.h.b.time : 0;
+  assert.ok(stopped.h.runUntil((b) => b.time >= t1 + 0.5 - 1e-9));
   stopped.h.unit(1).skill.stop();
   stopped.h.step();
   assert.equal(stopped.e.hp, 4000);
@@ -589,7 +602,7 @@ test('glassb S2 hits three targets including the tile behind her', () => {
   assert.equal(hadBehind, false);
   assert.equal(h.unit(1).rangeKeys.length, 21);
   assert.ok(h.unit(1).rangeKeySet.has(tileKey(9, 3)));
-  h.run(0.5);
+  struck(h, () => [behind, mid, front].every((e) => e.hp < 10000)); // the three shots land after the wind-up (§37.558)
   for (const e of [behind, mid, front]) approx(lost(10000, e), 436 * 1.25, 1e-4, `target @${e.x}`);
 });
 
@@ -696,6 +709,8 @@ test('hbound S1 pulse slows ground enemies and keeps ticking after she leaves', 
     assert.ok(open(u));
   });
   h.step();
+  h.castHits(h.unit(1));
+  h.step();
   approx(lost(10000, e), 373 * 0.4, 1e-4, 'pulse');
   const slow = e.findBuff('slow');
   assert.ok(slow, 'slow');
@@ -720,6 +735,8 @@ test('hbound S2 hits a heavy enemy harder and only slows that one', () => {
     assert.ok(open(u));
   });
   h.step();
+  h.castHits(h.unit(1));
+  h.step();
   approx(lost(10000, light), 373 * 0.14, 1e-4, 'light');
   approx(lost(10000, heavy), 373 * 0.14 + 373 * 1.2, 1e-4, 'heavy');
   assert.equal(light.findBuff('slow'), null);
@@ -735,11 +752,14 @@ test('hbound zones miss ground attacks and do not roll flyers', () => {
     h.battle.on('battleStart', () => {
       const u = h.unit(1);
       u.atkCd = 999;
-      for (let i = 0; i < casts; i++) assert.ok(open(u));
+      assert.ok(open(u));
     });
+    const u = h.unit(1);
+    h.step();
+    h.castHits(u);
+    for (let i = 1; i < casts; i++) { h.castHits(u, { clip: true }); assert.ok(open(u)); h.castHits(u); }
     h.step();
     pin(h.battle, rng);
-    const u = h.unit(1);
     const hp = u.hp;
     h.battle.dealDamage({ source: e, target: u, amount: 800, type: 'phys', isAttack: true });
     return lost(hp, u);
@@ -762,7 +782,10 @@ test('hbound elite module adds SP while a zone is up', () => {
     });
     h.step();
     const u = h.unit(1);
-    if (cast) assert.ok(u.mem.hZones > 0, 'zone');
+    if (cast) {
+      h.castHits(u, { clip: true });   // (no SP during the clip, §37.548)
+      assert.ok(u.mem.hZones > 0, 'zone');
+    }
     const sp = u.skill.sp;
     h.run(2);
     return u.skill.sp - sp;

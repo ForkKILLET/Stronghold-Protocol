@@ -50,8 +50,10 @@
 // - S1 噩愿 (MANUAL, data DEFAULT): passive — each 悲叹的仆役 made or upgraded (the T1 upgrade) strikes every enemy within
 //   range_radius (中点判定, air units too) for her ATK × atk_scale arts (source: her); active — every 悲叹的仆役 of hers is
 //   withdrawn and queues 1 summon (2 for an upgraded one); none ⇒ 1.
-// - S2 折朽 (MANUAL, DEFAULT): 12 s; up to max_target enemies of her range are linked: 沉睡 while linked and every interval s her
-//   ATK × atk_scale arts on each (through the sleep: necras_s_2[damage_sleep]); she makes no attack meanwhile. A link breaks when
+// - S2 折朽 (MANUAL, DEFAULT): 12 s; up to max_target enemies of her range are linked: 沉睡 while linked and, as the link reaches them and
+//   every interval s after that, her ATK × atk_scale arts on each (through the sleep: necras_s_2[damage_sleep]); she makes no attack
+//   meanwhile. The links leave her 0.63 s after the cast (skchr_necras_2 `_preDelay`) at 100 tiles a second (projectile_chr_necras_s2) and hold
+//   for the 12 s from then on (`_getLifeTimeFromBB`: 24 hits, §37.559), the skill with them. A link breaks when
 //   its target is knocked out, airborne (浮空 / a flyer's ascent) or gone (hidden, removed); the skill ends when none is left,
 //   or when she is stunned, frozen or silenced. A linked target knocked out queues additional_token_cnt summons (no tile).
 // - S3 冠死以冕 (MANUAL, data SKILL_RANGE on its 3-3): passive — when she has no special form, the next 悲叹的仆役 made becomes it
@@ -73,18 +75,21 @@
 import { num, talentBb, traitBb, skillRec, moduleOn, up, batMod } from '../shared/tier1.js';
 import { absoluteRangeKeys, sortEnemyTargets, aggroCmp } from '../../../targeting.js';
 import { bodyInRange } from '../../../body.js';
-import { COLS } from '../../../constants.js';
+import { waitTicks } from '../../../ai.js';
+import { COLS, TICK } from '../../../constants.js';
 
 const S1 = 'skchr_necras_1';
 const S2 = 'skchr_necras_2';
 const S3 = 'skchr_necras_3';
 export const SKELETON = 'token_10043_necras_skeltn';
+/** S2's links: the ticks from the cast to their throw, and their speed (tiles / s). */
+const LINK_AT = waitTicks(0.63), LINK_SPEED = 100;
 /** The summon queue: one summon / upgrade every 0.1 s (necras_t_1[spawn_token] interval). */
 const QUEUE_EVERY = 0.1;
 /** UpgradeDragon twice for an upgraded summon: the second 0.1 s later (necras_s_3[delay_upgrade]). */
 const DELAY_UPGRADE = 0.1;
-/** S3's timeline (header, §37.520): the first strike on frame 42; a strike's devour 30 frames after its damage, the upgrade 31. */
-export const S3_FIRST = 42 / 30;
+/** S3's timeline (header, §37.520): the first strike on frame 42 of the cast, 20 after her Skill_3_Begin (22 frames, §37.550); a strike's devour 30 frames after its damage, the upgrade 31. */
+export const S3_FIRST = 20 / 30;
 export const S3_DEVOUR = 30 / 30;
 export const S3_UPGRADE = 31 / 30;
 const UPGRADE_KEY = 'necras:upgrade';
@@ -164,11 +169,12 @@ export default {
 
     /** A new 悲叹的仆役 on [r, c]; the special form when S3 is carried and she has none. */
     const makeSkeleton = (battle, unit, r, c) => {
-      const s = battle.spawnToken(unit, SKELETON, r, c, { kit: skeletonKit(unit, battle.tokenDef(SKELETON, unit)), dir: unit.dir, anySource: true });
-      if (!s) return null;
       const st = stateOf(unit);
+      const dragon = unit.skill?.id === S3 && !(st.dragon && up(st.dragon));
+      const s = battle.spawnToken(unit, SKELETON, r, c, { kit: skeletonKit(unit, battle.tokenDef(SKELETON, unit), dragon), dir: unit.dir, anySource: true });
+      if (!s) return null;
       st.skels.push(s);
-      if (unit.skill?.id === S3 && !(st.dragon && up(st.dragon))) {
+      if (dragon) {
         st.dragon = s;
         s.mem.necrasDragon = true;
         battle.addBuff(s, { key: DRAGON_KEY, persist: true, allowDead: true, tags: ['talent'], mods: {
@@ -222,8 +228,8 @@ export default {
       battle.fx('grow', { x: d.x, y: d.y, id: d.id, n });
     };
 
-    /** 悲叹的仆役 kit (`def` = its token def for her loadout: 怨火缠身 only when she carries S3). */
-    const skeletonKit = (owner, def) => {
+    /** 悲叹的仆役 kit (`def` = its token def for her loadout: 怨火缠身 only when she carries S3; `dragon`: the special form, with its own body). */
+    const skeletonKit = (owner, def, dragon) => {
       const sk = def?.skill ?? null;
       const sb = sk?.bb ?? {};
       const grid = sk?.rangeGrid ?? [[0, 0], [0, 1]];
@@ -252,6 +258,7 @@ export default {
         trait: {},
         talents: [],
         install(battle, me) {
+          if (dragon) me.form = 'Dragon';   // (before it is deployed: its landing too — render/summonModes.js)
           battle.addBuff(me, { key: 'necras:healFree', flags: { noHeal: true }, persist: true, allowDead: true });   // 禁疗
           battle.addBuff(me, { key: 'necras:normal', flags: { noSp: true, silence: true }, persist: true, allowDead: true });
           // T2 回光黯淡: her summons' damage too
@@ -267,7 +274,8 @@ export default {
       skills: {
         [S1]: {
           kind: 'instant',
-          onStart({ battle, unit }) {
+          cast: 'client',   // on the clip's strike frame (§37.548)
+          onCast({ battle, unit }) {
             // 立刻重新召唤所有悲叹的仆役: each withdrawn, 1 summon (2 if upgraded); none ⇒ 1
             const list = skelsUp(unit);
             let n = 0;
@@ -281,44 +289,45 @@ export default {
         [S2]: {
           kind: 'duration',
           attack: { noAttack: true },
-          onStart({ battle, unit }) {
+          onStart({ battle, unit, skill }) {
             const max = Math.max(1, Math.floor(num(b2.max_target, 2)));
             const list = battle.enemiesInKeys([...ownRange(unit)], unit, unit.profile);
             sortEnemyTargets(battle, unit, list, unit.profile?.priority ?? null);
-            const links = list.slice(0, max).map((e) => ({ e, seq: e.deploySeq, flying: e.isFlying }));
-            const seq = unit.skill.activations;
-            const dur = unit.skill.timeLeft;
-            unit.mem.necrasLinks = links;
+            unit.mem.necrasLinks = list.slice(0, max).map((e) => ({ e, seq: e.deploySeq, flying: e.isFlying, at: null }));
+            unit.mem.necrasLinkT = 0;
+            skill.extend(LINK_AT * TICK);
+          },
+          onTick({ battle, unit, skill }) {
+            const links = unit.mem.necrasLinks;
+            if (!links) return;
+            // a broken link releases its target; none left (or her 晕眩 / 冰冻 / 沉默) ends the skill
             for (const l of links) {
-              if (battle.applyStatus(l.e, 'sleep', { duration: dur, source: unit })) battle.fx('sleep', { x: l.e.x, y: l.e.y, id: l.e.id });
+              if (l.done || !(!l.e.alive || l.e.hidden || l.e.removed || l.e.deploySeq !== l.seq || (!l.flying && l.e.isFlying))) continue;
+              l.done = true;
+              if (l.at != null && l.e.alive && l.e.findBuff('sleep')) battle.removeStatus(l.e, 'sleep');
             }
-            const broken = (l) => !l.e.alive || l.e.hidden || l.e.removed || l.e.deploySeq !== l.seq || (!l.flying && l.e.isFlying);
-            const scale = num(b2.atk_scale);
-            const every = num(b2.interval, 0.5);
-            battle.every(every, (b, sc) => {
-              if (!unit.skill.active || unit.skill.activations !== seq || unit.skill.id !== S2) { sc.cancel(); return; }
-              for (const l of links) if (!l.done && !broken(l)) {
-                b.dealDamage(unit, l.e, { amount: unit.s.atk * scale, type: 'arts', isSkill: true, ignoreSleep: true, tags: ['skill', 'necras:s2'] });
-                // cosmetic fx (round 86): the sleep buff's tick hit on each linked enemy
-                b.fx('fxHit', { x: l.e.x, y: l.e.y, id: unit.id, target: l.e.id, skill: 'necras:s2' });
-              }
-            }, { owner: unit });
-            // the links: a broken one releases its target; none left (or her 晕眩 / 冰冻 / 沉默) ends the skill
-            battle.every(0.05, (b, sc) => {
-              if (!unit.skill.active || unit.skill.activations !== seq || unit.skill.id !== S2) { sc.cancel(); return; }
-              for (const l of links) {
-                if (l.done || !broken(l)) continue;
-                l.done = true;
-                if (l.e.alive && l.e.findBuff('sleep')) b.removeStatus(l.e, 'sleep');
-              }
-              const f = unit.s.flags;
-              // 「可被眩晕/冰冻/沉默效果打断」: a stun status (not the stun flag 沉睡 / 浮空 also set), freeze, silence
-              if (links.every((l) => l.done) || unit.findBuff('stun') || f.freeze || f.silence) unit.skill.end('links');
-            }, { owner: unit });
+            const f = unit.s.flags;
+            // 「可被眩晕/冰冻/沉默效果打断」: a stun status (not the stun flag 沉睡 / 浮空 also set), freeze, silence
+            if (links.every((l) => l.done) || unit.findBuff('stun') || f.freeze || f.silence) { skill.end('links'); return; }
+            const every = waitTicks(num(b2.interval, 0.5));
+            const hit = (l) => {
+              battle.dealDamage(unit, l.e, { amount: unit.s.atk * num(b2.atk_scale), type: 'arts', isSkill: true, ignoreSleep: true, tags: ['skill', 'necras:s2'] });
+              // cosmetic fx (round 86): the sleep buff's tick hit on each linked enemy
+              battle.fx('fxHit', { x: l.e.x, y: l.e.y, id: unit.id, target: l.e.id, skill: 'necras:s2' });
+            };
+            for (const l of links) if (!l.done && l.at != null && (battle.tickCount - l.at) % every === 0) hit(l);
+            if (++unit.mem.necrasLinkT !== LINK_AT) return;
+            for (const l of links) if (!l.done) battle.addProjectile({ from: unit, target: l.e, speed: LINK_SPEED, visual: 'none', source: unit,
+              onHit: ({ target }) => {
+                if (!target || l.done || unit.mem.necrasLinks !== links) return;
+                l.at = battle.tickCount;
+                if (battle.applyStatus(l.e, 'sleep', { duration: skill.timeLeft, source: unit })) battle.fx('sleep', { x: l.e.x, y: l.e.y, id: l.e.id });
+                hit(l);
+              } });
           },
           onEnd({ battle, unit }) {
             for (const l of unit.mem.necrasLinks ?? []) {
-              if (!l.done && l.e.alive && l.e.findBuff('sleep')) battle.removeStatus(l.e, 'sleep');
+              if (!l.done && l.at != null && l.e.alive && l.e.findBuff('sleep')) battle.removeStatus(l.e, 'sleep');
               l.done = true;
             }
             unit.mem.necrasLinks = null;

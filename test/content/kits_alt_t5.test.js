@@ -52,10 +52,11 @@ const during = (h, u, list) => {
 };
 const done = (h) => { checkInvariants(h.b); assert.equal(h.b.errors.length, 0, JSON.stringify(h.b.errors[0])); };
 const pair = (n) => [`chess_char_5_${n}_a`, `chess_char_5_${n}_b`];
-/** Fill SP and run until the skill has been cast. */
+/** Fill SP and run until the skill has been cast, then past a timed opening clip (skillLeads / SkillSpec windup). */
 function cast(h, u, max = 15) {
   u.skill.gainSp(1000);
   assert.ok(h.runUntil(() => u.skill.activations > 0, max), `${u.defId} ${u.skill.id} cast`);
+  h.begun(u);
 }
 
 // =================================================================================================================
@@ -315,6 +316,7 @@ test('烛煌 S1 炙手之援: the highest-max-HP op in range carries a fire aura
     const big = h.unit('t_big'), small = h.unit('t_small');
     h.step();
     cast(h, u);
+    h.castHits(u);
     const aura = big.findBuff(`blaze2:aid:${u.id}`);
     assert.ok(aura, 'on the highest max HP op');
     approx(aura.timeLeft, bb.max_duration, 'duration', 0.02);
@@ -399,6 +401,7 @@ test('乌尔比安 S1 必须促成的接触: the anchor drags up to 2 enemies ar
     const [front, far, side, away] = h.b.enemies;
     h.step();
     cast(h, u);
+    h.castHits(u);
     const pulled = tagged(h, u, 'anchorPull');
     assert.equal(pulled.length, bb.max_target, 'max_target enemies');
     assert.deepEqual(new Set(pulled.map((c) => c.target)), new Set([far, side]), 'the unblocked target and the one around it');
@@ -1092,6 +1095,12 @@ test('引星棘刺 S1 度算浪波: an alchemy unit on the lowest-HP ally: DEF +
     h.step();
     low.hp = low.s.maxHp * 0.3; near.hp = near.s.maxHp * 0.8; far.hp = far.s.maxHp * 0.8;
     cast(h, u);
+    // (the unit leaves her hand on frame 18 of the clip Skill, its target chosen then: §37.547)
+    low.hp = low.s.maxHp * 0.9;
+    h.run(0.4);
+    assert.equal((u.mem.zones ?? []).length, 0);
+    low.hp = low.s.maxHp * 0.3;
+    h.run(0.25);
     const z = u.mem.zones.at(-1);
     assert.deepEqual([z.type, z.r, z.c], ['guard', 10, 5], 'on the lowest-HP ally');
     approx(z.dur, bb.projectile_delay_time + t0.projectile_extend, '+3 s: another op in her range');
@@ -1154,6 +1163,7 @@ test('引星棘刺 S1 度算浪波: at an HP-ratio tie the unit goes to the late
     assert.ok(last.deploySeq > first.deploySeq, 't_last is the later deployment');
     first.hp = first.s.maxHp * 0.5; last.hp = last.s.maxHp * 0.5;
     cast(h, u);
+    h.run(0.65);
     const z = u.mem.zones.find((x) => x.type === 'guard');
     assert.deepEqual([z.r, z.c], [9, 5], 'the latest deployed of the two at 50 %');
     // the lowest ratio still comes first
@@ -1161,6 +1171,7 @@ test('引星棘刺 S1 度算浪波: at an HP-ratio tie the unit goes to the late
     const n0 = u.skill.activations;
     u.skill.gainSp(1000);
     assert.ok(h.runUntil(() => u.skill.activations > n0, 15), 'cast again');
+    h.run(0.65);
     const z2 = u.mem.zones.filter((x) => x.type === 'guard').at(-1);
     assert.deepEqual([z2.r, z2.c], [11, 4], 'a lower ratio beats a later deployment');
     done(h);
@@ -1179,6 +1190,8 @@ test('引星棘刺 S1 度算浪波 (AUTO): fires as soon as its SP is full, no e
     assert.equal(h.b.enemies.length, 0, 'no enemy on the field');
     const need = u.skill.spCost - u.skill.sp;
     h.run(need + 0.5);
+    assert.equal(u.skill.activations, 1);
+    h.run(0.7);   // (… and thrown on frame 18 of the clip)
     assert.ok((u.mem.zones || []).some((z) => z.type === 'guard'), `cast within ${need.toFixed(1)} s of SP filling, no enemy around`);
     done(h);
   }
@@ -1200,6 +1213,7 @@ test('引星棘刺 S3 “我的海疆”: passive skill range; alchemy units on 
     h.step();
     assert.ok(u.rangeKeySet.has(10 * COLS + 7) && u.baseRangeKeys.includes(10 * COLS + 7), 'passive: the skill range is her range (and trigger range)');
     cast(h, u);
+    h.run(0.72);   // (frame 21 of Skill_3_Loop)
     const anchors = u.mem.zones.map((z) => z.anchor.defId).sort();
     const ownBlk = u.s.blockCnt;
     assert.deepEqual(anchors, (ownBlk <= 1 ? [u.defId, 't_b0', 't_b1'] : ['t_b0', 't_b1', 't_b2']).sort(), 'the 3 lowest block counts');
@@ -1304,6 +1318,7 @@ test('玛恩纳 S1 未声张的怒火 (SEARCH): cast once an enemy is inside his
     assert.equal(u.skill.activations, 0, `${id}: an enemy elsewhere on the field does not trigger SEARCH`);
     const e = h.spawn('enemy_dummy', { pos: [10, 4] });
     assert.ok(h.runUntil(() => u.skill.activations > 0, 1), `${id}: cast once an enemy is in range`);
+    h.begun(u);
     assert.equal(h.hooksOf('skillStart').find((c) => c.unit === u).reason, 'SEARCH');
     approx(u.s.def, def0 * (1 + bb.def));
     assert.ok(h.runUntil(() => dealt(h, u, (c) => c.target === e && c.dmg.isAttack).length > 0, 5));
@@ -1473,6 +1488,7 @@ test('录武官 S1 触类旁通 (charges): the next heal restores heal_scale × 
     a.hp = a.s.maxHp * 0.6; b.hp = b.s.maxHp * 0.7;
     u.skill.gainSp(1000);
     assert.ok(h.runUntil(() => attacks(h, u, (c) => c.isSkill).length > 0, 5));
+    h.landed(); // §37.558: the heals fly
     const at = attacks(h, u, (c) => c.isSkill)[0];
     assert.equal(at.targets.length, bb.max_target);
     for (const t of [a, b]) approx(heals(h, u, (c) => c.target === t)[0].amount, u.s.atk * bb.heal_scale, t.defId);
@@ -1552,7 +1568,7 @@ test('号角 S1 / 塞雷娅 S1 (自动触发, elite: 2 charges): hits never arm 
     const t1 = u.skill.lastStart;
     assert.ok(h.runUntil(() => h.hooksOf('attack').filter((c) => c.attacker === u && c.isSkill).length >= 2, 2), 'the second shot');
     const shots = h.hooksOf('attack').filter((c) => c.attacker === u && c.isSkill);
-    assert.equal(Math.round((shots[1].t - t1) * 30), 11, 'the shot on frame 11 of its cast');
+    assert.equal(Math.round((shots[1].t - t1) * 30), 12, '§37.557: frame 11 of its cast, reached a tick later');
     assert.ok(Math.round((t1 - starts()[0].t) * 30) >= Math.round(u.s.interval * 30), 'the casts one attack interval apart (her cycle counts from the cast)');
     assert.equal(new Set(shots.slice(0, 2).map((c) => c.t)).size, 2, 'one charge per attack');
     done(h);
@@ -1576,10 +1592,10 @@ test('号角 S1 / 塞雷娅 S1 (自动触发, elite: 2 charges): hits never arm 
     h.run(1);
     assert.equal(starts(), 0, 'hits do not arm it, nor does the injured ally alone: it waits for her attack');
     assert.ok(h.runUntil(() => starts() === 1, 2), 'her attack casts one charge');
-    assert.ok(!u.skill.pending, 'and is the heal');
+    assert.ok(h.runUntil(() => !u.skill.pending, 0.7) && heals(h, u).length === 1, 'and is the heal, on the strike frame of her attack clip');
     assert.equal(u.skill.charges, 1, 'the second charge stays stored');
     assert.ok(h.runUntil(() => starts() === 2, 5), 'her next attack heals the other one');
-    assert.equal(heals(h, u).length, 2);
+    assert.ok(h.runUntil(() => heals(h, u).length === 2, 0.7));
     assert.notEqual(heals(h, u)[0].target, heals(h, u)[1].target);
     assert.ok(!u.skill.pending);
     mute(h, u);

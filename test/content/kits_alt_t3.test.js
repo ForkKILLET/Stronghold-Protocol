@@ -207,7 +207,7 @@ test('3_03 诗怀雅 S1 指挥调度: the talent covers the skill range (x-1 / x
   }
 });
 
-test('3_04 琳琅诗怀雅 S1 仗义疏财: 2 coins; an attack spends one to heal the most injured ally (< 70 %) around her; no bombs', () => {
+test('3_04 琳琅诗怀雅 S1 仗义疏财: 2 coins; one of her attacks spends one to heal the most injured ally (< 70 %) around her instead; no bombs', () => {
   for (const id of BOTH('chess_char_3_04_a')) {
     const b = SB(id, 'skchr_swire2_1'), t0 = TB(id, 0);
     const h = makeBattle({ defs: { enemies: { enemy_d: dummy('enemy_d') } }, timeLimit: 60, hooks: ['heal', 'deploy'], captureNoisy: true, flags: { dpInit: 60, dpMax: 99 },
@@ -235,9 +235,9 @@ test('3_04 琳琅诗怀雅 S1 仗义疏财: 2 coins; an attack spends one to hea
 });
 
 // Owner's decision 2026-10-04 (community report #5 「琳琅诗怀雅1技能不会主动奶身边受伤的干员」), a deliberate deviation from the official
-// 「下一次攻击会为…」: S1 heals an injured ally beside her without an attack or an enemy — at most once per attack cycle
-// (her attack interval, ASPD included) [ASSUMED cadence]; with an enemy the heal stays on her attack.
-test('3_04 琳琅诗怀雅 S1 仗义疏财 (owner\'s decision): an injured ally beside her is healed with no enemy on the field, once per attack cycle; with an enemy, once per attack', () => {
+// 「下一次攻击会为…」: S1 heals an injured ally beside her with no enemy around too. The heal is an attack's turn (§37.546: PRTS
+// 「触发时会替换当次攻击」, the client's HealAlly before Attack): her clip Skill_1, the heal on its strike frame, one per attack interval.
+test('3_04 琳琅诗怀雅 S1 仗义疏财: an injured ally beside her is healed with no enemy on the field too, one per attack interval; with an enemy, in place of the attack', () => {
   const id = 'chess_char_3_04_a';
   const b = SB(id, 'skchr_swire2_1');
   const mk = (enemies = []) => makeBattle({ defs: { enemies: { enemy_d: dummy('enemy_d') } }, timeLimit: 60, autoFinish: false, hooks: ['heal', 'attack'], captureNoisy: true,
@@ -252,9 +252,11 @@ test('3_04 琳琅诗怀雅 S1 仗义疏财 (owner\'s decision): an injured ally 
   assert.equal(h.hooksOf('heal').filter((c) => c.source === u).length, 0, '80 %: not below 70 %');
   assert.equal(u.mem.coins, 2, 'the coin is kept');
   ally.hp = ally.s.maxHp * 0.5;
-  h.step();
+  const from = h.b.tickCount;
+  assert.ok(h.runUntil(() => h.hooksOf('heal').some((c) => c.source === u), 1));
+  assert.equal(h.b.tickCount - from, 1 + 7, 'it starts in the next tick, the heal on frame 7 (Skill_1 strikes on 6 of 30)');
   const heals = h.hooksOf('heal').filter((c) => c.source === u);
-  assert.equal(heals.length, 1, 'healed at once, no enemy needed');
+  assert.equal(heals.length, 1, 'healed, no enemy needed');
   assert.equal(heals[0].target, ally);
   approx(heals[0].amount, u.s.atk * b['attack@heal_scale']);
   assert.equal(u.mem.coins, 1, 'one coin spent');
@@ -265,7 +267,7 @@ test('3_04 琳琅诗怀雅 S1 仗义疏财 (owner\'s decision): an injured ally 
   const per = h.hooksOf('heal').slice(n0).filter((c) => c.source === u).length;
   assert.equal(per, Math.floor((h.b.time - t0) / u.s.interval + 1e-6), `one heal per ${u.s.interval} s`);
   done(h);
-  // with an enemy in her range: the heal rides on each attack, never a second one in the cycle
+  // with an enemy in her range: as long as somebody is injured and she has coins, every attack is a heal
   h = mk([{ key: 'enemy_d', pos: [9, 6] }]);
   u = h.unit(id); ally = h.unit('chess_char_3_16_a');
   h.step();
@@ -273,8 +275,22 @@ test('3_04 琳琅诗怀雅 S1 仗义疏财 (owner\'s decision): an injured ally 
   for (let i = 0; i < 300; i++) { ally.hp = ally.s.maxHp * 0.3; u.mem.coins = 2; h.step(); }
   const atk = h.hooksOf('attack').slice(a0).filter((c) => c.attacker === u).length;
   const hl = h.hooksOf('heal').slice(h0).filter((c) => c.source === u).length;
-  assert.ok(atk >= 5, `attacks (${atk})`);
-  assert.equal(hl, atk, 'one heal per attack');
+  assert.ok(hl >= 5, `heals (${hl})`);
+  assert.ok(atk <= 1, 'no attack beside them but the swing under way when he was hurt');
+  assert.equal(atk + hl, Math.floor(300 / Math.round(u.s.interval * 30)), 'one action per attack interval');
+  // out of coins, then: she attacks again
+  u.mem.coins = 0;
+  const a1 = h.hooksOf('attack').length;
+  h.run(2 * u.s.interval);
+  assert.ok(h.hooksOf('attack').slice(a1).some((c) => c.attacker === u));
+  // a stun during the clip: no heal, the coin kept, and at it again as soon as she can act
+  u.mem.coins = 1; ally.hp = ally.s.maxHp * 0.3;
+  assert.ok(h.runUntil(() => u.mem.attackTurn, 2));
+  h.b.applyStatus(u, 'stun', { duration: 0.5 });
+  h.step(8);
+  assert.equal(u.mem.coins, 1);
+  assert.equal(u.mem.attackTurn, null);
+  assert.ok(h.runUntil(() => u.mem.coins === 0, 1), 'then the heal');
   done(h);
 });
 
@@ -504,13 +520,15 @@ test('3_10 松果 S1 RMA长钉 (charges): an immediate extra shot ×atk_scale ig
     const n0 = h.hooksOf('attack').length;
     fill(u);
     assert.ok(h.runUntil(() => u.skill.activations === 1, 5));
-    // §37.522: the spike is forceAttack at the cast; the normal swing strikes swing.wind frames later
+    // §37.548: the spike is a cast of its own (frame 14 of 39); the attack it was cast before swings when the clip is over
+    const t0 = u.skill.lastStart;
+    h.castHits(u, { clip: true });
     const wind = u.swing?.wind ?? 0;
-    if (wind) assert.ok(h.runUntil(() => h.hooksOf('attack').slice(n0).some((c) => c.attacker === u && !c.isSkill), 5));
+    assert.ok(wind > 0 && h.runUntil(() => h.hooksOf('attack').slice(n0).some((c) => c.attacker === u && !c.isSkill), 5));
     const at = h.hooksOf('attack').slice(n0).filter((c) => c.attacker === u);
     assert.ok(at.some((c) => c.isSkill) && at.some((c) => !c.isSkill), 'skill shot + the normal attack');
-    const gap = Math.abs(at.find((c) => !c.isSkill).t - at.find((c) => c.isSkill).t);
-    assert.ok(Math.abs(gap - wind * h.TICK) <= h.TICK, `normal strike follows the skill shot by the wind-up (${gap.toFixed(3)} ≈ ${(wind * h.TICK).toFixed(3)})`);
+    // §37.557: frame 14 of the cast, and the strike after the 39-frame clip, are each reached a tick later
+    assert.deepEqual([at.find((c) => c.isSkill), at.find((c) => !c.isSkill)].map((c) => Math.round((c.t - t0) * 30)), [15, 39 + wind + 1], 'the spike, then the normal strike');
     h.run(0.5);
     const sk = atkHits(h, u, true);
     const main = sk.find((c) => c.target.defId === 'enemy_d');
@@ -594,6 +612,8 @@ test('3_12 瑕光 S2 慑敌辉光: ATK +, ground enemies on her tile sleep for t
     assert.equal(h.hooksOf('skillStart').find((c) => c.unit === u).reason, 'TAKE_DAMAGE');
     h.step();
     approx(u.s.atk, u.base.atk * (1 + b.atk));
+    assert.ok(!e.s.flags.sleep, 'awake until the strike of the clip it opens with (0.5 s, §37.550)');
+    assert.ok(h.opened(u));
     assert.ok(e.s.flags.sleep, 'her tile: asleep');
     approx(e.findBuff('sleep').timeLeft, dur - h.b.dt, 0.05, 'for the skill duration');
     assert.ok(!n.s.flags.sleep, 'next tile: awake');
@@ -787,6 +807,7 @@ test('3_19 伺夜 S1 领袖的呼唤 (自动触发, the pack on the field): +DP 
     approx(p.dp, dp0 + b.cost);
     assert.equal(w.mem.wolves, 3);
     assert.equal(w.s.blockCnt, 3);
+    h.castHits(u, { clip: true });   // his 1 s clip (no SP meanwhile, §37.548)
     fill(u);
     h.step();
     assert.equal(w.mem.wolves, 3, 'capped');
@@ -1050,6 +1071,7 @@ test('3_19 伺夜 S2 领袖的馈赠 (自动触发): no enemy needed — cast at
     assert.ok(h.runUntil(() => u.skill.activations === 1, 1), `${tag}: cast with nobody on the field`);
     approx(p.dp, dp0 + b.cost, 1e-6, '+cost DP at once');
     assert.ok(w.mem.vigilGift, 'the pack holds the gift for its next attack');
+    h.castHits(u, { clip: true });   // his 1 s clip (no SP meanwhile, §37.548)
     fill(u);
     h.run(3);
     assert.equal(u.skill.activations, 1, '"狼群未获得此技能的充能时可触发": no second cast while the gift is unused');
@@ -1062,6 +1084,7 @@ test('3_19 伺夜 S2 领袖的馈赠 (自动触发): no enemy needed — cast at
     assert.ok(h.runUntil(() => u.skill.activations === 2, 0.5), `${tag}: cast while the pack is in its 战术点形态`);
     approx(p.dp, dp1 + b.cost, 1e-6, `${tag}: +cost DP at once`);
     assert.ok(w.mem.vigilGift && !w.alive, `${tag}: the gift waits on the pack`);
+    h.castHits(u, { clip: true });
     fill(u);
     h.run(3);
     assert.equal(u.skill.activations, 2, `${tag}: no second cast while that gift is unused`);

@@ -37,6 +37,7 @@ test('蕾缪安 S3: on the device alone she locks it, spends her bullets on it a
   u.skill.gainSp(999, 'test');
   const ammo = u.skill.ammo;
   assert.ok(h.runUntil(() => u.skill.activations > 0, 5), 'opened');
+  h.begun(u);
   assert.ok(h.runUntil(() => !u.skill.active, 15), 'ended');
   assert.ok(h.hooksOf('skillEnd').some((c) => c.unit === u && c.reason === 'ammo'), 'by its bullets');
   assert.ok(h.hooksOf('ammoUsed').filter((c) => c.unit === u).length >= ammo, `${ammo} bullets spent`);
@@ -62,6 +63,7 @@ test('引星棘刺 S2: on the device alone the alchemy unit lands on it, not on 
   assert.equal(u.skill.id, 'skchr_thorn2_2');
   u.skill.gainSp(999, 'test');
   assert.ok(h.runUntil(() => u.skill.activations > 0, 5), 'opened');
+  h.castHits(u);
   const z = u.mem.zones?.[0];
   assert.ok(z, 'a zone');
   assert.ok(Math.abs(z.x - crab.x) < 0.3 && Math.abs(z.y - crab.y) < 0.3, `thrown at the device (${z.x}, ${z.y})`);

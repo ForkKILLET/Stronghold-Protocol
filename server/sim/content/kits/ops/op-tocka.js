@@ -371,8 +371,10 @@ export default {
         [S1]: {
           kind: kindOf(S1), trigger: 'NEVER', // cast by the kit at full SP with a legal target (install)
           cast: S1_CAST,
-          onCast({ battle, unit }) {
-            for (const a of s1Picks(battle, unit).slice(0, Math.max(1, Math.floor(num(b1.max_target, 1))))) place(battle, unit, a, 's1');
+          // the client picks them as the clip starts (`_selectTargetTiming` 0); S2's on its hit frame
+          aim: ({ battle, unit }) => s1Picks(battle, unit).slice(0, Math.max(1, Math.floor(num(b1.max_target, 1)))),
+          onCast({ battle, unit, targets }) {
+            for (const a of targets) if (up(a) && battle.allySelectable(a, unit)) place(battle, unit, a, 's1');
           },
         },
         [S2]: {

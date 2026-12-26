@@ -169,7 +169,7 @@ import { setRenderSource, clearRenderSource } from '../diag.js';
 import { layoutPen, penSignature, parsePenRect } from './pen.js';
 import { arenaField, arenaViewOf } from './arenaView.js';
 import { IDENTITY, bossPrepField, tilesToDisp, leaderStand } from './prepfield.js';
-import { pickOnTile, pickBattle, hitTiles } from './pick.js';
+import { pickOnTile, pickPrep, pickBattle, propOnTile, hitTiles } from './pick.js';
 import { promotionsOf } from './promote.js';
 import { ensurePixi } from './app/pixi.js';
 import { advanceEffectClock } from './app/playback.js';
@@ -491,8 +491,6 @@ export async function createFieldView(host, options = {}) {
     view: (id) => views.get(id) || null,
   });
   ctx.ofx = ofx;
-  // Read the index only after the existing effects path loads it; role selection never calls ready()/index().
-  ctx.skillAttackIndex = () => wiring.index;
   const pluginFx = new PluginFxPlayer({ P, layer: layers.vfxOver, assets, cam: () => cam, enabled: () => settings.officialFx !== 'off',
     record: info => info ? ctx.lookupDef(info) : null, speed: projSpeed, ofx });
   setupCleanup.push(() => pluginFx.destroy());
@@ -1385,15 +1383,23 @@ export async function createFieldView(host, options = {}) {
     return t ? { row: t.row, col: t.col, x: t.x, y: t.y } : null;
   }
 
-  /** The prep piece under a canvas point: the one on the tile under it (render/pick.js; board, bench and temp rows). */
+  /**
+   * The prep piece under a canvas point: the one on the tile under it (`pickOnTile`; board, bench and temp rows), falling
+   * back to a unit's drawn body (`pickPrep`, GitHub #138) when that tile holds nothing of its own — no piece, map character,
+   * pen enemy, leader or standing prop, whose card a press there opens (GitHub #228).
+   */
   function pieceAt(x, y) {
     if (mode !== 'prep') return null;
+    const ground = groundTile(x, y);
     const units = [];
     for (const e of prepPieces) {
-      const u = pickUnitOf(views.get(e.key));
+      const u = pickUnitOf(views.get(e.key), false, null, e.piece.kind !== 'item');
       if (u) { u.entry = e; units.push(u); }
     }
-    const best = pickOnTile(units, groundTile(x, y))?.entry;
+    let best = pickOnTile(units, ground)?.entry;
+    if (!best && !propOnTile(tiles.devBoxes, ground) && !mapCharAt(x, y) && !leaderAt(x, y) && !(penViews.size && penUnitAt(x, y))) {
+      best = pickPrep(units, null, x, y)?.entry;
+    }
     if (!best) return null;
     return { uid: best.uid, kind: best.piece.kind, id: best.piece.id, area: best.area, idx: best.idx, row: best.row, col: best.col, piece: best.piece, draggable: true };
   }
@@ -1950,6 +1956,7 @@ export async function createFieldView(host, options = {}) {
         if (v) { v.onDeploy?.(); if (v.info?.kind !== 'device' && !wiring.deploy(v)) fx.deploy(v); }
         break;
       }
+      case 'swing': lookahead.swing(e, now); break;   // a wound-up attack starts: its clip from the first frame (DESIGN §37.557)
       case 'atk': {
         const src = views.get(e[1]) || battleView(e[1]);
         const tgt = views.get(e[2]) || battleView(e[2]);
@@ -1959,9 +1966,10 @@ export async function createFieldView(host, options = {}) {
         if (e[3] === 'none' || !e[3]) { if (tgt && src) meleePending.set(tgt.id, { src, t: now }); }
         // the unit's official attack (casts, projectile, melee hits — render/vfx/wiring.js) or a chain's bounce (the line of
         // the official shot that opened the chain: wiring.chain), else the procedural one
-        const custom = !CHAIN_KINDS.has(e[3]) && pluginFx.attack(src, tgt, e[3]);
-        const drew = custom || !!src && (CHAIN_KINDS.has(e[3]) ? wiring.chain(src, tgt, e[3], now) : wiring.attack(src, tgt, e[3], now, woundUp.has(e)));
-        if (!drew) fx.attack(src, tgt, e[3]);
+        const flight = Number.isFinite(e[4]) ? e[4] : null;   // battle s until its hit (0: at once; a record from before §37.558 has none)
+        const custom = !CHAIN_KINDS.has(e[3]) && pluginFx.attack(src, tgt, e[3], flight);
+        const drew = custom || !!src && (CHAIN_KINDS.has(e[3]) ? wiring.chain(src, tgt, e[3], now) : wiring.attack(src, tgt, e[3], now, woundUp.has(e), flight));
+        if (!drew) fx.attack(src, tgt, e[3], flight);
         break;
       }
       case 'dmg': {
@@ -1981,7 +1989,7 @@ export async function createFieldView(host, options = {}) {
       // activation burst and aura when the official layer shows the skill
       case 'skill': {
         const v = views.get(e[1]);
-        if (v) { const custom = pluginFx.skill(v, !!e[2]); v.setSkill?.(!!e[2]); if ((!wiring.skill(v, !!e[2]) && !custom) || !e[2]) fx.skill(v, !!e[2]); }
+        if (v) { const custom = pluginFx.skill(v, !!e[2]); v.setSkill?.(!!e[2], Number(e[3]) || 1); if ((!wiring.skill(v, !!e[2]) && !custom) || !e[2]) fx.skill(v, !!e[2]); }
         break;
       }
       // the skill slot an enemy ability casts (PR #275): the view swaps to that slot's clip (a multi-skill boss's Skill_01..04)

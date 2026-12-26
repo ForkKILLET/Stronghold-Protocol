@@ -76,13 +76,39 @@ describe('清单里的证据（data/assets.json）', () => {
   test('背面有自己的技能动作的干员：朝上专属的 _Up 变体', () => {
     assert.equal(back(CHEN).anims.skill.via, undefined);
     assert.equal(back(CHEN).anims.skill.loop, 'Skill');
-    assert.equal(back(ASHLOK).anims.skill.loop, 'Skill_Loop_Up');
+    assert.equal(back(ASHLOK).anims.skills['1'].loop, 'Skill_Loop_Up');   // （二技能：客户端朝上另有一个模式 S2(U)，§37.543）
+    assert.equal(back(ASHLOK).anims.skills['1'].idle, 'Skill_Idle_Up');
     assert.ok(Object.hasOwn(back(ASHLOK).animations, 'Skill_Loop_Up'));
     assert.ok(Object.hasOwn(back(EXCU).animations, 'Skill_Up_Loop'));
   });
 });
 
 describe('开技能转正面', () => {
+  test('施放动作的速度：事件给的速度不被同一帧快照的技能标志改回原速，换到正面模型也照用（§37.548）', async () => {
+    const PHENXI = 'char_300_phenxi', snap = { x: 5, y: 10, hp: 1000, maxHp: 1000, sp: 0, spMax: 0, anim: 0, vx: 0, vy: 0 };
+    const v = await op(PHENXI, 'RIGHT', store(), { skillIndex: 1 });
+    v.sync({ ...snap, flags: 0 });
+    v.setSkill(true, 0.6);                       // ['skill', id, 1, 0.6] …
+    v.sync({ ...snap, flags: UF.SKILL });        // … 然后是同一帧的快照
+    assert.deepEqual([v._castSpeed, v.actor.castSpeed, v.actor.spine.state.tracks[0].timeScale], [0.6, 0.6, 0.6]);
+    v.setSkill(false);
+    v.sync({ ...snap, flags: 0 });
+    v.sync({ ...snap, flags: UF.SKILL });        // 只有标志（重连）：没有速度可用，按原速
+    assert.equal(v._castSpeed, 1);
+    v.destroy();
+    await settle();
+    // 德克萨斯的背面没有这个动作：后来接管的正面模型按同样的速度播
+    const t = await op(TEXAS, 'UP');
+    t.flags |= UF.SKILL;
+    t.setSkill(true, 2);
+    frames(t, 1);
+    await settle();
+    assert.equal(t.actor.entry, front(TEXAS));
+    assert.deepEqual([t.actor.current, t.actor.castSpeed], ['Skill', 2]);
+    t.destroy();
+    await settle();
+  });
+
   test('德克萨斯（背面没技能动作）朝上开 S2：转正面播 Skill，剑雨播完再转回背面', async () => {
     const v = await op(TEXAS, 'UP');
     assert.equal(v._wantsBack(), true);
@@ -109,8 +135,8 @@ describe('开技能转正面', () => {
   });
 
   test('背面有自己的技能动作的干员不转正面（陈 / 灰烬 / excu）', async () => {
-    for (const id of [CHEN, ASHLOK, EXCU]) {
-      const v = await op(id, 'UP');
+    for (const [id, slot] of [[CHEN, 0], [ASHLOK, 1], [EXCU, 1]]) {
+      const v = await op(id, 'UP', store(), { skillIndex: slot });
       assert.equal(v._wantsBack(), true, id);
       const a = v.actor;
       cast(v, true);
@@ -118,8 +144,9 @@ describe('开技能转正面', () => {
       frames(v, 2);
       await settle();
       assert.equal(v.actor, a, `${id}：没有换模型`);
-      const sk = back(id).anims.skill;
-      assert.ok([sk.begin, sk.loop, sk.idle].filter(Boolean).includes(v.actor.current), `${id}: ${v.actor.current}`);
+      const sk = back(id).anims.skills[slot];
+      if (sk.kind === 'attack') v.actor.attack(1);   // （攻击动作：出手时才播）
+      assert.ok([sk.loop, sk.idle].filter(Boolean).includes(v.actor.current), `${id}: ${v.actor.current}`);
       v.destroy();
       await settle();
     }

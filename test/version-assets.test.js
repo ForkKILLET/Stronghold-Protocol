@@ -28,7 +28,7 @@ const assets = JSON.parse(readFileSync(path.join(root, 'data/assets.json'), 'utf
 test('every official version declares comparable pictures, models, clips, icons and scenes without installed art', () => {
   const result = assetCoverage({ root, local: { groups: {} } });
   assert.equal(result.versions.length, VERSIONS.length);
-  const regulation = ['act3autochess@V3_1', 'act3autochess@V3_1_1'];
+  const regulation = ['act3autochess@V3_1', 'act3autochess@V3_1_1', 'act3autochess@V3_1_2'];
   assert.deepEqual(result.missing.filter((r) => !regulation.includes(r.version)), []);
   const regulationGaps = [['enemy_9036_acweb', ['icon']]];
   for (const id of regulation) {
@@ -109,6 +109,7 @@ test('coverage detects missing new faction icon declarations across every offici
   assert.deepEqual(result.missing.filter(r => r.kind === 'faction').map(r => [r.version, r.id, r.missing]), [
     ['act3autochess@V3_1', 'CRITIC', ['icon']], ['act3autochess@V3_1', 'REBORN', ['icon']],
     ['act3autochess@V3_1_1', 'CRITIC', ['icon']], ['act3autochess@V3_1_1', 'REBORN', ['icon']],
+    ['act3autochess@V3_1_2', 'CRITIC', ['icon']], ['act3autochess@V3_1_2', 'REBORN', ['icon']],
   ]);
 });
 

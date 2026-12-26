@@ -63,7 +63,8 @@ import { bandBondIds } from '../shared/bandBonds.js';
 import { statusKey, composeUnitRecord } from '../shared/standIn.js';
 import { FULL_RANK, atRank, stripPotential } from '../shared/potential.js';
 import { createOfficialUnitBuilders } from '../server/plugins/officialUnitBuilder.js';
-import { attackClipsOf } from '../server/plugins/officialUnitBuilder.js';
+import { attackClipsOf, castClipsOf } from '../server/plugins/officialUnitBuilder.js';
+import { SUMMON_MODES } from '../public/js/render/summonModes.js';
 import { DEFAULT_VERSION, VERSIONS } from '../shared/versions.js';
 import { itemTextForbidsDiy } from '../shared/itemRules.js';
 import { commitNote, commitShaError, gamedataReport, gamedataSummary, loadProfile, originOf, tableSpecError, TABLE_NAMES } from './versions/profiles.mjs';
@@ -742,7 +743,7 @@ function buildChess(ctx) {
       subProfIcon: `sub_${char.subProfessionId}_icon`,
     };
     // the model's attack clips: the sim's attack wind-ups (officialUnitBuilder.js attackClipsOf, §37.522)
-    Object.assign(rec, attackClipsOf(ctx.manifest?.chars?.[shop.charId]?.spine?.front));
+    Object.assign(rec, attackClipsOf(ctx.manifest?.chars?.[shop.charId]?.spine?.front, shop.charId), castClipsOf(ctx.manifest?.chars?.[shop.charId]?.spine?.front));
     out[chessId] = rec;
   }
 
@@ -1133,7 +1134,7 @@ function summonRecord(ctx, tokenId, char, variants, produced, ownerTexts = []) {
     abnormal: TOKEN_ABNORMAL[tokenId] ? [...TOKEN_ABNORMAL[tokenId]] : [],
     variants,
     assets: { avatar: tokenId, spine: tokenId },
-    ...attackClipsOf(tokenModel(ctx, tokenId)),
+    ...attackClipsOf(tokenModel(ctx, tokenId), null, SUMMON_MODES[tokenId]),
   };
 }
 
@@ -1301,7 +1302,8 @@ function buildTokens(ctx, chess, tokenOwners, enemies) {
       canHitFly: v.canHitFly, skill: v.skill, talents: v.talents, trait: v.trait, phase: v.phase, level: v.level,
       deployLimit: 1, count: 1, abnormal: [], positions: positions.sort((a, b) => naturalCmp(a.alias, b.alias)), variants: {},
       assets: { avatar: charId, spine: charId },
-      ...attackClipsOf(ctx.manifest?.chars?.[charId]?.spine?.front),
+      ...attackClipsOf(ctx.manifest?.chars?.[charId]?.spine?.front, charId),
+      ...castClipsOf(ctx.manifest?.chars?.[charId]?.spine?.front),
       source: 'band_amedic (aceffect_band_61 auto_chess_change_map)',
     };
   }
@@ -2064,7 +2066,13 @@ function enemyAttackAnim(manifest, spineId) {
   if (!(typeof dur === 'number' && dur > 0)) return null;
   const h = sp.hits?.[a.loop];
   const hit = Array.isArray(h) && Number.isFinite(h[0]) ? Math.min(dur, Math.max(0, h[0])) : null;
-  return hit != null ? { clip: a.loop, dur, hit } : { clip: a.loop, dur };
+  // the client's timing of its attack, and of its blow at its blocker where that is an ability of its own (§37.557)
+  const clip = (name) => (sp.animations?.[name] > 0 ? { clip: name, dur: sp.animations[name], ...(sp.hits?.[name]?.length ? { hit: sp.hits[name][0] } : null) } : null);
+  const timed = ({ first, then, ...how }) => ({ ...how, ...(clip(first) ? { lead: clip(first).dur } : null), ...(clip(then) ? { then: clip(then) } : null) });
+  const { attack, blocked } = sp.anims.timing?.Default ?? {};
+  const free = { clip: a.loop, dur, ...(hit != null ? { hit } : null) };
+  const own = blocked && attack && JSON.stringify(blocked) !== JSON.stringify(attack) ? { blocked: { ...free, ...timed(blocked) } } : null;
+  return { ...free, ...(attack || blocked ? timed(attack ?? blocked) : null), ...own };
 }
 
 /** The handbook's 「不停止移动」 attack (“十字路口”量产型's 四向攻击) → enemies.json `attackMoves`: it never stops to attack. */

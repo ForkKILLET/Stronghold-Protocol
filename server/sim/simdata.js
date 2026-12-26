@@ -215,6 +215,10 @@ export function normalizeChess(rec) {
     // the model's attack clips (data `attackAnim` / `skillAnims`, tools/build-data.mjs): the attack wind-ups (ai.js allyWindup)
     attackAnim: normAttackAnim(rec.attackAnim),
     skillAnims: normSkillAnims(rec.skillAnims),
+    skillCasts: normSkillCasts(rec.skillCasts),   // how its skills are cast (skills.js, SkillSpec `cast: 'client'`)
+    skillLeads: normSkillLeads(rec.skillLeads),   // the clip a skill starts with, in s: its 前摇 (skills.js activate)
+    skillHolds: normSkillLeads(rec.skillHolds),   // … that only its attacks wait for (skills.js `holding`)
+    skillRestarts: normSkillRestarts(rec.skillRestarts),   // when its ordinary attack begins anew (skills.js `restarts`)
     spine: rec.assets?.spine ?? rec.spine ?? rec.charId ?? null,
     ...(rec.assets?.voice ? { voice: rec.assets.voice } : {}),
     avatar: rec.assets?.avatar ?? rec.avatar ?? rec.charId ?? null,
@@ -254,26 +258,71 @@ export function immuneSet(v, extra = null) {
   return out;
 }
 
-/** data/enemies.json `attackAnim` → { dur, hit } (hit null = none: half the clip), or null when malformed / absent. */
+/** The numbers of an attack clip's timing (data: tools/assets/attack-timing.mjs) and what each may be. */
+const SWING_TIMING = Object.freeze({ max: (v) => v === -1 || v >= 0.1, group: (v) => v === 1, delay: (v) => v >= 0, empty: (v) => v === 1,
+  late: (v) => v === 1 || v === 2, shot: (v) => v >= 0, life: (v) => v >= 0, same: (v) => v === 1, fill: (v) => v === 1,
+  lead: (v) => v > 0, loop: (v) => v === 1 });
+
+/**
+ * data `attackAnim` → { dur, hit } (hit null = none: half the clip, enemies) with the client's timing of that attack (SWING_TIMING), or
+ * null when malformed / absent; an operator's with the clip it strikes with while it blocks (`blocked`, §37.545).
+ */
 function normAttackAnim(a) {
   const dur = Number(a?.dur);
   if (!(Number.isFinite(dur) && dur > 0)) return null;
   const hit = Number(a.hit);
-  return { dur, hit: a.hit != null && Number.isFinite(hit) ? Math.min(dur, Math.max(0, hit)) : null };
+  const c = { dur, hit: a.hit != null && Number.isFinite(hit) ? Math.min(dur, Math.max(0, hit)) : null };
+  for (const [k, ok] of Object.entries(SWING_TIMING)) if (Number.isFinite(a[k]) && ok(a[k])) c[k] = a[k];
+  const then = a.then && !a.then.then && !a.then.blocked ? normAttackAnim(a.then) : null;
+  if (then) c.then = then;
+  const blow = a.blocked && !a.blocked.blocked ? normAttackAnim(a.blocked) : null;
+  return blow ? { ...c, blocked: blow } : c;
 }
 
 /**
- * data `skillAnims` { [skill index]: { clip, dur, hit? } } → { dur, hit } clips (normAttackAnim; hit null = the clip has no
- * strike frame: no wind-up while that skill runs), or null when none is valid.
+ * data `skillAnims` { [skill index]: { clip, dur, hit?, cast?, carried?, … } } → { dur, hit, cast?, carried? } clips (normAttackAnim; hit
+ * null = the clip has no strike frame: no wind-up while that skill runs; cast = the skill's own cast; carried = its ordinary attacks'
+ * as long as that skill is carried, or the clip those have while the skill is off), or null when none is valid.
  */
 function normSkillAnims(m) {
   if (!m || typeof m !== 'object') return null;
   let out = null;
   for (const [k, a] of Object.entries(m)) {
     const c = normAttackAnim(a);
-    if (c) (out ??= {})[k] = c;
+    const carried = a?.carried && (a.carried === true || (!a.carried.carried && normAttackAnim(a.carried)));
+    if (c) (out ??= {})[k] = a.cast ? { ...c, cast: true } : carried ? { ...c, carried } : c;
   }
   return out;
+}
+
+/**
+ * data `skillCasts` { [skill index]: { dur, hits, own?, by?, fit?, aim? } } (server/plugins/officialUnitBuilder.js castClipsOf) → the
+ * same with numbers checked, or null when none is valid.
+ */
+function normSkillCasts(m) {
+  if (!m || typeof m !== 'object') return null;
+  let out = null;
+  for (const [k, c] of Object.entries(m)) {
+    const dur = Number(c?.dur);
+    if (!(Number.isFinite(dur) && dur > 0)) continue;
+    const hits = (Array.isArray(c.hits) ? c.hits : []).map(Number).filter((h) => Number.isFinite(h) && h >= 0);
+    (out ??= {})[k] = { dur, hits, own: !!c.own, opens: !!c.opens, by: c.by === 'clip' ? 'clip' : 'interval', fit: c.fit === 'stretch' ? c.fit : null, ...(c.time > 0 ? { time: Number(c.time) } : null),
+      ...(c.shot >= 0 ? { shot: Number(c.shot) } : c.life >= 0 ? { life: Number(c.life) } : null), aim: c.aim === 'hit' || c.aim === 'each' ? c.aim : 'cast' };
+  }
+  return out;
+}
+
+/** data `skillRestarts` { [skill index]: 1 | 2 | 4 | 8 | 16 in sum } → the same with numbers checked; null = not known (a record without it). */
+function normSkillRestarts(m) {
+  if (!m || typeof m !== 'object') return null;
+  return Object.fromEntries(Object.entries(m).filter(([, n]) => Number.isInteger(n) && n > 0 && n < 8));
+}
+
+/** data `skillLeads` / `skillHolds` { [skill index]: s } → the same with numbers checked, or null when none is valid. */
+function normSkillLeads(m) {
+  if (!m || typeof m !== 'object') return null;
+  const l = Object.entries(m).filter(([, s]) => Number.isFinite(s) && s > 0);
+  return l.length ? Object.fromEntries(l) : null;
 }
 
 /** Normalise an enemy record (research 05 shape or data/enemies.json shape) into an EnemyDef. */
@@ -372,6 +421,7 @@ export function normalizeToken(id, t0, ownerChessId = null, variantOverride = nu
     sources: variant && Array.isArray(t.sources) ? [...t.sources] : null,
     attackAnim: normAttackAnim(t.attackAnim),
     skillAnims: normSkillAnims(t.skillAnims),
+    formAnims: normSkillAnims(t.formAnims),   // its attack clip in each mode that has another (`unit.form`; ai.js allyClip)
     spine: t.spine ?? t.assets?.spine ?? id,
     avatar: t.avatar ?? t.assets?.avatar ?? id,
     raw: t0,
@@ -881,6 +931,15 @@ export function toDataSource(data) {
   return new DataSource(data, getDefaultSource());
 }
 
+/** The loadout a chess entry of a player's input selects (getChess's second argument; null fields = the default). */
+function entryLoadout(u) {
+  const lo = { skillIndex: u.skillIndex ?? null, moduleId: u.moduleId ?? null };
+  if (u.standIn === true) lo.standIn = true;
+  if (u.diy && typeof u.diy === 'object') lo.diy = u.diy;
+  if (u.standIn !== true && isPotential(u.potential)) lo.potential = u.potential;
+  return lo;
+}
+
 /**
  * Per-battle data view resolving operator loadouts from the battle's PlayerBattleInput units (DESIGN §16): `getChess(id)`
  * and `getToken(id, ownerChessId)` without an explicit loadout use the loadout the inputs give that chess id (an
@@ -901,21 +960,26 @@ export function withUnitLoadouts(ds, players) {
   const map = new Map();
   const conflicts = new Set();
   let any = false;
-  for (const p of Array.isArray(players) ? players : []) {
+  const list = Array.isArray(players) ? players : [];
+  for (const p of list) {
     for (const u of (p && Array.isArray(p.units) ? p.units : [])) {
       if (!u || u.kind === 'token' || typeof u.chessId !== 'string') continue;
-      const diy = u.diy && typeof u.diy === 'object' ? u.diy : null;
-      const pot = u.standIn !== true && isPotential(u.potential) ? u.potential : null;
-      if (u.skillIndex != null || u.moduleId != null || u.standIn === true || diy || pot != null) any = true;
-      const lo = { skillIndex: u.skillIndex ?? null, moduleId: u.moduleId ?? null };
-      if (u.standIn === true) lo.standIn = true;
-      if (diy) lo.diy = diy;
-      if (pot != null) lo.potential = pot;
+      const lo = entryLoadout(u);
+      if (Object.values(lo).some((v) => v != null)) any = true;
       const prev = map.get(u.chessId);
       if (!prev) map.set(u.chessId, lo);
       else if (prev.skillIndex !== lo.skillIndex || prev.moduleId !== lo.moduleId || !!prev.standIn !== !!lo.standIn
         || (prev.potential ?? null) !== (lo.potential ?? null)
         || JSON.stringify(prev.diy ?? null) !== JSON.stringify(lo.diy ?? null)) conflicts.add(u.chessId);
+    }
+  }
+  // the 整备区 pieces a 规程 switch may field (PlayerBattleInput.bench), after every board piece
+  for (const p of list) {
+    for (const u of (p && Array.isArray(p.bench) ? p.bench : [])) {
+      if (!u || typeof u.chessId !== 'string' || map.has(u.chessId)) continue;
+      const lo = entryLoadout(u);
+      if (Object.values(lo).some((v) => v != null)) any = true;
+      map.set(u.chessId, lo);
     }
   }
   if (!any) return ds;
