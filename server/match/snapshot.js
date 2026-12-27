@@ -353,6 +353,7 @@ export function restoreMatch(m, doc, { createRngFromState, log = console, bestEf
   m.ended = false;
   m.disposed = false;
   m.paused = false;          // a solo pause does not survive a restart (the header)
+  m.pausedBy = null;
   m._pausedAt = 0;
   m.overtimeAt = 0;
   m.stage = m.stageId ? m.gd.stage(m.stageId) : null;

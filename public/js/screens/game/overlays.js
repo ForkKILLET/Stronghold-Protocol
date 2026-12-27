@@ -1,4 +1,4 @@
-// public/js/screens/game/overlays.js — the match-ended plate and the solo pause plate.
+// public/js/screens/game/overlays.js — the match-ended plate and the global pause plate.
 
 import { Button, MicroLabel, html } from '../../ui/components.js';
 import { emptyMatch, store } from '../../store.js';
@@ -18,14 +18,16 @@ export function MatchEnded() {
 }
 
 /** Global pause (m.public.paused): resume / veto sends g.pause off. */
-export function PausedOverlay({ canResume, busy, onResume, onExit, reject = false }) {
+export function PausedOverlay({ canResume, busy, onResume, onExit, reject = false, pub = null }) {
   const plate = localAsset('ui/battle', 'matte_pause');
+  const name = pub?.pausedBy ? pub.players?.find(p => p.playerId === pub.pausedBy)?.name : null;
   return html`<div class="pauseov" role="dialog" aria-label=${t('暂停中')} data-testid="paused">
     <div class="pauseov__box">
       <div class="pauseov__plate" style=${plate ? `--pause-plate:url("${plate}")` : ''}>
         <span class="pauseov__micro">PAUSED</span>
         <h2>${t('暂停中')}</h2>
       </div>
+      ${name ? html`<p class="pauseov__note pauseov__initiator">${t('由 {name} 发起暂停', { name })}</p>` : null}
       <p class="pauseov__note">${t('模拟已暂停，计时与游戏操作均已停止')}</p>
       <div class="pauseov__btns">
         ${onExit ? html`<${Button} variant="danger" size="lg" icon="exit" onClick=${onExit}>${t('放弃模拟')}<//>` : null}

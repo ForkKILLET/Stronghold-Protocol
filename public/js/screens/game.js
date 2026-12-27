@@ -51,7 +51,7 @@
 // Equipment dropped on an operator whose two slots are used opens the equip-replace dialog (ui/equipReplace.js): the
 // player picks the equipped item to destroy → g.equip {itemUid, targetUid, replaceUid}; 取消 sends nothing. 销毁 is only
 // offered for loose items (equipped ones are locked, ui/facing.js itemDestroyable).
-// Solo battles (ui/matchStatus.js pauseAvailable): the top bar's pause button / Space send g.pause {on}; m.public.paused
+// Solo battles (ui/matchStatus.js pauseAvailable): the pause controls send g.pause {on}; m.public.paused
 // shows the paused overlay (继续作战 / 放弃模拟) and freezes the HUD clocks. Boss rounds: the top bar shows the level's
 // 120 s countdown and the red DOT overtime warning (m.public.overtimeAt).
 // User playtest #3: the own LP drops live while the own battle's enemies enter the blue gate (item 2: the runner's
@@ -552,7 +552,7 @@ function MatchScreen() {
     getChess: (id) => { const c = gd.chess(id); return ownDiyRecord(c, priv, { chess: data.get('chess'), backups: data.get('backups') }) || c; },
     getToken: gd.token, getItem: gd.item, getEffect: gd.effect, backups: gd.backups, morphMode,
   }), [priv, pub?.stageId, editable, gd.ready, deployField, data.locale(), morphMode]);
-  live.current = { pub, priv, field, view, editable, hasPersonalChoice, placeCtx, watching, watchWho, watchingOther, home, myId, alive, spectator, detail, drawer, bondOpen, emoteOpen, settingsOpen, exitOpen, drag, facing, sel, selBusy, pen, collapsedNow: collapsed, rewardMin, canvasShop: webglShopOn.on, localDone: false, canPause: false, paused };
+  live.current = { pub, priv, field, view, editable, hasPersonalChoice, placeCtx, watching, watchWho, watchingOther, home, myId, alive, spectator, detail, drawer, bondOpen, emoteOpen, settingsOpen, exitOpen, drag, facing, sel, selBusy, pen, collapsedNow: collapsed, rewardMin, canvasShop: webglShopOn.on, localDone: false, paused };
 
   // ---- camera: every request goes through setCam, which remembers it for the pen's way back -----------------------
   // the own prep board: the normal board, or — in the prep of a boss round — the player's half of the boss field
@@ -592,7 +592,7 @@ function MatchScreen() {
   }, [view]);
   // 休整期 only; never while a piece is being placed (the wheel sits on a tile of the board camera)
   const penAvail = phase === PHASE.PREP && !!view && viewKind !== 'loading';
-  live.current = { pub, priv, field, editable, hasPersonalChoice, placeCtx, watching, watchWho, home, myId, alive, spectator, detail, drawer, bondOpen, emoteOpen, settingsOpen, exitOpen, drag, facing, sel, selBusy, pen, penAvail, collapsedNow: collapsed, localDone: false, canPause: false, paused, pauseRequested };
+  live.current = { pub, priv, field, editable, hasPersonalChoice, placeCtx, watching, watchWho, home, myId, alive, spectator, detail, drawer, bondOpen, emoteOpen, settingsOpen, exitOpen, drag, facing, sel, selBusy, pen, penAvail, collapsedNow: collapsed, localDone: false, paused };
   /** Pan to the enemy preview pen (on) or back to the camera in use before (off). */
   const togglePen = useCallback((on) => {
     const P = penRef.current;
@@ -1632,11 +1632,8 @@ function MatchScreen() {
   // ---- solo pause (g.pause; m.public.paused) ---------------------------------------------------------------------------
   const togglePause = useCallback(async (on) => {
     setPauseBusy(true);
-    await actions.pause(on);
-    setPauseBusy(false);
+    try { await actions.pause(on); } finally { setPauseBusy(false); }
   }, []);
-  const togglePauseRef = useRef(togglePause);
-  togglePauseRef.current = togglePause;
 
   // a press on the field deselects (a tap on a piece selects it again at release — see pieceClick)
   useEffect(() => {
@@ -1854,16 +1851,20 @@ function MatchScreen() {
     return selectedBondTimers(bondTimerSnapRef.current, field.fieldId, id);
   } : null;
 
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+
   // ---- keyboard ---------------------------------------------------------------------------------------------
   useEffect(() => {
     const onKey = async (e) => {
+      if (e.defaultPrevented) return;
       const act = shortcutFor(e, shortcutsStore.get());
       const L = live.current;
       if (document.querySelector('.offerov[role="dialog"]')) return; // Only the visible dialog owns keyboard input.
       // dialogs / the guide own the keyboard; behind the 本局信息 / 敌方情报 drawer only Esc (closing it) acts
       if (shortcutBlocked(act, { modal: !!document.querySelector('.modal, .guide, .st, .tscr'), drawer: !!L.drawer })) return;
       // Spectating, eliminated, watching another board, or AI 托管: prep shortcuts do nothing. Esc still closes,
-      // except a pending 教鞭 choice, whose overlay keeps Escape. Solo pause is below and does not run for these seats.
+      // except a pending 教鞭 choice, whose overlay keeps Escape.
       const suspended = prepShortcutsSuspended({
         spectator: L.spectator,
         alive: L.alive,
@@ -1902,11 +1903,10 @@ function MatchScreen() {
         togglePenRef.current(!L.pen);
         return;
       }
-      // Space pauses / resumes a solo battle (the official battle key)
-      if (act === 'pause' && L.canPause) {
+      if (act === 'togglePause') {
+        if (!L.canPause || L.pauseBusy) return;
         e.preventDefault();
-        if (e.target instanceof HTMLElement && e.target.closest('button, [role="button"]')) e.target.blur();
-        togglePauseRef.current(L.paused ? false : !L.pauseRequested);
+        void togglePauseRef.current(!L.paused && !L.pub?.pauseRequests?.includes(L.myId));
         return;
       }
       if (L.pub?.phase !== PHASE.PREP || !L.priv) return;
@@ -1959,6 +1959,7 @@ function MatchScreen() {
   // the solo pause button: only while the own battle still runs (the server refuses it afterwards)
   const canPause = !spectator && pauseAvailable(pub, { solo, alive, done: meP?.status === 'done' || localDone });
   live.current.canPause = canPause;
+  live.current.pauseBusy = pauseBusy;
   // client-side combat: observing a teammate's battle (research 09 §3.1) and the 联防 / 最终攻势 camera halves
   // (an eliminated player auto-observes a teammate's normal field — research 09 "keep-watching" — without asking)
   const watchedFid = watchingTeammate(watching, home, myId, watchWho) ? watching : (cc && combat && !alive && battleState && battleState.watch && battleState.kind === 'normal' ? battleState.fieldId : null);
@@ -2125,7 +2126,7 @@ function MatchScreen() {
         <button type="button" class="bonds-toggle" aria-expanded=${!bondsCollapsed} aria-controls="match-bond-strip"
           aria-label=${bondsCollapsed ? t('展开盟约') : t('收起盟约')} title=${bondsCollapsed ? t('展开盟约') : t('收起盟约')}
           onKeyDown=${(e) => {
-            // Keep native Space activation here without also firing the global ready / pause shortcut.
+            // Keep native Space activation here without also firing the global ready shortcut.
             if (e.key === ' ') e.stopPropagation();
           }}
           onClick=${() => {
@@ -2296,7 +2297,7 @@ function MatchScreen() {
     ${facing && view ? html`<${FacingWheel} key=${`${facing.uid}:${facing.row},${facing.col}`} view=${view} row=${facing.row} col=${facing.col}
       grid=${facing.grid} healing=${facing.healing} name=${facing.name} onPreview=${previewFacing} onCommit=${commitFacing} onCancel=${cancelFacing} />` : null}
 
-    ${paused ? html`<${PausedOverlay} reject=${pub?.pauseMode === 'veto' && !pauseRequested} canResume=${alive && !spectator} busy=${pauseBusy} onResume=${() => togglePause(false)} onExit=${() => setExitOpen(true)} />` : null}
+    ${paused ? html`<${PausedOverlay} pub=${pub} reject=${pub?.pauseMode === 'veto' && !pauseRequested} canResume=${alive && !spectator} busy=${pauseBusy} onResume=${() => togglePause(false)} onExit=${() => setExitOpen(true)} />` : null}
 
     ${replace ? html`<${EquipReplaceDialog} request=${replace.request} getItem=${gd.item}
       onConfirm=${(uid) => closeReplace(uid)} onCancel=${() => closeReplace(null)} />` : null}

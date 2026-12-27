@@ -13,11 +13,16 @@ test('veto pause starts on one request and any eligible teammate can reject it',
   const deadline=h.m.deadline, at=h.sched.now();
   assert.deepEqual(vote(h,'p_0'),{ok:true});assert.equal(h.m.paused,true);
   assert.equal(h.m.publicView().pauseMode,'veto');
+  assert.equal(h.m.publicView().pausedBy,'p_0');
+  vote(h,'p_2');
+  assert.equal(h.m.publicView().pausedBy,'p_0','a later request does not replace the initiator');
   h.sched.advance(60000);assert.equal(h.m.phase,PHASE.PREP);
   assert.deepEqual(vote(h,'p_1',false),{ok:true},'a non-requester can veto');
   assert.equal(h.m.paused,false);assert.equal(h.m.deadline,deadline+60000);
+  assert.equal(h.m.publicView().pausedBy,null);
   assert.equal(h.m.pauseRequests.size,0,'rejection closes this request');
   assert.deepEqual(vote(h,'p_2'),{ok:true});assert.equal(h.m.paused,true);
+  assert.equal(h.m.publicView().pausedBy,'p_2');
   assert.deepEqual(vote(h,'p_2',false),{ok:true},'the requester can also resume');
   assert.equal(h.m.paused,false);assert.equal(h.m._pausedAt,0);
   assert.equal(h.m.pausedMs,60000);assert.ok(h.sched.now()>=at);
@@ -53,6 +58,7 @@ test('unanimous co-op pause freezes preparation and inputs; withdrawing resumes 
  assert.deepEqual(vote(h,'p_0'),{ok:true}); assert.equal(m.paused,false);
  assert.deepEqual(vote(h,'p_1'),{ok:true}); assert.equal(m.paused,true);
  assert.deepEqual(m.publicView().pauseRequired,['p_0','p_1']);
+ assert.equal(m.publicView().pausedBy,'p_0','credit the first requester, not the final voter');
  assert.equal(m.publicView().pausedAt,at);
  assert.equal(m.handle('p_0',{t:'g.ready',ready:true}).error,ERR.WRONG_PHASE);
  h.sched.advance(600000); assert.equal(m.phase,PHASE.PREP);
@@ -78,6 +84,7 @@ test('disconnect clears pending votes and releases a paused co-op game; eliminat
  const h=makeMatch({mode:'coop',humans:2,seed:5192,fake:true,instant:false}).start();
  vote(h,'p_0'); vote(h,'p_1'); assert.equal(h.m.paused,true);
  h.m.onDisconnect('p_1'); assert.equal(h.m.paused,false);assert.deepEqual(h.m.publicView().pauseRequests,[]);
+ assert.equal(h.m.publicView().pausedBy,null);
  h.m.onReconnect('p_1');h.ps('p_1').alive=false;
  assert.equal(vote(h,'p_1').error,ERR.WRONG_PHASE);
  assert.deepEqual(vote(h,'p_0'),{ok:true});assert.equal(h.m.paused,true);

@@ -17,16 +17,18 @@ export function DraftPause({ pub, standalone, renderControl }) {
   const toggle = async () => { if (busy) return; setBusy(true); try { await actions.pause(pub.paused ? false : !requested); } finally { setBusy(false); } };
   useEffect(() => {
     const onKey = e => {
-      if (!standalone || e.repeat || !participant?.alive || shortcutFor(e, shortcutsStore.get()) !== 'pause'
+      if (e.defaultPrevented || !standalone || !participant?.alive || participant.connected === false || busy
+        || shortcutFor(e, shortcutsStore.get()) !== 'togglePause'
         || document.querySelector('.modal, .guide, .st, .lo')) return;
-      e.preventDefault(); toggle();
+      e.preventDefault();
+      void toggle();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [requested, busy, participant?.alive, standalone]);
+  }, [pub.paused, requested, busy, participant?.alive, participant?.connected, standalone]);
   const control = participant?.alive ? html`<div class="draft-pause"><${PauseButton} paused=${pub.paused} requested=${requested}
     mode=${pub.pauseMode} votes=${pub.pauseRequests?.length || 0} required=${pub.pauseRequired?.length || 1} busy=${busy} onToggle=${toggle} /></div>` : null;
   return html`
     ${renderControl(control)}
-    ${standalone && pub.paused ? html`<${PausedOverlay} canResume=${!!participant?.alive} busy=${busy} onResume=${toggle} />` : null}`;
+    ${standalone && pub.paused ? html`<${PausedOverlay} pub=${pub} reject=${pub.pauseMode === 'veto' && !requested} canResume=${!!participant?.alive} busy=${busy} onResume=${toggle} />` : null}`;
 }

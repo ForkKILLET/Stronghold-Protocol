@@ -22,6 +22,9 @@ export class MatchPause {
     this.pauseRequests.add(ps.playerId);
     if (!this.paused && (this.pauseMode === 'veto' || this.pauseVoters().every(p => this.pauseRequests.has(p.playerId)))) {
       this.paused = true;
+      // In vote mode credit the first eligible requester, not the player casting the final vote.
+      const eligible = new Set(this.pauseVoters().map(p => p.playerId));
+      this.pausedBy = [...this.pauseRequests].find(id => eligible.has(id)) ?? ps.playerId;
       this._pausedAt = this.sched.now();
       this._suspendTimers();
     }
@@ -34,6 +37,7 @@ export class MatchPause {
     if (!this.paused) return;
     const d = Math.max(0, this.sched.now() - this._pausedAt);
     this.paused = false;
+    this.pausedBy = null;
     this._pausedAt = 0;
     this.pausedMs += d;
     if (this.deadline) this.deadline += d;
@@ -77,6 +81,7 @@ export class MatchPause {
     if (!this.paused) return;
     this.pausedMs += Math.max(0, this.sched.now() - this._pausedAt);
     this.paused = false;
+    this.pausedBy = null;
     this._pausedAt = 0;
     this._resumeTimers();
     this.markPublic();

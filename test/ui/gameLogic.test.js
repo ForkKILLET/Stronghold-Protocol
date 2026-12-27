@@ -851,11 +851,20 @@ describe('keyboard & settings', () => {
     for (const limit of [-30, 1, 45, 240, Infinity, NaN, '30', null]) assert.equal(sanitizeSettings({ fpsLimit: limit }).fpsLimit, 0);
   });
   test('editable shortcut defaults and sanitization', () => {
-    assert.deepEqual(DEFAULT_SHORTCUTS, { viewEnemies: 'KeyW', freeze: 'KeyS', refresh: 'KeyR', ready: 'KeyC', sell: 'KeyX', retreat: 'KeyQ', levelUp: 'KeyG', pause: 'Space' });
+    assert.deepEqual(DEFAULT_SHORTCUTS, { viewEnemies: 'KeyW', freeze: 'KeyS', refresh: 'KeyR', ready: 'KeyC', sell: 'KeyX', retreat: 'KeyQ', levelUp: 'KeyG', togglePause: '' });
     assert.equal(shortcutFor({ key: 'w', code: 'KeyW' }, DEFAULT_SHORTCUTS), 'viewEnemies');
     assert.equal(shortcutFor({ key: 'c', code: 'KeyC' }, DEFAULT_SHORTCUTS), 'ready');
     assert.equal(shortcutFor({ key: 'x', code: 'KeyX' }, DEFAULT_SHORTCUTS), 'sell');
-    assert.deepEqual(sanitizeShortcuts({ refresh: 'KeyT', ready: 'bad value', levelUp: 3 }), {
+    assert.equal(shortcutFor({ key: ' ', code: 'Space' }, DEFAULT_SHORTCUTS), null);
+    assert.equal(shortcutFor({ key: ' ', code: 'Space' }, { ...DEFAULT_SHORTCUTS, pause: 'Space' }), null);
+    assert.equal(shortcutFor({ key: 'p', code: 'KeyP' }, { ...DEFAULT_SHORTCUTS, pause: 'KeyP' }), null);
+    const legacy = sanitizeShortcuts({ pause: 'KeyP' });
+    assert.equal(shortcutFor({ key: 'p', code: 'KeyP' }, legacy), 'togglePause');
+    assert.equal(shortcutFor({ key: 'p', code: 'KeyP', repeat: true }, legacy), null);
+    assert.equal(shortcutFor({ key: 'p', code: 'KeyP', target: { tagName: 'INPUT' } }, legacy), null);
+    assert.equal(shortcutFor({ key: ' ', code: 'Space' }, sanitizeShortcuts({ togglePause: 'Space' })), 'togglePause');
+    assert.equal(sanitizeShortcuts({ pause: 'KeyP', togglePause: '' }).togglePause, '', 'clearing never revives a migrated key');
+    assert.deepEqual(sanitizeShortcuts({ refresh: 'KeyT', ready: 'bad value', levelUp: 3, pause: 'Space' }), {
       ...DEFAULT_SHORTCUTS, refresh: 'KeyT',
     });
   });

@@ -27,7 +27,7 @@ const objectPrefs = {
   screenFit: ['l','r','t','b','ui'],
   'communication.position': ['x','y'],
   gameTools: ['v','pinned'],
-  shortcuts: Object.keys(sanitizeShortcuts(null)),
+  shortcuts: [...Object.keys(sanitizeShortcuts(null)), 'pause'], // allow legacy imports; sanitizeShortcuts migrates custom bindings
   'hub.backdrop': ['theme','dim','blur','overlay','motion'],
   'lobby.media': ['backdrop','music','dim','scene'],
   'lobby.roomConfig.solo': ['battleSpeed'],
@@ -61,7 +61,7 @@ export function makeLocalSettingsBackup(storage, defaults = false) {
     settings: Object.fromEntries(g.fields.map(k => [k, settings[k]])),
     prefs: Object.fromEntries(g.prefs.map(k => {
       const raw = defaults ? null : read(storage, k);
-      return [k, safeJson(raw) && prefValid(k, raw) ? raw : null];
+      return [k, safeJson(raw) && prefValid(k, raw) ? k === 'shortcuts' && raw !== null ? sanitizeShortcuts(raw) : raw : null];
     })),
   }])) };
 }

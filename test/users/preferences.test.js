@@ -40,6 +40,9 @@ test('account preferences are private, independently versioned, recoverable and 
     for(const [key,value] of [['doctorProfile',{}],['loadout',{v:2,byChar:JSON.parse('{"__proto__":{"skill":1}}')}],['cardCounter',{v:1,favorites:[123]}],['diy.act3autochess-v3_1',{}],['room.card',{charId:'https://example.com',avatar:''}]]){
       assert.equal((await api(endpoint,a.cookie,{userId:id,key,revision:0,value})).status,400);
     }
+    assert.ok(ACCOUNT_PREF_KEYS.includes('diy.act1autochess'));
+    assert.ok(!ACCOUNT_PREF_KEYS.includes('diy.act1autochess-v1_1'));
+    assert.ok(validAccountPreference('diy.act1autochess-v1_1', values.diy), 'old clients can still write their patch key');
     assert.equal(ACCOUNT_PREF_KEYS.some(key=>key.includes('act3')),false);
     const {data:{code}}=await api('/api/user/recovery',a.cookie,{});
     const recovered=await api('/api/user/recover',b.cookie,{code});

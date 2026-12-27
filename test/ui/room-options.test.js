@@ -20,6 +20,14 @@ test('paused abandonment uses danger styling and a non-requester can reject',()=
  assert.equal(buttons.find(n=>n.props?.icon==='exit').props.variant,'danger');
  assert.equal(buttons.find(n=>n.props?.icon==='play').props.children,'拒绝暂停');
 });
+test('the paused overlay identifies the initiator, including for read-only spectators',()=>{
+ const props={canResume:false,pub:{pausedBy:'host',players:[{playerId:'guest',name:'Guest'},{playerId:'host',name:'博士甲'}]}};
+ const note=nodes=>nodes.find(n=>n.props?.class?.includes('pauseov__initiator'));
+ assert.equal(note([...walk(PausedOverlay(props))]).props.children,'由 博士甲 发起暂停');
+ for(const pub of [{players:props.pub.players},{...props.pub,pausedBy:'unknown'}]) {
+  assert.equal(note([...walk(PausedOverlay({...props,pub}))]),undefined);
+ }
+});
 test('separate page uses the existing picker with the original draft and can return',()=>{
  let back=0;const change=()=>{};
  const nodes=[...walk(RoomOptionsPage({mode:'coop',prepChoice:'2',onPrepChange:change,onBack:()=>back++}))];

@@ -718,20 +718,20 @@ async function mockRequest(t, f = {}) {
       refreshPrivate(); return {};
     }
     case 'g.pause': {
-      // solo battles only (server: g.pause {on} → m.public.paused)
+      // Mirror the public pause state, including its initiating player.
       if ([PHASE.LOBBY, PHASE.RESULT].includes(pub.phase)) fail('WRONG_PHASE');
       pub.pauseRequired = pub.players.filter(p => !p.isBot && p.alive).map(p => p.playerId);
       const votes = new Set(pub.pauseRequests || []);
       if (f.on) votes.add(ME); else votes.delete(ME);
       pub.pauseRequests = [...votes];
       const now = Date.now();
-      if (f.on && pub.pauseRequired.every(id => votes.has(id)) && !pub.paused) { pub.paused = true; pub.pausedAt = now; }
+      if (f.on && pub.pauseRequired.every(id => votes.has(id)) && !pub.paused) { pub.paused = true; pub.pausedAt = now; pub.pausedBy = votes.values().next().value; }
       else if (!f.on && pub.paused) {
         // the clocks resume where they stopped
         const d = now - (pub.pausedAt || now);
         if (pub.deadline) pub.deadline += d;
         if (pub.overtimeAt) pub.overtimeAt += d;
-        pub.paused = false; delete pub.pausedAt;
+        pub.paused = false; delete pub.pausedAt; delete pub.pausedBy;
       }
       pushPublic(); return {};
     }

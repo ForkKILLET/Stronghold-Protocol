@@ -28,7 +28,7 @@
 // `notOwnedChars` — every version reuses chess ids for other operators) and shown as views by the chess ids of the data
 // on screen (`entries`, `notOwned`: refreshViews, rebuilt whenever that data changes — installSettingsViews); an edit is
 // written back through the map of the view it was made on (setEntries / setNotOwned `base`). A v1 store is migrated
-// through 第二期下半's chess.json (migrateSettings; nothing is sent before). The 自选 picks are the version's own
+// through 第二期下半's chess.json (migrateSettings; nothing is sent before). The 自选 picks are shared within a season
 // (diyModel.js diyPrefKey). Every sync waits for the data the server checks against (canSendSettings): never while the
 // page's content loads, in a room once the room's content is on the page, outside a room only on the server's default
 // version (第二期下半's own files unless welcome.versions names another default);
@@ -48,6 +48,7 @@ import { OWNERSHIP_PREF, parseStoredOwnership, parseStoredOwnershipChars, toStor
   notOwnedView, rebaseChars } from './ownershipModel.js';
 import { parseStoredDiy, toStoredDiy, cleanPicks, sanitizeDiyPicks, diyPrefKey } from './diyModel.js';
 import { needsContent, serverDefaultVersion } from '../versions.js';
+import { legacyDiyPrefKeys, validDiyPreference } from '../../../shared/accountPreferences.js';
 import { DEFAULT_VERSION } from '../../../shared/versions.js';
 import { toast } from './toasts.js';
 import { t, N_ } from '../../../shared/i18n.js';
@@ -65,14 +66,21 @@ function readStoredOps() {
   try { return parseStoredOps(storedLoadout); } catch { return {}; }
 }
 function readStoredDiy(version = DEFAULT_VERSION) {
-  try { return parseStoredDiy(loadPref(diyPrefKey(version), null)); } catch { return {}; }
+  const key = diyPrefKey(version);
+  const canonical = readPref(key);
+  if (validDiyPreference(canonical)) return parseStoredDiy(canonical);
+  for (const legacy of legacyDiyPrefKeys(key)) {
+    const raw = readPref(legacy);
+    if (validDiyPreference(raw)) return parseStoredDiy(raw);
+  }
+  return {};
 }
 
 /**
  * Loadout + ownership + screen state (separate from the app store: it must survive room / match resets). By operator
  * (DESIGN §35.23): `byChar` / `notOwnedChars` are the stored settings (null while a v1 store waits for its migration);
  * `entries` / `notOwned` are their views by the chess ids of the data on screen (what the screens and the sync read);
- * `diy` is the picks of the version on screen (`diyVersion`).
+ * `diy` is the saved roster of the season on screen; `diyVersion` records the exact patch for export.
  */
 export const loadoutStore = createStore({
   entries: legacyEntries || {},
@@ -122,11 +130,11 @@ export function shownCharMap() {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Rebuild the views for the data on screen (`entries` / `notOwned` from byChar / notOwnedChars, `diy` from the version's
- * own key) — whenever the shown data changes (installSettingsViews) and before a send (the sync's prepare).
- * @param {{ target?: typeof loadoutStore }} [opts]
+ * Rebuild the views for the data on screen (`entries` / `notOwned` from byChar / notOwnedChars, `diy` from the season
+ * key) whenever the shown data changes (installSettingsViews) and before a send (the sync's prepare).
+ * @param {{ target?: typeof loadoutStore, version?: string }} [opts]
  */
-export function refreshViews({ target = loadoutStore } = {}) {
+export function refreshViews({ target = loadoutStore, version = pageVersion() } = {}) {
   const s = target.get();
   const patch = {};
   const map = shownCharMap();
@@ -140,8 +148,10 @@ export function refreshViews({ target = loadoutStore } = {}) {
     if (!same(view, s.notOwned)) patch.notOwned = view;
     viewMaps.set(patch.notOwned || s.notOwned, map);
   }
-  const version = pageVersion();
-  if (version !== s.diyVersion) { patch.diy = readStoredDiy(version); patch.diyVersion = version; }
+  if (version !== s.diyVersion) {
+    if (diyPrefKey(version) !== diyPrefKey(s.diyVersion)) patch.diy = readStoredDiy(version);
+    patch.diyVersion = version;
+  }
   if (Object.keys(patch).length) target.set(patch);
 }
 
@@ -373,7 +383,7 @@ export function applyOwnershipImport(list, lookup) {
   return { applied: clean.length, dropped: Math.max(0, asked - clean.length) };
 }
 
-/** Replace the stored 自选编队 picks of the version on screen (its own key: diyModel.js diyPrefKey; the sync picks the change up). */
+/** Replace the 自选编队 picks of the season on screen (the sync picks the change up). */
 export function setDiyPicks(picks) {
   const next = cleanPicks(picks);
   try { savePref(diyPrefKey(loadoutStore.get().diyVersion), toStoredDiy(next)); } catch { /* private mode: the session keeps it */ }

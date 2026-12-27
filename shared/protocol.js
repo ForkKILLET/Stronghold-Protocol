@@ -653,8 +653,7 @@ export const C2S = {
   // 参赛者除本人外、观战席全部座位的名册——状态通道，独立于 g.watch 的战场流（不含战况，始终可用）
   'g.peek': { open: isBool },
   'g.autoplay': { on: isBool },
-  // solo pause (official PauseUp / ResumeUp, DESIGN §14): freezes the running battle (field clock, deadlines, the
-  // browser's local runner) — solo matches only (co-op ⇒ WRONG_PHASE), only while a battle runs; m.public.paused
+  // Global pause intent (DESIGN §14): eligible players request or withdraw; m.public carries pause state.
   'g.pause': { on: isBool },
   // the stats the own board's units start their next battle with (user playtest #4 item 7; prep phases): answered by
   // the push m.unitStats { seq, round, units: [unitStatsEntry] }; `seq` is echoed so the client keeps the newest answer

@@ -74,16 +74,17 @@ export function VoteCard({ title, yes = [], no = [], eligible = [], required, pl
 
 export function PauseVoteButton({ paused, requested = paused, mode = 'vote', votes = 0, required = 1, busy = false, shortcut = '', onToggle }) {
   const pub = useStore(s => s.match.public), myId = useStore(s => s.me.playerId);
+  const withShortcut = label => shortcut ? `${label} (${shortcut})` : label;
   if (mode === 'veto' || required <= 1 || paused) {
     const label = paused ? mode === 'veto' && !requested ? t('拒绝暂停') : t('继续作战') : requested ? t('撤回暂停请求') : t('请求暂停');
     return html`<button type="button" class=${`pausebtn tapx room-vote-entry${requested ? ' is-on' : ''}`} aria-label=${label}
-      title=${shortcut ? `${label} (${shortcut})` : label} aria-pressed=${requested} disabled=${busy} data-testid="pause"
+      title=${withShortcut(label)} aria-pressed=${requested} disabled=${busy} data-testid="pause"
       onKeyDown=${e => { if (e.key === ' ') e.stopPropagation(); }} onClick=${onToggle}>
       <${Icon} name=${paused ? 'play' : 'pause'} class="pausebtn__glyph" />
     </button>`;
   }
   return html`<${RoomVoteControl} title=${t('暂停投票')} icon="pause" badge=${votes > 0 ? 1 : 0} pressed=${requested}
-    hint=${`${t('暂停投票')} (${shortcut})`} testId="pause" resetKey=${`${pub?.phase}:${pub?.round}`}>
+    hint=${withShortcut(t('暂停投票'))} testId="pause" resetKey=${`${pub?.phase}:${pub?.round}`}>
     <${VoteCard} title=${votes ? t('请求暂停') : t('暂无投票')} yes=${pub?.pauseRequests || []}
       eligible=${pub?.pauseRequired || []} required=${required} players=${pub?.players || []} myId=${myId}
       note=${t('投票通过：所有在线且未淘汰的玩家同意后暂停。')}>

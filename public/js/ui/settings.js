@@ -117,8 +117,8 @@ export const useSettings = () => useStore((s) => s, Object.is, settingsStore);
 export const useShortcuts = () => useStore((s) => s, Object.is, shortcutsStore);
 
 /**
- * The label of the key a rebindable shortcut has right now ('R', 'Space' …) — the HUD's key hints (shop bar, ready /
- * pause, underframe). Read at render: the game screen re-renders when the settings dialog closes.
+ * The label of the key a rebindable shortcut has right now ('R', 'Space' …) — the HUD's key hints (shop bar, ready,
+ * underframe). Read at render: the game screen re-renders when the settings dialog closes.
  * @param {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'} action
  */
 export const hotkeyLabelOf = (action) => shortcutLabel(shortcutsStore.get(), action);
@@ -616,7 +616,7 @@ export function SettingsModal({ open, onClose }) {
 
 const SHORTCUT_LABELS = {
   viewEnemies: [N_('查看本回合怪物'), 'W'], freeze: [N_('冻结'), 'S'], refresh: [N_('刷新'), 'R'], ready: [N_('准备'), 'C'],
-  sell: [N_('售卖当前选中干员'), 'X'], retreat: [N_('撤离当前干员'), 'Q'], levelUp: [N_('升级等级'), 'G'], pause: [N_('暂停/继续作战'), N_('空格')],
+  sell: [N_('售卖当前选中干员'), 'X'], retreat: [N_('撤离当前干员'), 'Q'], levelUp: [N_('升级等级'), 'G'], togglePause: [N_('暂停/继续作战')],
 };
 
 function ShortcutModal({ open, onClose }) {
@@ -638,15 +638,18 @@ function ShortcutModal({ open, onClose }) {
     shortcutsStore.set({ [action]: code }); setEditing(null); setError('');
   };
   const reset = () => { shortcutsStore.set({ ...DEFAULT_SHORTCUTS }); setEditing(null); setError(''); };
-  const display = (code) => code === 'Space' ? t('空格') : code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '方向');
   return html`<${Modal} open=${open} title=${t('修改快捷键')} micro="KEYBOARD SHORTCUTS" width="6.5rem" onClose=${onClose} utility=${true} class="settings-shortcuts-modal"
       actions=${html`<${Button} variant="secondary" icon="refresh" onClick=${reset}>${t('重置默认')}<//><${Button} variant="primary" icon="check" onClick=${onClose}>${t('完成')}<//>`}>
     <div class="shortcut-list">
       ${Object.entries(SHORTCUT_LABELS).map(([action, [label]]) => html`<div key=${action} class="shortcut-row">
         <span>${t(label)}</span>
-        ${editing === action
-          ? html`<button ref=${listenRef} type="button" class="shortcut-key is-listening" onKeyDown=${(e) => setKey(action, e)}>${t('请按键…')}</button>`
-          : html`<button type="button" class="shortcut-key" onClick=${() => { setEditing(action); setError(''); }}>${display(shortcuts[action])}</button>`}
+        <div class="shortcut-binding">
+          ${editing === action
+            ? html`<button ref=${listenRef} type="button" class="shortcut-key is-listening" onKeyDown=${(e) => setKey(action, e)}>${t('请按键…')}</button>`
+            : html`<button type="button" class="shortcut-key" onClick=${() => { setEditing(action); setError(''); }}>${shortcutLabel(shortcuts, action) || t('未绑定')}</button>`}
+          ${action === 'togglePause' && shortcuts[action] ? html`<button type="button" class="shortcut-key shortcut-clear"
+            aria-label=${t('解除绑定')} title=${t('解除绑定')} onClick=${() => { shortcutsStore.set({ togglePause: '' }); setEditing(null); setError(''); }}>×</button>` : null}
+        </div>
       </div>`)}
       ${error ? html`<p class="shortcut-error">${error}</p>` : html`<p class="set-hint">${t('点击按键后，再按下要绑定的新键。重复按键会被拒绝。')}</p>`}
     </div>

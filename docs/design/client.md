@@ -79,7 +79,7 @@ stops its ticker and suppresses new cues; a pending pause vote alone does not. A
 the requesting public/private view, so pausing, changing phase or becoming ready cannot release a stale warning.
 Resuming continues at the remaining seconds without replaying the last sounded second. Music is unchanged.
 The paused overlay uses the danger variant for abandonment. In veto mode a non-requesting teammate sees
-“拒绝暂停”; the overlay, HUD, draft button and Space all send `g.pause {on:false}` to resume.
+“拒绝暂停”; the overlay, HUD and draft controls send `g.pause {on:false}` to resume. The pause overlay shows the public name of the first eligible requester. Pause/resume has no default key. The settings dialog can bind or clear it; old non-Space custom bindings migrate, while Space must be explicitly rebound.
 On briefing and strategy selection pages, the pause control stays in the header while its mask is a sibling of
 the header, covering the full page and centering the pause message and resume button.
 
@@ -573,7 +573,7 @@ The 下一步 button maps the face of its 297×86 art (rows 1–68, columns 1–
 [ASSUMED] Browser title budgets and uniform shrinking accommodate translation and text-size expansion; they are
 not measurements of the official client.
 
-盟约栏支持「收起／展开盟约」（GitHub #142）：收起时隐藏完整列表并关闭由列表打开的浮层，让原图标区域的指针事件到达棋盘，只保留至少 44×44 CSS px 的恢复按钮。折叠状态在本局阶段变化、观看队友时保留；展开后仍按当前观看对象显示最新盟约。按钮支持 Enter / Space，聚焦按钮时 Space 不触发准备或暂停。
+盟约栏支持「收起／展开盟约」（GitHub #142）：收起时隐藏完整列表并关闭由列表打开的浮层，让原图标区域的指针事件到达棋盘，只保留至少 44×44 CSS px 的恢复按钮。折叠状态在本局阶段变化、观看队友时保留；展开后仍按当前观看对象显示最新盟约。按钮支持 Enter / Space，聚焦按钮时 Space 不触发准备。
 
 A bond the mode never activates (标准: official `inactiveBondIdList`) reads 本局禁用 on shop / reward cards (struck through), detail chips and the popup — no 在场 count, no 当前效果 (§21.7); a strategy built around one carries a 本局禁用 tag and note in the strategy draft and stays selectable (bands.json `bondIds`, §21.26).
 
@@ -1219,8 +1219,10 @@ before a send; an edit is written back through the map of the view it was made o
 operators the view does not show are kept. A v1 store (by 第二期下半's chess ids) migrates through 第二期下半's
 `/data/chess.json`, fetched directly (`loadDefaultCharMap`, never through data.js, which may show another version);
 nothing is sent before it settles, and a store that could not migrate is not sent against another version's data. 自选
-picks are per version (`diyModel.diyPrefKey`: `sp.pref.diy` for 第二期下半, `sp.pref.diy.<slug>` else; `diyVersion` =
-`pageVersion()`). 导出 writes v2 (`byChar`, `notOwnedChars`; 自选 names a non-default `version`); 导入 reads v1 (mapped
+picks are per season (`diyPrefKey`: `sp.pref.diy` for 第二期, `sp.pref.diy.<season>` otherwise). An existing season
+value, even an empty roster, wins over former patch keys; otherwise use the newest saved patch. Covenant account sync
+can seed a missing season key from the legacy account or browser copy; Regulation remains browser-local. Patch changes
+keep the roster and update `diyVersion` for export. Current content and match rules still govern eligibility. 导出 writes v2 (`byChar`, `notOwnedChars`; 自选 names a non-default `version`); 导入 reads v1 (mapped
 through 第二期下半's chess, `importedEntries` / `importedNotOwned`) and v2. A v1 id that is not its operator's own chess in
 第二期下半 (two operators have a hidden droppable chess there, chess_char_5_18_a / chess_char_6_10_a — the visible ones of
 第二期上半) is dropped by the migration and a v1 import, so a mark on it never marks the visible chess. The v2 stores also

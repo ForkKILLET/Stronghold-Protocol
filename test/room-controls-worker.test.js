@@ -11,7 +11,7 @@ test('production room Worker receives custom rules and owns unanimous pause with
  async function player(name){const c=await TestClient.connect(srv.url.replace('http:','ws:')+'/ws');clients.push(c);const w=await c.hello(name);c.id=w.playerId;return c}
  async function ok(c,msg){const r=await c.request(msg);assert.equal(r.t,'ok',JSON.stringify(r))}
  const host=await player('Host'), guest=await player('Guest');
- await ok(host,{t:'room.create',mode:'coop',difficulty:'HARD',pauseMode:'vote',prepMultiplier:2,battleSpeed:4});
+ await ok(host,{t:'room.create',mode:'coop',version:'act2autochess',difficulty:'HARD',pauseMode:'vote',prepMultiplier:2,battleSpeed:4});
  const room=await host.waitFor('room.state');
  await ok(guest,{t:'room.join',code:room.code});await ok(guest,{t:'room.ready',ready:true});await ok(host,{t:'room.start'});
  const initial=await host.waitFor('m.public',p=>p.phase==='INFO_CHECK');
@@ -22,10 +22,12 @@ test('production room Worker receives custom rules and owns unanimous pause with
  const requested=await host.waitFor('m.public',p=>p.pauseRequests?.length===1);assert.equal(requested.paused,false);
  await ok(guest,{t:'g.pause',on:true});
  const paused=await host.waitFor('m.public',p=>p.paused);assert.equal(paused.pauseRequests.length,2);assert.equal(paused.pauseRequired.length,2);
+ assert.equal(paused.players.find(p=>p.playerId===paused.pausedBy)?.name,'Host');
  assert.equal((await guest.request({t:'g.infoReady',setupRevision:0})).t,'error');
  await new Promise(r=>setTimeout(r,80));await ok(guest,{t:'g.pause',on:false});
  const resumed=await host.waitFor('m.public',p=>!p.paused&&p.deadline>initial.deadline);
  assert.ok(resumed.deadline>=initial.deadline+60);
+ assert.equal(resumed.pausedBy,null);
  await ok(host,{t:'g.leave'});await ok(guest,{t:'g.leave'});
  // Lobby departure acknowledgement precedes the serialized Match hooks.
  // Drain those commands and any resulting disposal before closing the pool.

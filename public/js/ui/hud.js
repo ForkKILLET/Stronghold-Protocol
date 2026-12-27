@@ -443,9 +443,9 @@ export function OvertimeWarning({ ot }) {
  * @param {{ paused: boolean, busy?: boolean, onToggle: () => void }} props
  */
 export function PauseButton({ paused, requested = paused, mode = 'vote', votes = 0, required = 1, busy = false, onToggle }) {
-  const shortcuts = useShortcuts();
-  return html`<${PauseVoteButton} paused=${paused} requested=${requested} mode=${mode} votes=${votes}
-    required=${required} busy=${busy} shortcut=${shortcutLabel(shortcuts, 'pause')} onToggle=${onToggle} />`;
+  const shortcut = shortcutLabel(useShortcuts(), 'togglePause');
+  return html`<${PauseVoteButton} shortcut=${shortcut} paused=${paused} requested=${requested} mode=${mode} votes=${votes}
+    required=${required} busy=${busy} onToggle=${onToggle} />`;
 }
 
 /**

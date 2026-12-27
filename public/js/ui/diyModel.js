@@ -12,9 +12,7 @@
 // (`sp.pref.diy` = { v: 1, picks }) and sent with C2S `room.diy { picks }` (the server keeps the legal picks and drops
 // the rest — shared/protocol.js checkDiyPicks — so a stale pick never gets the roster refused). Out of match: the next
 // match takes it. 导出 / 导入 use a versioned envelope like the 干员持有 list.
-// Per version (DESIGN §35.23, M1): each official version has its own slots and pools, so its picks are kept apart —
-// `sp.pref.diy` for 第二期下半 (unchanged) and `sp.pref.diy.<slug>` for another version (diyPrefKey); the export names its
-// version (`version`, only a non-default one).
+// Picks are shared by patches of a season. The export still names the exact version on screen (when non-default).
 // The official picker of 规程 (screens/diyDeck.js, §37.405) works a tier at a time on the same picks: tierDeck (the deck it
 // shows), nextFreeSlot (where a tick lands), clearTier (清空选择), tierChanges (what 确认 writes through setPick).
 
@@ -22,10 +20,11 @@ import { DIY_LIMITS, checkDiyPicks } from '../../../shared/protocol.js';
 import { diySlotIds, diySlot, diyPool, isPrototypePick, lockedSelection, isDiyModule, diyRecord } from '../../../shared/diy.js';
 import { unitForm } from '../../../shared/standIn.js';
 import { N_ } from '../../../shared/i18n.js';
-import { DEFAULT_VERSION, versionById, versionSlug } from '../../../shared/versions.js';
+import { DEFAULT_VERSION, versionById } from '../../../shared/versions.js';
 
-/** localStorage key (store.js loadPref/savePref prefix `sp.pref.`) and format version. */
-export const DIY_PREF = 'diy';
+export { diyPrefKey } from '../../../shared/accountPreferences.js';
+
+/** Format version for the stored roster and the portable export. */
 export const DIY_VERSION = 1;
 /** `kind` of an exported 自选编队 envelope. */
 export const DIY_EXPORT_KIND = 'stronghold.diy';
@@ -65,15 +64,6 @@ export function parseStoredDiy(raw) {
 
 /** Serialised form for localStorage. */
 export const toStoredDiy = (picks) => ({ v: DIY_VERSION, picks: cleanPicks(picks) });
-
-/**
- * The localStorage key (store.js prefix `sp.pref.`) of a version's picks: 'diy' for 第二期下半, 'diy.<slug>' else.
- * @param {string|null|undefined} version a registry id
- */
-export function diyPrefKey(version) {
-  const v = versionById(version);
-  return !v || v.id === DEFAULT_VERSION ? DIY_PREF : `${DIY_PREF}.${versionSlug(v)}`;
-}
 
 /** Number of filled slots. */
 export const diyCount = (picks) => Object.keys(cleanPicks(picks)).length;

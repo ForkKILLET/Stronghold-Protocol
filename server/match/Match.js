@@ -447,6 +447,7 @@ export class Match {
     this.pauseRequests = new Set();
     this._pausedReports = new Map();
     this.paused = false;
+    this.pausedBy = null;
     this._pausedAt = 0;
     /** real ms spent paused this match (diagnostics) */
     this.pausedMs = 0;

@@ -6,7 +6,7 @@
 //     dropped; nothing is sent before;
 //   * the views for 第二期下半 and 第一期下半 follow the operator, not the id; an edit is written back through the map of
 //     the view it was made on — an edit of a stale view is re-based, never filed under the other version's operator;
-//   * 干员持有 likewise; 自选 per version (sp.pref.diy / sp.pref.diy.<slug>);
+//   * 干员持有 likewise; 自选 per season (sp.pref.diy / sp.pref.diy.<season>);
 //   * the sync waits for the data the server checks against (canSendSettings).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -132,19 +132,79 @@ test('the app\'s views follow the data on screen; a write-back on a stale view i
   data.setContent(null);
 });
 
-test('自选 per version: sp.pref.diy for 第二期下半, sp.pref.diy.<slug> for another; the export names a non-default version', () => {
-  assert.equal(D.diyPrefKey('act2autochess'), 'diy');
-  assert.equal(D.diyPrefKey(null), 'diy');
-  assert.equal(D.diyPrefKey('act1autochess'), 'diy.act1autochess');
-  assert.equal(D.diyPrefKey('act1autochess@V1_1'), 'diy.act1autochess-v1_1');
-  const { loadoutStore, setDiyPicks } = S;
-  loadoutStore.set({ diyVersion: 'act1autochess@V1_1' });
-  setDiyPicks({ chess_diy_5_a: { charId: 'char_x' } });
-  assert.deepEqual(JSON.parse(mem.get('sp.pref.diy.act1autochess-v1_1')).picks, { chess_diy_5_a: { charId: 'char_x' } });
-  assert.equal(mem.has('sp.pref.diy'), false, '第二期下半\'s picks untouched');
-  assert.equal(D.exportDiy({}, { version: 'act1autochess@V1_1' }).version, 'act1autochess@V1_1');
-  assert.equal('version' in D.exportDiy({}, { version: 'act2autochess' }), false);
-  loadoutStore.set({ diyVersion: 'act2autochess', diy: {} });
+test('DIY shares picks and edits within each season, but exports the exact patch', () => {
+  const { loadoutStore, setDiyPicks, refreshViews } = S;
+  const slot = 'chess_char_6_diy1_a';
+  const oldReg = { [slot]: { charId: 'char_112_siege', skillIndex: 1, uniEquipId: null } };
+  const edited = { [slot]: { ...oldReg[slot], skillIndex: 2 } };
+  const covenant = { [slot]: { charId: 'char_103_angel' } };
+  const showVersion = version => refreshViews({ version });
+  try {
+    assert.equal(D.diyPrefKey(null), 'diy');
+    assert.equal(D.diyPrefKey('act2autochess@V2_1'), D.diyPrefKey('act2autochess'));
+    assert.equal(D.diyPrefKey('act1autochess@V1_1'), D.diyPrefKey('act1autochess'));
+    mem.set('sp.pref.diy.act3autochess-v3_1_1', JSON.stringify(D.toStoredDiy(oldReg)));
+    mem.set('sp.pref.diy.act3autochess-v3_1', JSON.stringify(D.toStoredDiy(covenant)));
+    mem.set('sp.pref.diy.act1autochess-v1_1', JSON.stringify(D.toStoredDiy(covenant)));
+    showVersion('act3autochess@V3_1_2');
+    assert.deepEqual(loadoutStore.get().diy, oldReg, 'fallback to the newest saved patch in the season');
+    setDiyPicks(edited);
+    for (const version of ['act3autochess@V3_1', 'act3autochess@V3_1_1', 'act3autochess@V3_1_2']) {
+      showVersion(version);
+      assert.deepEqual(loadoutStore.get().diy, edited);
+      assert.equal(D.exportDiy(loadoutStore.get().diy, { version: loadoutStore.get().diyVersion }).version, version);
+    }
+    showVersion('act1autochess@V1_1');
+    assert.deepEqual(loadoutStore.get().diy, covenant);
+    showVersion('act1autochess');
+    assert.deepEqual(loadoutStore.get().diy, covenant);
+    showVersion('act2autochess');
+    assert.deepEqual(loadoutStore.get().diy, {});
+    showVersion('act3autochess@V3_1');
+    assert.deepEqual(loadoutStore.get().diy, edited);
+    setDiyPicks({});
+    showVersion('act2autochess');
+    showVersion('act3autochess@V3_1_2');
+    assert.deepEqual(loadoutStore.get().diy, {}, 'explicit clear must not resurrect the legacy patch roster');
+    assert.deepEqual(JSON.parse(mem.get('sp.pref.diy.act3autochess-v3_1_1')).picks, oldReg);
+    assert.equal(mem.has('sp.pref.diy'), false);
+  } finally {
+    for (const key of [...mem.keys()]) if (key.startsWith('sp.pref.diy')) mem.delete(key);
+    showVersion('act2autochess');
+  }
+});
+
+test('account sync migrates a Covenant patch roster only when the season has no saved roster', async () => {
+  const { installAccountPreferences } = await import('../../public/js/ui/accountPreferences.js');
+  const key = 'diy.act1autochess';
+  const alias = `${key}-v1_1`;
+  const value = D.toStoredDiy({ chess_char_6_diy1_a: { charId: 'char_112_siege' } });
+  const empty = D.toStoredDiy({});
+  const id = 'doctor';
+  for (const { preferences, owner, expected, revision = 2 } of [
+    { preferences: { [alias]: { revision: 3, value } }, owner: id, expected: value },
+    { preferences: { [alias]: { revision: 3, value } }, owner: id, expected: empty, revision: 3 },
+    { preferences: { [key]: { revision: 1, value: empty }, [alias]: { revision: 3, value } }, owner: id, expected: null },
+    { preferences: {}, owner: 'other-doctor', expected: null },
+    { preferences: {}, owner: id, expected: empty },
+  ]) {
+    const prefs = new Map([[alias, empty], ['accountPreferencesSync', { owner, dirty: { [alias]: revision } }]]);
+    const posts = [];
+    const write = (k, v) => prefs.set(k, v);
+    const dispose = await installAccountPreferences({ id }, {
+      request: async (_path, payload) => {
+        if (!payload) return { userId: id, preferences };
+        posts.push(payload);
+        return { revision: 1 };
+      },
+      read: (k, fallback) => prefs.get(k) ?? fallback, write, hydrate: write,
+      subscribe: () => () => {}, afterHydrate: () => {}, currentUser: () => id, status: () => {},
+    });
+    try {
+      assert.deepEqual(posts, expected ? [{ userId: id, key, revision: 0, value: expected }] : []);
+      assert.deepEqual(prefs.get('accountPreferencesSync').dirty, {});
+    } finally { dispose(); }
+  }
 });
 
 test('the sync waits for the data the server checks against (canSendSettings)', () => {

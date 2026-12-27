@@ -8,14 +8,13 @@ import { t } from '../../../../shared/i18n.js';
 // ---- keyboard ---------------------------------------------------------------------------------------------------
 
 /**
- * Map a keydown to a game shortcut under the player's key map (defaults: R refresh, F freeze, D level-up, Q retreat,
- * X sell, W buy, Space ready) or Esc (close; fixed). A shortcut key means its action even while a HUD button has focus (a
+ * Map a keydown to an action in the player's key map (including an optional pause binding) or Esc (close; fixed). A shortcut key means its action even while a HUD button has focus (a
  * mouse click leaves the shop card / refresh button focused, and Space must not re-trigger it); the caller prevents the button's
  * own activation. Enter still activates buttons (it cannot be a shortcut; behind the facing wheel only its ✕:
  * facingEnter). Nothing while Ctrl / ⌘ / Alt is held or a text field has the focus.
  * @param {{ key?: string, code?: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, repeat?: boolean, target?: any }} e
  * @param {any} [keys] the player's map (settings `keys`)
- * @returns {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'|'escape'|null}
+ * @returns {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'|'viewEnemies'|'togglePause'|'escape'|null}
  */
 export function shortcutFor(e, shortcuts = null) {
   if (!e || e.ctrlKey || e.metaKey || e.altKey) return null;
@@ -28,7 +27,10 @@ export function shortcutFor(e, shortcuts = null) {
   const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
   const configured = shortcuts && typeof shortcuts === 'object' ? shortcuts : null;
   if (configured) {
-    for (const [act, binding] of Object.entries(configured)) if (binding && (code === binding || (!code && key === binding.toLowerCase()))) return act;
+    for (const act of SHORTCUT_ACTIONS) {
+      const binding = configured[act];
+      if (typeof binding === 'string' && binding && (code === binding || (!code && key === binding.toLowerCase()))) return act;
+    }
   } else {
     // Compatibility for pure helper callers from older clients; GameScreen always passes the persisted defaults.
     if (code === 'KeyR' || key === 'r') return 'refresh';
@@ -82,7 +84,7 @@ export const closesOnFieldPress = (detail) => detail?.kind === 'piece' || detail
  * Whether an open overlay swallows a game shortcut: a modal / the guide own the keyboard (Esc included — they close
  * themselves); the match-info / enemy-intel drawer is a dialog too — only Esc (it closes the drawer) passes, the other
  * shortcuts never act behind it.
- * @param {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'|'escape'|null} act shortcutFor
+ * @param {'buy'|'refresh'|'freeze'|'levelUp'|'retreat'|'sell'|'ready'|'viewEnemies'|'togglePause'|'escape'|null} act shortcutFor
  * @param {{ modal?: boolean, drawer?: boolean }} open
  */
 export function shortcutBlocked(act, { modal = false, drawer = false } = {}) {
@@ -92,14 +94,16 @@ export function shortcutBlocked(act, { modal = false, drawer = false } = {}) {
 }
 
 export const DEFAULT_SHORTCUTS = Object.freeze({
-  viewEnemies: 'KeyW', freeze: 'KeyS', refresh: 'KeyR', ready: 'KeyC', sell: 'KeyX', retreat: 'KeyQ', levelUp: 'KeyG', pause: 'Space',
+  viewEnemies: 'KeyW', freeze: 'KeyS', refresh: 'KeyR', ready: 'KeyC', sell: 'KeyX', retreat: 'KeyQ', levelUp: 'KeyG', togglePause: '',
 });
 
 export const sanitizeShortcuts = (raw) => {
   const source = isObj(raw) ? raw : {};
   const out = {};
   for (const action of SHORTCUT_ACTIONS) {
-    const v = source[action];
+    // Old profiles stored Space even when the player never chose it. Only carry over non-default legacy bindings.
+    const v = action === 'togglePause' && !Object.hasOwn(source, action) && source.pause !== 'Space'
+      ? source.pause : source[action];
     out[action] = typeof v === 'string' && /^[A-Za-z][A-Za-z0-9]+$/.test(v) ? v : DEFAULT_SHORTCUTS[action];
   }
   return out;

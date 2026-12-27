@@ -1,4 +1,4 @@
-import { ACCOUNT_PREF_KEYS, validAccountPreference } from '../../../shared/accountPreferences.js';
+import { ACCOUNT_PREF_KEYS, legacyDiyPrefKeys, validAccountPreference } from '../../../shared/accountPreferences.js';
 import { cleanSkins } from '../../../shared/skins.js';
 import { cleanPlayerCard } from '../../../shared/playerCard.js';
 import { loadPref, savePref, subscribePrefs, store, createStore } from '../store.js';
@@ -56,7 +56,10 @@ export async function installAccountPreferences(user, { previousUserId = null,
   const forget = key => { delete dirty[key]; pendingValues.delete(key); };
 
   // A different account in the same origin must never inherit a previous account's choices.
-  if (!sameOwner) for (const key of ACCOUNT_PREF_KEYS) hydrate(key, null);
+  if (!sameOwner) {
+    for (const key of ACCOUNT_PREF_KEYS.flatMap(legacyDiyPrefKeys)) write(key, null, false);
+    for (const key of ACCOUNT_PREF_KEYS) hydrate(key, null);
+  }
   persist();
   const schedule = (ms = 500) => {
     if (!live()) return;
@@ -87,7 +90,21 @@ export async function installAccountPreferences(user, { previousUserId = null,
         for (const key of ACCOUNT_PREF_KEYS) {
           const remote = result.preferences?.[key];
           const revision = remote?.revision || 0;
-          const local = localValue(key);
+          let local = localValue(key);
+          if (!remote && local === null && !initialized) {
+            // Seed the season key once. Keep a pending patch edit unless another device superseded it.
+            for (const alias of legacyDiyPrefKeys(key)) {
+              const old = result.preferences?.[alias];
+              const browser = read(alias, null);
+              const pendingEdit = Object.hasOwn(dirty, alias) && (dirty[alias] ?? 0) === (old?.revision ?? 0);
+              for (const candidate of pendingEdit ? [browser, old?.value] : [old?.value, browser]) {
+                if (!validAccountPreference(alias, candidate)) continue;
+                local = canonical(key, candidate);
+                break;
+              }
+              if (local !== null) { hydrate(key, local); break; }
+            }
+          }
           const pending = Object.hasOwn(dirty, key);
           if (remote && (!pending || dirty[key] !== revision)) {
             if (!validAccountPreference(key, remote.value)) continue;
@@ -100,6 +117,7 @@ export async function installAccountPreferences(user, { previousUserId = null,
           }
           revisions[key] = revision;
         }
+        for (const key of Object.keys(dirty)) if (!ACCOUNT_PREF_KEYS.includes(key)) forget(key);
         initialized = true;
         persist();
         void afterHydrate();

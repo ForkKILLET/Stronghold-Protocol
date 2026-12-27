@@ -121,6 +121,7 @@ export class MatchViews {
       // solo pause (g.pause, DESIGN §14): the battle, its field clock and every deadline are frozen while true
       combatHistoryKey: `${this.roomCode}:${this.battlePrefix}`,
       paused: !!this.paused,
+      pausedBy: this.paused ? this.pausedBy : null,
       pausedAt: this.paused ? this._pausedAt : null,
       pauseRequests: [...this.pauseRequests],
       pauseRequired: this.pauseVoters().map(p => p.playerId),

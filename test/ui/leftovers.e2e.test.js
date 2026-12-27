@@ -8,7 +8,7 @@
 //   2. 最终攻势: the countdown gauge counts the level's 120 s; the red DOT warning shows the drain start once the level time
 //      ran out and a live indicator while the team LP drains (m.public.overtimeAt);
 //   4. solo battle: the pause button sends g.pause {on}, m.public.paused shows the overlay and freezes the countdown,
-//      Space resumes; no pause control in co-op or in prep.
+//      Space is not a global pause binding; the resume button still works.
 // Real server (test/e2e/fastServer.mjs, real clicks and canvas drags):
 //   1+4. a solo run: equip two items on an operator, drop a third → dialog → 取消 (nothing sent, the item drawn back on its
 //        bench slot) → pick the OLDER item →
@@ -185,7 +185,7 @@ describe('client leftovers — mock harness', { skip: !ENABLED && 'set SP_E2E=1 
     await page.close();
   });
 
-  test('4. solo battle: pause button → g.pause, paused overlay freezes the clock, Space resumes; requests available in co-op / prep', async () => {
+  test('4. solo battle: pause button → g.pause, paused overlay freezes the clock, Space does not resume; requests available in co-op / prep', async () => {
     let { page, problems } = await open('phase=COMBAT&variant=solo');
     await page.waitForSelector('[data-testid="pause"]', { timeout: 3000 });
     await page.click('[data-testid="pause"]');
@@ -197,15 +197,20 @@ describe('client leftovers — mock harness', { skip: !ENABLED && 'set SP_E2E=1 
     assert.equal(await cd(), c1, 'the countdown stands still while paused');
     assert.equal(await page.$eval('[data-testid="pause"]', (el) => el.getAttribute('aria-pressed')), 'true');
     await page.screenshot({ path: path.join(OUT, 'leftover-pause-mock.png') });
+    await page.waitForSelector('.pauseov__initiator');
+    await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => !document.querySelector('.pauseov'), { timeout: 3000 });
-    assert.deepEqual(await mockReqs(page, 'g.pause'), [['g.pause', { on: true }], ['g.pause', { on: false }]]);
-    // the overlay's 继续作战 resumes too
-    await page.keyboard.press('Space');
-    await page.waitForSelector('.pauseov', { timeout: 3000 });
+    assert.deepEqual(await mockReqs(page, 'g.pause'), [['g.pause', { on: true }]]);
+    assert.ok(await page.$('.pauseov'));
     await page.click('.pauseov .btn--primary');
     await page.waitForFunction(() => !document.querySelector('.pauseov'), { timeout: 3000 });
-    assert.equal((await mockReqs(page, 'g.pause')).length, 4);
+    assert.deepEqual(await mockReqs(page, 'g.pause'), [['g.pause', { on: true }], ['g.pause', { on: false }]]);
+    await page.evaluate(async () => (await import('/js/ui/settings.js')).shortcutsStore.set({ togglePause: 'KeyP' }));
+    await page.keyboard.press('p');
+    await page.waitForSelector('.pauseov');
+    await page.keyboard.press('p');
+    await page.waitForSelector('.pauseov', { hidden: true });
+    assert.deepEqual((await mockReqs(page, 'g.pause')).slice(2), [['g.pause', { on: true }], ['g.pause', { on: false }]]);
     assert.deepEqual(problems, []);
     await page.close();
 
@@ -215,7 +220,7 @@ describe('client leftovers — mock harness', { skip: !ENABLED && 'set SP_E2E=1 
       if (q !== 'phase=PREP&variant=solo') {
         await page.keyboard.press('Space');
         await sleep(300);
-        assert.deepEqual(await mockReqs(page, 'g.pause'), [['g.pause', {on:true}]], `${q}: Space requests a pause`);
+        assert.deepEqual(await mockReqs(page, 'g.pause'), [], `${q}: Space does not request a pause`);
         assert.equal(await page.$('.pauseov'), null, 'other humans have not requested pause');
       }
       assert.deepEqual(problems, []);
