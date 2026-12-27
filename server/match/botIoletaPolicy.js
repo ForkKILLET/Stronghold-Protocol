@@ -94,7 +94,9 @@ function thresholds(gd, bond) {
 }
 
 function readyCount(bonds, bond) {
-  return bonds[bond]?.count ?? 0;
+  // 助力's upper tier counts normal/elite variants, as computeBonds does.
+  return bond === 'deputShip' && bonds[bond]?.tier >= 2
+    ? Math.max(3, bonds[bond].count || 0) : bonds[bond]?.count || 0;
 }
 
 function makePlan(m, ps, previous = null) {

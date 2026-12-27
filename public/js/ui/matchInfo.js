@@ -6,7 +6,7 @@
 //   * the data of the in-game 本局信息 tab (ui/enemyDrawer.js InfoTab, its own compact chips and avatars).
 // matchInfoModel (pure) derives everything from m.public and the static data: the two kinds of greyed bonds
 // (gameLogic disabledBondSets over config.modes[modeId].inactiveBondIds — the drawn set D "部分盟约所含干员阵容不完整",
-// still activatable through other bonds' operators or items, including the mode's static chess-pool bans, e.g.
+// still activatable through other bonds' operators or items; the mode's fixed inactive list cannot activate, e.g.
 // 标准模拟's 10), every bond in the briefing order (bondOrder, then identifier) split into 核心 / 附加, the banned
 // operators (m.public bannedChess, known chess only) sorted by tier, the banned-member count per GREYED bond (gameLogic
 // bannedPerBond; a lit bond shows nobody banned, §37.396) and — from the viewer's own m.private — its slotted 自选 pieces
@@ -61,16 +61,15 @@ export function matchInfoModel(pub, { bonds = [], chess = () => null, mode = nul
   const banned = (Array.isArray(pub?.bannedChess) ? pub.bannedChess : []).filter((id) => typeof id === 'string' && !!chess(id))
     .sort((a, b) => tierOf(a) - tierOf(b));
   const regulation = pub?.bondDraw === 'regulation';
-  // The fork keeps the briefing order stable and includes fixed pool restrictions as incomplete lineups.
+  // Keep the briefing order stable; fixed-off entries are distinct from random incomplete lineups.
   // Banned members are counted for greyed bonds only. 规程 bans an operator through its cores alone (§37.211: every core
   // grey, whatever its add-ons — 初雪 with 协防干员 lit, recording BV1hmWL6fEmQ 0:13 / 1:20), so a lit add-on often has
   // banned members; the official briefing still never marks a lit bond (the owner, 2026-11-30: 「没灰的一定不会有人被ban」 /
   // 「联合模拟里还会出现亮着的盟约里有人被ban掉的情况」 — the red ring, 「N 名干员无法出现」 and the list on lit 迅捷 / 坚守 / 协防干员 …).
   // Covenant's joint rule never bans a member of a lit bond, so this changes nothing there.
   const greyed = list.filter((b) => stateOf(b.bondId));
-  // 规程: operators restricted by this mode alone aren't random bans (§37.525). Keep the affected bonds visible as
-  // incomplete lineups; they still activate on this fork, so disabledBondSets().off is deliberately empty.
-  const fixed = new Set(regulation && Array.isArray(mode?.inactiveBondIds) ? mode.inactiveBondIds : []);
+  // 规程: operators restricted by this mode alone aren't random bans (§37.525).
+  const fixed = regulation ? sets.off : new Set();
   const coreIds = new Set(fixed.size ? list.filter((b) => b.isCore).map((b) => b.bondId) : []);
   const absent = new Set(fixed.size ? banned.filter((id) => regulationExcluded(chess(id), fixed, (b) => coreIds.has(b))) : []);
   const shownBanned = absent.size ? banned.filter((id) => !absent.has(id)) : banned;

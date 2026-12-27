@@ -275,8 +275,8 @@ export function BondStrip({ bonds, layersDisabled = false, onOpen, openId = null
 export function BondPopup({ bondId, entry, priv, banned = [], onClose, onMember, place = null, over = false, beside = null, owner = null, ownerId, off = false, coreAbsent = false, morphMode = 'official', modal = false, dimUnowned = true, onPrevious = null, onNext = null }) {
   const { record: b, count, thresholds: th, tier: reachedTier, stage: reachedStage, phased, layers, tempLayers, total } = bondDisplay(bondId, entry);
   if (!b) return null;
-  // A greyed regulation core has its own explanation, distinct from a mode-disabled bond.
-  const modeOff = !!off && !coreAbsent;
+  // A fixed mode ban suppresses activation even when the core exclusion explanation also applies.
+  const modeOff = !!off || entry?.off === true;
   const tier = modeOff ? 0 : reachedTier;
   const active = !modeOff && (entry ? !!entry.active : tier > 0);
   // the 阶段 tag shows the strip's numeral (§37.341): none while it is 0 (调和, 远见 below 80 layers in 规程; every bond in
@@ -337,7 +337,8 @@ export function BondPopup({ bondId, entry, priv, banned = [], onClose, onMember,
     </div>`}
   </header>
   <div class="bpop__body">
-  ${coreAbsent ? html`<p class="bpop__off" role="note">${briefingBondTip(b.name, 'off', 0, true)}</p>` : modeOff ? html`<p class="bpop__off" role="note">${t('本模式下该盟约不会激活（其干员仍可能因所属的其他盟约出现）')}</p>` : null}
+  ${coreAbsent ? html`<p class="bpop__off" role="note">${briefingBondTip(b.name, 'drawn', 0, true)}</p>` : null}
+  ${modeOff ? html`<p class="bpop__off" role="note">${t('本模式下该盟约不会激活（其干员仍可能因所属的其他盟约出现）')}</p>` : null}
     <section class="bpop__sec">
       <${RichText} as="p" text=${formatBondEffect(b, total)} class="bpop__desc" />
     </section>

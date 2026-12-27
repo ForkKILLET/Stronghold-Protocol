@@ -46,13 +46,13 @@ const hasClass = (v, c) => typeof v?.props?.class === 'string' && v.props.class.
 const textOf = (v) => [...walk(v)].flatMap((n) => (Array.isArray(n.props?.children) ? n.props.children : [n.props?.children])).filter((x) => typeof x === 'string' || typeof x === 'number').join('');
 const chipOf = (vnode, bondId) => [...walk(vnode)].find((v) => v.props?.['data-bond'] === bondId);
 
-test('modeOffBonds: 标准 (single and multi) pool ban lists do not switch off activation', () => {
-  for (const id of ['mode_single_funny', 'mode_multi_funny']) assert.deepEqual([...modeOffBonds(getMode(id))], [], id);
+test('modeOffBonds: 标准 (single and multi) fixed lists switch off activation', () => {
+  for (const id of ['mode_single_funny', 'mode_multi_funny']) assert.deepEqual([...modeOffBonds(getMode(id))], getMode(id).inactiveBondIds, id);
   for (const id of ['mode_single_normal', 'mode_multi_hard', 'mode_single_abyss']) assert.equal(modeOffBonds(getMode(id)).size, 0, id);
   assert.equal(modeOffBonds(null).size, 0);
 });
 
-test('a real 标准 match: 奥术 operators are buyable, three on the board activate the bond and enter the battle input', () => {
+test('a real 标准 match: 奥术 operators are buyable, three on the board cannot activate the fixed-off bond', () => {
   const h = makeMatch({ mode: 'solo', difficulty: 'FUNNY', humans: 1, seed: 3 }).start();
   h.toPrep(1);
   const m = h.m, ps = h.ps('p_0');
@@ -62,30 +62,30 @@ test('a real 标准 match: 奥术 operators are buyable, three on the board acti
   const used = new Set();
   for (const id of members.slice(0, 3)) { const t = legalTileFor(m, ps, id, used); used.add(tileKey(t[0], t[1])); give(m, ps, id, 'board', t); }
   ps.recompute();
-  assert.equal(ps.bonds.arcaneShip.active, true);
-  assert.equal(ps.battleInput().bonds.arcaneShip.active, true);
+  assert.equal(ps.bonds.arcaneShip, undefined);
+  assert.equal(ps.battleInput().bonds.arcaneShip, undefined);
   const priv = ps.privateView();
   const arc = priv.bonds.find((b) => b.bondId === 'arcaneShip');
-  assert.ok(arc && !arc.off && arc.active && arc.count === 3);
+  assert.ok(arc && arc.off && !arc.active && arc.count === 3);
   const off = modeOffBonds(getMode(m.modeId));
   const chip = chipOf(BondChips({ bondIds: DATA.chess[members[0]].bonds, bonds: priv.bonds, off }), 'arcaneShip');
-  assert.ok(!hasClass(chip, 'is-off') && hasClass(chip, 'is-active'));
-  assert.match(chip.props.title, /已激活/);
-  assert.doesNotMatch(textOf(chip), /本局禁用/);
+  assert.ok(hasClass(chip, 'is-off') && !hasClass(chip, 'is-active'));
+  assert.match(chip.props.title, /不会激活/);
+  assert.match(textOf(chip), /本局禁用/);
   // the operator's enabled bond (精准) keeps its normal chip
   const preci = chipOf(BondChips({ bondIds: DATA.chess[members[0]].bonds, bonds: priv.bonds, off }), 'preciShip');
   assert.ok(!hasClass(preci, 'is-off'));
   m.dispose();
 });
 
-test('shop / reward card: mode pool bans do not strike through bond tags', () => {
+test('shop / reward card: fixed bans strike through bond tags', () => {
   const id = 'chess_char_1_17_a'; // 深靛: 奥术 / 精准
   const slot = { kind: 'chess', id, price: 1, basePrice: 1 };
   const tags = (offBonds) => [...walk(ChessCard({ slot, idx: 0, priv: { funds: 9, hand: [], board: [], temp: [] }, onBuy() {}, onDetail() {}, offBonds }))].filter((v) => hasClass(v, 'scard__bond'));
   const on = tags(modeOffBonds(getMode('mode_single_funny')));
   assert.equal(on.length, 2);
-  assert.ok(!hasClass(on[0], 'is-off'), '奥术 can activate');
-  assert.doesNotMatch(on[0].props.title || '', /不会激活/);
+  assert.ok(hasClass(on[0], 'is-off'), '奥术 is not loaded');
+  assert.match(on[0].props.title || '', /不会激活/);
   assert.ok(!hasClass(on[1], 'is-off'), '精准 enabled');
   assert.ok(tags(modeOffBonds(getMode('mode_single_normal'))).every((v) => !hasClass(v, 'is-off')), '险境: nothing off');
   assert.ok(tags(null).every((v) => !hasClass(v, 'is-off')), 'no set: as before');

@@ -98,7 +98,9 @@ export function bondCountCap(thresholds) {
  * official bond phase level (client AutoChessBondItemModel.phaseLevel, ActAutoChessBondPhaseType): how many entries of
  * the active effect's phase table (bonds.json / effects.json `phaseCounts`, the official bondPhaseCountList) the count
  * reaches. STACK_COUNT counts the layers (temporary ones included [ASSUMED]); PEOPLE_COUNT counts the members (the
- * entry's `tier` when it has one, so 调和's +1 and the 绝技 count stay the server's). NONE draws nothing. Reaching
+ * entry's `tier` when it has one, so 调和's +1 and the 绝技 count stay the server's). For 助力 that tier counts the upper
+ * tiers by operators differing in name OR elite state (server bondsMeta.js); whether the official phase level counts
+ * the same way is not known [ASSUMED: no recording shows a 助力 disc]. NONE draws nothing. Reaching
  * is ≥ [ASSUMED at the exact value: 「达到N层」, and 投资人 shows Ⅰ at 0 layers]. An inactive bond draws nothing, even
  * past a milestone. A bond without a phase table in 规程 (a plugin bond) draws the member tier [ASSUMED].
  * `phased` false (a 盟约 period: bondPhased) draws nothing at all, whatever the bond carries (§37.342: about 200 discs
@@ -397,10 +399,10 @@ export function regulationExcluded(rec, off, isCore) {
  * @returns {{ drawn: Set<string>, off: Set<string> }}
  */
 export function disabledBondSets(pub, staticInactive = []) {
-  const staticBans = Array.isArray(staticInactive) ? staticInactive : [];
+  const off = new Set(Array.isArray(staticInactive) ? staticInactive : []);
   const src = Array.isArray(pub?.drawnDisabledBonds) ? pub.drawnDisabledBonds : Array.isArray(pub?.disabledBonds) ? pub.disabledBonds : [];
-  const drawn = new Set([...src, ...staticBans].filter((b) => typeof b === 'string'));
-  return { drawn, off: new Set() };
+  const drawn = new Set(src.filter((b) => typeof b === 'string' && !off.has(b)));
+  return { drawn, off };
 }
 
 export const BOND_GROUP_HINT = N_('请选择一组在本次模拟中激活的盟约，未被选择的盟约将不会出现在本次模拟中');
@@ -435,9 +437,9 @@ export function briefingBondTip(name, state, bannedN = 0, regulationCore = false
  * @param {any} mode config.json modes[modeId] (data.js getMode), or null
  * @returns {Set<string>}
  */
-export function modeOffBonds() {
-  // inactiveBondIds limits the chess pool, never bond activation.
-  return new Set();
+export function modeOffBonds(mode) {
+  const list = isObj(mode) && Array.isArray(mode.inactiveBondIds) ? mode.inactiveBondIds : [];
+  return new Set(list.filter((b) => typeof b === 'string'));
 }
 
 /**

@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameData } from '../../server/match/gamedata.js';
-import { computeBonds, tierFor, activatedLayers, bondList, thresholdsOf } from '../../server/match/bondsMeta.js';
-import { DATA } from './harness.js';
+import { computeBonds, offBondCounts, tierFor, activatedLayers, bondList, thresholdsOf } from '../../server/match/bondsMeta.js';
+import { DATA, makeMatch } from './harness.js';
 import { loadData } from '../../server/data.js';
 import { fileURLToPath } from 'node:url';
 import { commandBondOverrides } from '../../server/match/bandCommands.js';
@@ -121,7 +121,7 @@ test('独行 (downward): active only while exactly 1 distinct 独行 operator is
   assert.equal(s.soloShip.active, false);
 });
 
-test('助力: both tiers count distinct operators, including in the third-season lower half', () => {
+test('助力: distinct operators activate it; normal and elite variants count separately for the upper tier', () => {
   const raw = loadData(fileURLToPath(new URL('../../data/versions/act3autochess-v3_1_1', import.meta.url)), { log: { warn() {} } });
   const regulation = new GameData(raw, 'mode_multi_abyss');
   const [a, b, c] = members('deputShip', 3);
@@ -130,7 +130,7 @@ test('助力: both tiers count distinct operators, including in the third-season
     [regulation, ['chess_char_5_15_a', 'chess_char_5_15_b', 'chess_char_6_20_a', 'chess_char_1_11_a']],
   ]) {
     const board = ids.map(id => piece(id));
-    const expected = [[1, 0], [2, 1], [3, 2]];
+    const expected = [[1, 0], [2, 2], [3, 2]];
     for (const [index, [count, tier]] of expected.entries()) {
       const s = computeBonds(data, state({ board: board.slice(0, index + 2), hand: index < 2 ? [board[3]] : [] }));
       assert.deepEqual(s.deputShip, { count, active: tier > 0, tier, layers: 0 });
@@ -138,7 +138,25 @@ test('助力: both tiers count distinct operators, including in the third-season
   }
 });
 
-test('layers persist on every bond; Σ activated layers only counts active bonds; FUNNY mode bans do not disable activation', () => {
+test('规程标准: retained Greyy and Warfarin stay in the pool but cannot activate mode-off 灵巧', () => {
+  const raw = loadData(fileURLToPath(new URL('../../data/versions/act3autochess-v3_1_2', import.meta.url)), { log: { warn() {} } });
+  const regulation = new GameData(raw, 'mode_multi_funny');
+  const ids = ['chess_char_2_14_a', 'chess_char_4_26_a'];
+  const off = regulation.modeInactiveBonds;
+  assert.ok(off.has('skillfulShip'));
+  assert.ok(!off.has('preciShip') && !off.has('docShip'));
+  for (const id of ids) assert.equal(regulation.bondsExclude(regulation.chess(id), off), false);
+  const ps = state({ board: ids.map(id => piece(id)) });
+  assert.equal(computeBonds(regulation, ps).skillfulShip, undefined);
+  assert.deepEqual(offBondCounts(regulation, ps).skillfulShip, { count: 2, layers: 0 });
+  const { m } = makeMatch({ data: raw, version: 'act3autochess@V3_1_2', modeId: 'mode_multi_abyss', difficulty: 'ABYSS' });
+  m.disabledBonds = ['skillfulShip'];
+  assert.ok(!m.gd.modeInactiveBonds.has('skillfulShip'));
+  for (const id of ids) assert.equal(m.gd.bondsExclude(m.gd.chess(id), new Set(m.disabledBonds)), false);
+  assert.equal(computeBonds(m.gd, { ...ps, m }).skillfulShip.active, true, 'a drawn ban is not an activation gate');
+});
+
+test('layers persist on every bond; Σ activated layers only counts active bonds; FUNNY fixed lists omit inactive bonds', () => {
   const [a, b, c] = members('yanShip', 3);
   const s = computeBonds(gd, state({ board: [piece(a), piece(b), piece(c)], layers: { yanShip: 40, egirShip: 100 } }));
   assert.equal(s.yanShip.layers, 40);
@@ -149,7 +167,7 @@ test('layers persist on every bond; Σ activated layers only counts active bonds
   assert.ok(list.some((x) => x.bondId === 'egirShip' && !x.active), 'inactive bonds with layers are listed');
   const funny = new GameData(DATA, 'mode_multi_funny');
   const f = computeBonds(funny, state({ board: [piece(a)] }));
-  for (const off of DATA.config.modes.mode_multi_funny.inactiveBondIds) assert.ok(off in f, `${off} can activate in FUNNY`);
+  for (const off of DATA.config.modes.mode_multi_funny.inactiveBondIds) assert.ok(!(off in f), `${off} is not loaded in FUNNY`);
 });
 
 // PR #999 (§37.346): bondsMeta caches the base id / elite flag / bonds of an item-less piece per GameData object and the

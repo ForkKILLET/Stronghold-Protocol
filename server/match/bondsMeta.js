@@ -13,8 +13,13 @@
 //                    (bondList: m.private bonds, m.public players[].bonds), so the client's bond popup can say where the
 //                    extra count comes from without re-deriving the rule (DESIGN §21.26); the battle input does not
 //                    (bondSnapshot).
+//   助力 (deputShip): tier 1 needs `thresholds[0]` distinct operators; the upper tiers count operators that differ
+//                    in name OR elite state (PRTS 修正).
 //   独行 (soloShip, count_threshold_downward): active iff 1 ≤ count ≤ maxCount (distinct 独行 operators).
-//   Mode inactive lists only filter the chess pool; every bond can activate with enough members.
+//   Bonds in the mode's static inactive list (FUNNY) never activate and are omitted from computeBonds (the battle
+//                    input never sees them); the views list the ones the player has members of as `off: true`
+//                    (offBondCounts → bondList: count only, never active, after the others) so the strip can say
+//                    本局禁用 (community reports 「投资人…不生效」 / 「…不会触发斯卡蒂与异德的突袭」, 0.1.3).
 // `tier` = number of thresholds reached (downward: 1 when active); `active = tier ≥ 1`.
 // Layers (`ps.layers[bondId]`) persist between rounds. Effects require activation.
 // 规程 excludes noStack layer balances; covenant retains hidden counts (research 02 §2.2).
@@ -23,6 +28,7 @@ import { layerGainRoom } from '../../shared/constants.js';
 import { grantedBondsByMorph, ruleOption } from '../../shared/plugins/rules.js';
 
 export const HARMONY_BOND = 'maniShip';
+export const DEPUTY_BOND = 'deputShip';
 
 /**
  * Bonds of a chess piece: own bonds ∪ bonds granted by 变形同构体 pairings.
@@ -67,26 +73,27 @@ function pieceInfo(gd, p, rules) {
 
 /**
  * Who carries which bond (the first step of computeBonds): bondId → Set(baseId) on the board / in
- * the hand (the 5 temporary slots never count), and the number of elite chess on the board.
+ * the hand (the 5 temporary slots never count), bondId → Set(baseId|golden) on the board, and the elite chess on the board.
  */
 function membership(gd, ps) {
   const boardChess = [];
   for (const p of ps.board.values()) if (p && p.kind === 'chess') boardChess.push(p);
   const handChess = ps.hand.filter((p) => p && p.kind === 'chess');
   const onBoard = new Map();
+  const onBoardVariant = new Map();
   const inHand = new Map();
   const add = (m, bond, key) => { let s = m.get(bond); if (!s) m.set(bond, (s = new Set())); s.add(key); };
   let goldenOnBoard = 0;
   for (const p of boardChess) {
     const { base, golden, bonds } = pieceInfo(gd, p, ps.m?.rules);
     if (golden) goldenOnBoard++;
-    for (const b of bonds) add(onBoard, b, base);
+    for (const b of bonds) { add(onBoard, b, base); add(onBoardVariant, b, `${base}|${golden ? 1 : 0}`); }
   }
   for (const p of handChess) {
     const { base, bonds } = pieceInfo(gd, p, ps.m?.rules);
     for (const b of bonds) add(inHand, b, base);
   }
-  return { onBoard, inHand, goldenOnBoard };
+  return { onBoard, onBoardVariant, inHand, goldenOnBoard };
 }
 
 /** A bond's member count by its counting mode (before 调和's +1), with the effects' per-bond count bonus. */
@@ -119,15 +126,18 @@ const layersIn = (ps, id, gd) => {
  */
 export function computeBonds(gd, ps) {
   const mem = membership(gd, ps);
-  const { onBoard } = mem;
+  const { onBoard, onBoardVariant } = mem;
 
   /** @type {Record<string, { count: number, active: boolean, tier: number, layers: number, harmony?: number }>} */
   const out = {};
   const layersOf = (id) => layersIn(ps, id, gd);
+  const bonus = ps.bondCountBonus || {};
+  const bonusOf = (id) => (Number.isInteger(bonus[id]) ? bonus[id] : 0);
 
   // first pass: raw counts
   const raw = {};
   for (const id of gd.bondIds) {
+    if (gd.modeInactiveBonds.has(id)) continue;
     raw[id] = rawCount(gd, id, mem, ps);
   }
   // 调和: +1 to core bonds with ≥ 1 real board member while it is active
@@ -137,17 +147,41 @@ export function computeBonds(gd, ps) {
     const bond = gd.bond(id);
     const harmonyBonus = harmonyActive && bond.isCore && (onBoard.get(id)?.size ?? 0) >= 1 ? 1 : 0;
     const count = raw[id] + harmonyBonus;
-    const tier = tierFor(bond, count);
+    let tier = tierFor(bond, count);
+    if (id === DEPUTY_BOND && tier >= 1) {
+      // upper tiers: operators differing in name OR elite state
+      const variants = (onBoardVariant.get(id)?.size ?? 0) + bonusOf(id);
+      const th = thresholdsOf(bond);
+      let t = 1;
+      for (let i = 1; i < th.length; i++) if (variants >= th[i]) t = i + 1;
+      tier = t;
+    }
     out[id] = { count, active: tier >= 1, tier, layers: layersOf(id) };
     if (harmonyBonus) out[id].harmony = harmonyBonus;
   }
   return out;
 }
 
-/** Compatibility helper: no mode disables bond activation or needs off entries. */
-export function offBondCounts() {
-  // Retained for view callers; mode bans now affect the chess pool only.
-  return null;
+/**
+ * The bonds this mode never activates (the static inactive list — 标准模拟's 拉特兰 阿戈尔 卡西米尔 灵巧 奥术 奇迹 投资人 突袭
+ * 独行 绝技) that the player has members of, counted like computeBonds would (投资人 / 奇迹 with the hand): { [bondId]:
+ * { count, layers } }, null when the mode switches nothing off. Only the views use it (bondList `off`) — the strip shows
+ * such a bond as a grey 本局禁用 disc instead of leaving the player to wonder why it does nothing (0.1.3).
+ * @param {import('./gamedata.js').GameData} gd
+ * @param {{ board: Map<string, any>, hand: Array<any>, layers: Record<string, number>, bondCountBonus?: Record<string, number> }} ps
+ * @returns {Record<string, { count: number, layers: number }>|null}
+ */
+export function offBondCounts(gd, ps) {
+  if (!gd.modeInactiveBonds || !gd.modeInactiveBonds.size) return null;
+  const mem = membership(gd, ps);
+  let out = null;
+  for (const id of gd.bondIds) {
+    if (!gd.modeInactiveBonds.has(id)) continue;
+    const count = rawCount(gd, id, mem, ps);
+    if (!(count > 0)) continue;
+    (out ??= {})[id] = { count, layers: layersIn(ps, id, gd) };
+  }
+  return out;
 }
 
 /**

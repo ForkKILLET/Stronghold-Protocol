@@ -164,15 +164,15 @@ test('标准 / 极速 / 规程等级1–4: the operators of the mode\'s fixed in
     assert.deepEqual([...model.absent].sort(), [...onlyStatic].sort(), 'absent = left out by the inactive bonds alone (the server rule)');
     assert.deepEqual(model.shownBanned, model.banned.filter((id) => !model.absent.has(id)));
     assert.deepEqual(model.banned.length, bannedChess.length, 'the popups still mark every banned operator');
-    // The fork still shows the affected bonds as incomplete, without listing fixed-only exclusions as match bans.
+    // The fork shows the affected bonds as mode-off, without listing fixed-only exclusions as match bans.
     const view = BannedByBond({ model, onBond() {} });
     const groups = [...walk(view)].filter((v) => hasClass(v, 'reg-banned__group'));
     assert.ok(groups.length > 0 && groups.some((g) => drawn.includes(g.props['data-bond'])), solo ? 'solo' : 'co-op');
     assert.equal([...walk(view)].some((v) => v.props?.['data-testid'] === 'banned-rest'), false, 'no headerless wall');
     const shownIds = new Set([...walk(view)].filter((v) => v.type === BannedThumb).map((v) => v.props.id));
     assert.ok([...shownIds].every((id) => !model.absent.has(id)));
-    assert.equal(model.sets.off.size, 0, 'fixed pool restrictions do not prohibit activation');
-    assert.ok(staticOff.every((b) => model.stateOf(b) === 'drawn' && [...model.core, ...model.addon].some((x) => x.bondId === b)));
+    assert.equal(model.sets.off.size, staticOff.length);
+    assert.ok(staticOff.every((b) => model.stateOf(b) === 'off' && [...model.core, ...model.addon].some((x) => x.bondId === b)));
     assert.ok([...model.perBond.keys()].every((id) => drawn.includes(id) || offSet.has(id)));
     for (const b of drawn) assert.equal(model.perBond.get(b), (data.bonds[b].visibleMembers || []).filter((id) => model.shownBanned.includes(id)).length);
     // the strategy draft's 本局信息 dialog: its flat grid and count

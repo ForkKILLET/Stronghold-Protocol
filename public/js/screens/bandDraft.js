@@ -27,7 +27,7 @@ import { reducedMotion } from '../ui/device.js';
 import {useStrategyProgress} from '../ui/draftProgress.js';
 export {draftRecords} from '../ui/draftProgress.js';
 import {shownVersion} from '../versions.js';
-import { bandOffBonds, bandOffLine } from '../ui/gameLogic.js';
+import { modeOffBonds, bandOffBonds, bandOffLine } from '../ui/gameLogic.js';
 import { t, tParts } from '../../../shared/i18n.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
@@ -270,6 +270,7 @@ export function BandDraftScreen({ held = null } = {}) {
 
   const band = sel ? gd.band(sel) : null;
   const selTaken = !!band && taken.has(band.bandId);
+  const offBonds = modeOffBonds(mode);
   const coreBans = new Set((pub?.disabledBonds || []).filter(id => gd.bond(id)?.isCore));
   const randomBlocked = quickBandExclusions(draft.picks, draft.focus, myId, false);
   const favoriteBlocked = quickBandExclusions(draft.picks, draft.focus, myId, true);
@@ -354,7 +355,7 @@ export function BandDraftScreen({ held = null } = {}) {
         <section class="draft-grid" role="group" aria-label=${t('策略')}>
           ${bands.map((b, i) => {
             const isTaken = taken.has(b.bandId);
-            const offNames = bandOffBonds(b, coreBans).map((id) => gd.bond(id)?.name || id); // 本局禁用 (still selectable)
+            const offNames = bandOffBonds(b, offBonds).map((id) => gd.bond(id)?.name || id); // 本局禁用 (still selectable)
             const on = (peek || sel) === b.bandId;
             const mine = myPick === b.bandId;
             const previewed = [...draft.focus].some(([pid, bid]) => pid !== myId && bid === b.bandId && !draft.picks.has(pid));
@@ -389,7 +390,7 @@ export function BandDraftScreen({ held = null } = {}) {
             <span class="draft-tag">STRATEGY</span>
             <h2 class="draft-detail__name">${shownBand.name}</h2>
             </div>
-            <${BandOffNote} names=${bandOffBonds(shownBand, coreBans).map((id) => gd.bond(id)?.name || id)} />
+            <${BandOffNote} names=${bandOffBonds(shownBand, offBonds).map((id) => gd.bond(id)?.name || id)} />
             <span class="draft-tag">INTRO</span>
             <div class="draft-detail__eff"><${BandText} band=${shownBand} class="draft-detail__desc" /></div>
           </div>

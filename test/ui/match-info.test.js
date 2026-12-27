@@ -61,11 +61,11 @@ const PUB = {
 const MODE = { inactiveBondIds: ['arcaneShip'] };
 const model = () => matchInfoModel(PUB, { bonds: data.list('bonds'), chess: (id) => data.lookup('chess', id), mode: MODE });
 
-test('matchInfoModel: random and static pool bans both mark incomplete lineups, the briefing order, banned operators by tier (known only), banned members per bond', () => {
+test('matchInfoModel: random and fixed bans are distinct, the briefing order, banned operators by tier (known only), banned members per bond', () => {
   const m = model();
-  assert.deepEqual([...m.sets.drawn].sort(), ['arcaneShip', 'sargonShip', 'steadShip'], 'random and static pool bans share the incomplete state');
-  assert.deepEqual([...m.sets.off], [], 'the mode\'s inactive bonds');
-  assert.equal(m.stateOf('arcaneShip'), 'drawn');
+  assert.deepEqual([...m.sets.drawn].sort(), ['sargonShip', 'steadShip']);
+  assert.deepEqual([...m.sets.off], ['arcaneShip']);
+  assert.equal(m.stateOf('arcaneShip'), 'off');
   assert.equal(m.stateOf('sargonShip'), 'drawn');
   assert.equal(m.stateOf('yanShip'), null);
   // bondOrder, then identifier: 调和 (bondOrder 1) leads the add-on row as in the official briefing
@@ -83,7 +83,7 @@ test('matchInfoModel: random and static pool bans both mark incomplete lineups, 
   assert.equal(m.perBond.has('yanShip'), false);
   // An older payload without drawnDisabledBonds still includes static pool bans.
   const old = matchInfoModel({ disabledBonds: ['arcaneShip', 'sargonShip'] }, { bonds: data.list('bonds'), chess: (id) => data.lookup('chess', id), mode: MODE });
-  assert.deepEqual([...old.sets.drawn], ['arcaneShip', 'sargonShip']);
+  assert.deepEqual([...old.sets.drawn], ['sargonShip']);
   // nothing loaded yet: empty, never throws
   const empty = matchInfoModel(null);
   assert.deepEqual([empty.bonds.length, empty.banned.length, empty.sets.drawn.size, empty.sets.off.size], [0, 0, 0, 0]);
@@ -98,12 +98,12 @@ test('MatchBondRow: greyed by state (✕ when the mode never activates it, the o
   const tipOf = (id) => [...walk(row)].find((v) => v.type === Tooltip && v.key === id);
   // §37.200: no count badge on a disc (it sat on the ✕); the count is in the tip
   assert.equal([...walk(row)].some((v) => hasClass(v, 'brief-bond__ban')), false);
-  // Fork static bans restrict the pool but do not disable activation: show the incomplete-lineup fold.
-  assert.ok(hasClass(cell('arcaneShip'), 'is-off') && hasClass(cell('arcaneShip'), 'is-incomplete'));
+  // Fixed mode bans use a cross instead of the incomplete-lineup fold.
+  assert.ok(hasClass(cell('arcaneShip'), 'is-off') && !hasClass(cell('arcaneShip'), 'is-incomplete'));
   assert.deepEqual([disc('arcaneShip').props.disabled, disc('arcaneShip').props.active], [true, false]);
-  assert.equal(disc('arcaneShip').props.cross, false);
-  assert.equal(disc('arcaneShip').props.tag?.type, BondLackTag);
-  assert.equal(tipOf('arcaneShip').props.text, '奥术：部分盟约所含干员阵容不完整（2 名干员无法出现）');
+  assert.equal(disc('arcaneShip').props.cross, true);
+  assert.equal(disc('arcaneShip').props.tag, null);
+  assert.equal(tipOf('arcaneShip').props.text, '奥术：本局禁用（该盟约不会激活）');
   // 坚守: drawn (D) — greyed as well, marked incomplete: the official corner instead of the ✕, the 阵容不完整 tip
   assert.ok(hasClass(cell('steadShip'), 'is-off') && hasClass(cell('steadShip'), 'is-incomplete'));
   assert.equal(disc('steadShip').props.cross, false);
@@ -142,7 +142,7 @@ test('MatchBondRow: greyed by state (✕ when the mode never activates it, the o
 
 test('MatchLegend: the grey; "或本模式禁用" only when the mode switches bonds off; no count badge to explain (§37.200)', () => {
   const t = textOf(MatchLegend({ model: model() }));
-  assert.match(t, /^灰色：部分盟约所含干员阵容不完整（仍可通过其他盟约的干员或装备激活）$/);
+  assert.match(t, /^灰色：部分盟约所含干员阵容不完整（仍可通过其他盟约的干员或装备激活），或本模式禁用$/);
   assert.doesNotMatch(t, /该盟约中无法出现的干员数/);
   const hard = matchInfoModel({ drawnDisabledBonds: ['sargonShip'] }, SRC('mode_multi_hard'));
   assert.doesNotMatch(textOf(MatchLegend({ model: hard })), /本模式禁用/);
@@ -185,20 +185,20 @@ test('MatchInfo = 核心盟约, 附加盟约, the legend, 本局禁用干员 (on
   assert.equal(MatchInfoDialog({ open: true, onClose, model: null }).props.open, false, 'no model: stays closed');
 });
 
-test('a real 标准 match (solo and co-op): ten mode pool bans are incomplete lineups, still activatable, banned operators are exactly the server\'s, by tier', () => {
+test('a real 标准 match (solo and co-op): ten fixed mode bans are inactive, banned operators are exactly the server\'s, by tier', () => {
   for (const [mode, modeId] of [['solo', 'mode_single_funny'], ['coop', 'mode_multi_funny']]) {
     const h = makeMatch({ mode, difficulty: 'FUNNY', humans: 1, seed: 11 }).start();
     const pub = h.m.publicView();
     assert.equal(pub.modeId, modeId);
     const m = matchInfoModel(pub, SRC(pub.modeId));
-    assert.deepEqual([...m.sets.off], [], `${modeId}: 标准模拟's inactiveBondIdList`);
-    assert.equal(m.sets.drawn.size, 11, '标准 retains ten static pool bans plus one random ban');
-    assert.ok(OFF_FUNNY.every((b) => m.sets.drawn.has(b)));
+    assert.deepEqual([...m.sets.off].sort(), [...OFF_FUNNY].sort(), `${modeId}: 标准模拟's inactiveBondIdList`);
+    assert.equal(m.sets.drawn.size, 1, 'one random ban');
+    assert.ok(OFF_FUNNY.every((b) => m.sets.off.has(b)));
     assert.deepEqual([...m.banned].sort(), [...pub.bannedChess].sort(), 'every banned operator is known');
     assert.deepEqual(m.banned.map((id) => DATA.chess[id].tier), [...m.banned.map((id) => DATA.chess[id].tier)].sort((a, b) => a - b));
     for (const id of m.banned) assert.ok(DATA.chess[id].bonds.every((b) => m.stateOf(b)), `${id}: every bond greyed`);
     assert.equal(m.addon.filter((b) => m.stateOf(b.bondId)).length + m.core.filter((b) => m.stateOf(b.bondId)).length, 11);
-    assert.doesNotMatch(textOf(MatchLegend({ model: m })), /或本模式禁用/);
+    assert.match(textOf(MatchLegend({ model: m })), /或本模式禁用/);
     h.m.dispose();
   }
   // 绝境: 3 core + 4 add-on drawn, nothing switched off by the mode
@@ -504,7 +504,7 @@ test('MatchBondGroups passes onBond to every core disc: both groups, the always-
   assert.equal(plain.props.bonds, plainModel.core);
 });
 
-test('a greyed regulation core card explains all-core exclusion; an unpicked group and an add-on do not', () => {
+test('a greyed regulation core card explains all-core exclusion; a group awaiting selection and an add-on do not', () => {
   const priv = { board: [], hand: [] };
   const card = (model, bondId, entry = null) => textOf(BondPopup({
     bondId, entry, priv, onClose() {}, banned: model.banned,
@@ -526,17 +526,17 @@ test('a greyed regulation core card explains all-core exclusion; an unpicked gro
     bondDraw: 'regulation', bondChoice: { groups: [['yanShip'], ['sargonShip']], picked: null },
     drawnDisabledBonds: [], disabledBonds: [], bannedChess: [], modeId: 'mode_single_funny',
   }, SRC('mode_single_funny'));
-  assert.equal(funny.stateOf('egirShip'), 'drawn');
+  assert.equal(funny.stateOf('egirShip'), 'off');
   assert.equal(regulationCoreAbsent(funny, 'egirShip'), true);
-  assert.equal(regulationCoreAbsent(funny, 'arcaneShip'), false, 'an add-on keeps the covenant rule');
+  assert.equal(funny.stateOf('arcaneShip'), 'off');
+  assert.equal(regulationCoreAbsent(funny, 'arcaneShip'), false, 'an add-on has no all-core exclusion rule');
   const modeOff = card(funny, 'egirShip', { count: 0, layers: 0, tier: 0, active: false });
   assert.match(modeOff, /阿戈尔：该核心盟约的干员无法出现，同属其他亮着的核心盟约的除外/);
-  assert.doesNotMatch(modeOff, /本模式下该盟约不会激活/);
-  assert.doesNotMatch(modeOff, /仍可能因所属的其他盟约出现/);
+  assert.match(modeOff, /本模式下该盟约不会激活/);
+  assert.match(modeOff, /仍可能因所属的其他盟约出现/);
   const addon = card(funny, 'arcaneShip');
-  assert.doesNotMatch(addon, /本模式下该盟约不会激活/);
-  assert.doesNotMatch(addon, /该干员才无法出现/);
-  assert.match(addon, /在场/, 'a pool restriction keeps the regular bond details');
+  assert.match(addon, /本模式下该盟约不会激活/);
+  assert.doesNotMatch(addon, /核心盟约的干员无法出现/);
 
   const after = matchInfoModel({
     bondDraw: 'regulation', bondChoice: { groups: [['yanShip'], ['sargonShip']], picked: 0 },
@@ -547,7 +547,8 @@ test('a greyed regulation core card explains all-core exclusion; an unpicked gro
   assert.equal(regulationCoreAbsent(after, 'yanShip'), false);
   const drawn = card(after, 'sargonShip', { count: 0, layers: 0, tier: 0, active: false });
   assert.match(drawn, /萨尔贡：该核心盟约的干员无法出现，同属其他亮着的核心盟约的除外/);
-  assert.doesNotMatch(drawn, /仍可能因所属的其他盟约出现/);
+  assert.doesNotMatch(drawn, /本模式下该盟约不会激活/);
+  assert.match(drawn, /尚未激活/);
   assert.doesNotMatch(card(after, 'yanShip', { count: 1, layers: 2, tier: 1, active: true }), /该干员才无法出现/);
 
   const cov = model();
@@ -568,7 +569,7 @@ test('preparation keeps fixed bond order and marks inactive entries in both rule
   // The fork keeps its preparation layout; upstream's filtered, sorted briefing is deferred with that redesign.
   assert.deepEqual(ids(reg.core), ['a', 'b', 'c']);
   assert.deepEqual(ids(reg.addon), ['x', 'y', 'z']);
-  assert.equal(reg.stateOf('c'), 'drawn', 'static pool exclusions use the same grey marker in this fork');
+  assert.equal(reg.stateOf('c'), 'off');
   assert.equal(reg.stateOf('a'), 'drawn');
   assert.deepEqual(ids(reg.bonds), ['a', 'b', 'c', 'x', 'y', 'z'], 'the full list stays for lookups');
   const covenant = matchInfoModel({ disabledBonds: ['a', 'x'] }, { bonds, mode });
